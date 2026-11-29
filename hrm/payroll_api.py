@@ -9,6 +9,7 @@ from rest_framework.generics import RetrieveAPIView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.error_response import error_response
 from common.view import BaseAPIMixin, BaseListAPIView
 from inventory.models import Currency
 from .models import PayrollEvent, PayrollRun, Payslip, PayslipLine, SalaryPayment
@@ -170,17 +171,17 @@ class PayrollCalculateAPIView(BaseAPIMixin, APIView):
             data = serializer.validated_data
             run, created = save_payroll(data['month'], data['currency'].code, data['preview_token'], request.user)
         except PayrollBlocked as exc:
-            return Response({'detail': str(exc), 'preview': exc.preview}, status=status.HTTP_409_CONFLICT)
+            return error_response(409, code='payroll_blocked', message=str(exc), data={'preview': exc.preview})
         except PayrollConflict as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+            return error_response(409, code='payroll_conflict', message=str(exc))
         except OperationalError as exc:
             if 'locked' not in str(exc).lower() and 'deadlock' not in str(exc).lower():
                 raise
-            return Response({'detail': 'Payroll data is busy. Preview the period and try again.'},
-                            status=status.HTTP_409_CONFLICT)
+            return error_response(409, code='payroll_busy',
+                                  message='Payroll data is busy. Preview the period and try again.')
         except IntegrityError:
-            return Response({'detail': 'Payroll data changed while saving. Preview the period and try again.'},
-                            status=status.HTTP_409_CONFLICT)
+            return error_response(409, code='payroll_conflict',
+                                  message='Payroll data changed while saving. Preview the period and try again.')
         return Response(PayrollRunSerializer(run).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
@@ -190,10 +191,11 @@ class PayrollActionAPIView(BaseAPIMixin, APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, PayrollConflict):
-            return Response({'detail': str(exc)}, status=409)
+            return error_response(409, code='payroll_conflict', message=str(exc))
         if isinstance(exc, IntegrityError) or (isinstance(exc, OperationalError) and
             any(word in str(exc).lower() for word in ('locked', 'deadlock'))):
-            return Response({'detail': 'Payroll data changed during this operation. Refresh and try again.'}, status=409)
+            return error_response(409, code='payroll_conflict',
+                                  message='Payroll data changed during this operation. Refresh and try again.')
         return super().handle_exception(exc)
 
 

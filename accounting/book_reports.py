@@ -12,6 +12,8 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
+from common.error_response import error_response
+
 from warehouse.scope import all_warehouse_access, warehouse_scope
 from .models import AccountTransaction, FinancialAccount, ZERO
 from .page_views import FinancePageView
@@ -130,7 +132,7 @@ class DaybookView(FinancePageView):
 
     def handle_no_permission(self):
         if self.json_response:
-            return JsonResponse({'detail': 'Statement permission and warehouse access are required.'}, status=403)
+            return error_response(403, message='Statement permission and warehouse access are required.')
         return super().handle_no_permission()
 
     @transaction.atomic
@@ -153,7 +155,7 @@ class DaybookView(FinancePageView):
                         scope_label='All warehouses and shared accounts' if all_warehouse_access(scope) else str(scope.warehouse))
         if self.json_response:
             if report is None:
-                return JsonResponse({'errors': form.errors}, status=400)
+                return error_response(400, errors=form.errors)
             return JsonResponse({**metadata, **report})
         context = self.get_context_data(**kwargs)
         params.pop('page', None)

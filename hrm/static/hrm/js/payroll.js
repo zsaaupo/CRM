@@ -187,7 +187,8 @@ export function initializePayroll(workspace) {
                     "Resolve the listed blockers before saving payroll.", data.can_calculate ? "info" : "error");
             }
         } catch (error) {
-            if (error.errors?.preview) show(error.errors.preview);
+            const preview = error.data?.preview || error.errors?.preview;
+            if (preview) show(preview);
             const fieldErrors = [...(error.errors?.month || []), ...(error.errors?.currency || [])];
             feedback(fieldErrors.join(" ") || error.message || "Could not calculate payroll.", "error");
             status.focus();

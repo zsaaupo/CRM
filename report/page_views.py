@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
+from common.error_response import error_response
 from common.view import BasePagination
 
 from .analytics import ReportData
@@ -44,6 +45,13 @@ class AnalyticsReportPage(ProtectedAccountPageView):
             self.request.report_access = ReportAccess(self.request.user)
         return self.request.report_access.can_open(self.spec)
 
+    def handle_no_permission(self):
+        if self.json_response:
+            if not self.request.user.is_authenticated:
+                return error_response(403, code='not_authenticated', message='Sign in to continue.')
+            return error_response(403)
+        return super().handle_no_permission()
+
     def get(self, request, **kwargs):
         access = request.report_access
         form = report_filters(request, self.spec, access)
@@ -51,7 +59,7 @@ class AnalyticsReportPage(ProtectedAccountPageView):
         page = Paginator(report.rows, BasePagination.page_size).get_page(request.GET.get('page')) if report else None
         if self.json_response:
             if report is None:
-                return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+                return error_response(400, errors=form.errors)
             report.rows = page.object_list
             return JsonResponse({
                 **asdict(report), 'title': self.spec.title, 'chart_type': self.spec.chart,

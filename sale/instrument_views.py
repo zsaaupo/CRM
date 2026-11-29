@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
 from common.csv_files import csv_response
+from common.error_response import error_response
 from report.rendering import render_pdf
 from warehouse.scope import has_warehouse_scope
 from warehouse.stock_count_files import csv_text, xlsx_response
@@ -84,7 +85,8 @@ def export_table(report, params, is_card):
 
 def handle_conflict(exc):
     if isinstance(exc, IntegrityError) or 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
-        return Response({'detail': 'Concurrent update. Refresh and retry with the same request key.'}, status=409)
+        return error_response(409, code='instrument_conflict',
+                              message='Concurrent update. Refresh and retry with the same request key.')
     raise exc
 
 

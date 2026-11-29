@@ -1,0 +1,265 @@
+﻿.\venv\Scripts\python.exe : Creating test database for alias 'default'...
+At line:2 char:1
++ .\venv\Scripts\python.exe manage.py test hrm report audit_log --noinp ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Creating test d...as 'default'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+..........F..F.......FF..FFFFFFF.E.............................FF..................FFFF................................
+.....F.F................................
+======================================================================
+ERROR: test_invalid_rows_and_duplicates_reject_the_whole_upload 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_invalid_rows_and_duplicates_reject_the_whole_upload)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 106, in 
+test_invalid_rows_and_duplicates_reject_the_whole_upload
+    errors = response.data['file']
+             ~~~~~~~~~~~~~^^^^^^^^
+KeyError: 'file'
+
+======================================================================
+FAIL: test_archived_employee_code_and_login_cannot_be_reused 
+(hrm.tests.test_api.HRMAPITests.test_archived_employee_code_and_login_cannot_be_reused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_api.py", line 127, in test_archived_employee_code_and_login_cannot_be_reused
+    self.assertIn('employee_code', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'employee_code' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'employee_code': ['An employee with this code already exists, including archived employees.']}}
+
+======================================================================
+FAIL: test_employee_validates_dates_cycles_and_archived_manager_assignments 
+(hrm.tests.test_api.HRMAPITests.test_employee_validates_dates_cycles_and_archived_manager_assignments)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_api.py", line 139, in 
+test_employee_validates_dates_cycles_and_archived_manager_assignments
+    self.assertIn('reports_to', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'reports_to' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'reports_to': ['An employee cannot report to themselves or create a reporting cycle.']}}
+
+======================================================================
+FAIL: test_assignments_reject_overlap_and_filter_by_period 
+(hrm.tests.test_attendance_api.AttendanceAPITests.test_assignments_reject_overlap_and_filter_by_period)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_api.py", line 88, in test_assignments_reject_overlap_and_filter_by_period
+    self.assertIn('effective_from', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'effective_from' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'effective_from': ['This employee already has a schedule for part of this period.']}}
+
+======================================================================
+FAIL: test_attendance_validates_merged_changes_and_keeps_archived_history 
+(hrm.tests.test_attendance_api.AttendanceAPITests.test_attendance_validates_merged_changes_and_keeps_archived_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_api.py", line 108, in 
+test_attendance_validates_merged_changes_and_keeps_archived_history
+    self.assertIn('check_out', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'check_out' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'check_out': ['The check-out cannot be before the check-in.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,wrong\nEMP-001,2026-11-18', filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['Use the CSV headers employee_code and work_date. Optional headers are status, check_in, check_out, 
+notes.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,work_date\n', filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['Add at least one attendance row to the CSV file.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,work_date\nEMP-001,2026-11-18,extra', filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['Row 2: expected two columns.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,work_date\n"EMP-001,2026-11-18', filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['The file is malformed. Save it as UTF-8 CSV and try again.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents=b'employee_code,work_date\n\xff,2026-11-18', filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['The file is malformed. Save it as UTF-8 CSV and try again.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,work_date\nEMP-001,2026-11-18', filename='attendance.txt')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['Choose a .csv file.']}}
+
+======================================================================
+FAIL: test_bad_csv_files_are_reported_as_upload_errors 
+(hrm.tests.test_attendance_import.AttendanceImportTests.test_bad_csv_files_are_reported_as_upload_errors) 
+(contents='employee_code,work_date\nEMP-001,2026-11-18\nEMP-001,2026-11-18\nEMP-001,2026-11-18\nEMP-001,2026-11-18\n', 
+filename='attendance.csv')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_attendance_import.py", line 129, in test_bad_csv_files_are_reported_as_upload_errors
+    self.assertIn('file', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'file' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'file': ['Include at most 1,000 attendance rows.']}}
+
+======================================================================
+FAIL: test_leave_type_management_and_invalid_applications 
+(hrm.tests.test_leave_workflow.LeaveWorkflowTests.test_leave_type_management_and_invalid_applications)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_leave_workflow.py", line 133, in test_leave_type_management_and_invalid_applications
+    self.assertIn(field, response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'leave_type' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'leave_type': ['Invalid pk "2" - object does not exist.']}}
+
+======================================================================
+FAIL: test_reviewer_can_review_pending_requests_and_cannot_approve_an_overlap (hrm.tests.test_leave_workflow.LeaveWorkf
+lowTests.test_reviewer_can_review_pending_requests_and_cannot_approve_an_overlap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_leave_workflow.py", line 94, in 
+test_reviewer_can_review_pending_requests_and_cannot_approve_an_overlap
+    self.assertIn('start_date', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'start_date' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'start_date': ['This period overlaps an approved leave request for this employee.']}}
+
+======================================================================
+FAIL: test_publish_validates_inputs_and_records_the_authenticated_actor 
+(hrm.tests.test_notices.NoticeBoardTests.test_publish_validates_inputs_and_records_the_authenticated_actor) 
+(field='title', invalid=' ')
+----------------------------------------------------------------------
+Found 150 test(s).
+System check identified no issues (0 silenced).
+Leave balances for 2025: allocated 1, carry finalized 0, carry pending 0
+Synchronized 1 employee designation(s).
+Synchronized 0 employee designation(s).
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_notices.py", line 113, in 
+test_publish_validates_inputs_and_records_the_authenticated_actor
+    self.assertIn(field, response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'title' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'title': ['This field may not be blank.']}}
+
+======================================================================
+FAIL: test_publish_validates_inputs_and_records_the_authenticated_actor 
+(hrm.tests.test_notices.NoticeBoardTests.test_publish_validates_inputs_and_records_the_authenticated_actor) 
+(field='title', invalid='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_notices.py", line 113, in 
+test_publish_validates_inputs_and_records_the_authenticated_actor
+    self.assertIn(field, response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'title' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'title': ['Ensure this field has no more than 255 characters.']}}
+
+======================================================================
+FAIL: test_publish_validates_inputs_and_records_the_authenticated_actor 
+(hrm.tests.test_notices.NoticeBoardTests.test_publish_validates_inputs_and_records_the_authenticated_actor) 
+(field='department_id', invalid=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_notices.py", line 113, in 
+test_publish_validates_inputs_and_records_the_authenticated_actor
+    self.assertIn(field, response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'department_id' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'department_id': ['Select an active department.']}}
+
+======================================================================
+FAIL: test_publish_validates_inputs_and_records_the_authenticated_actor 
+(hrm.tests.test_notices.NoticeBoardTests.test_publish_validates_inputs_and_records_the_authenticated_actor) 
+(field='department_id', invalid=999999)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_notices.py", line 113, in 
+test_publish_validates_inputs_and_records_the_authenticated_actor
+    self.assertIn(field, response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'department_id' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'department_id': ['Select an active department.']}}
+
+======================================================================
+FAIL: test_compensation_rejects_overlap_and_filters_effective_dates (hrm.tests.test_salary_configuration_api.SalaryConf
+igurationAPITests.test_compensation_rejects_overlap_and_filters_effective_dates)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_salary_configuration_api.py", line 107, in 
+test_compensation_rejects_overlap_and_filters_effective_dates
+    self.assertIn('effective_from', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'effective_from' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 
+'errors': {'effective_from': ['This employee already has compensation for part of this period.']}}
+
+======================================================================
+FAIL: test_in_use_rules_cannot_be_removed_or_silently_redenominated (hrm.tests.test_salary_configuration_api.SalaryConf
+igurationAPITests.test_in_use_rules_cannot_be_removed_or_silently_redenominated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\CRM\hrm\tests\test_salary_configuration_api.py", line 140, in 
+test_in_use_rules_cannot_be_removed_or_silently_redenominated
+    self.assertIn('type', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'type' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'type': ['A component used as basic salary must remain an earning.']}}
+
+----------------------------------------------------------------------
+Ran 150 tests in 40.404s
+
+FAILED (failures=19, errors=1)
+Destroying test database for alias 'default'...
+

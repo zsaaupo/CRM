@@ -1,4 +1,4 @@
-import { getJSON, postJSON, patchJSON, postFormData } from "../../js/api.js";
+import { getJSON, postJSON, patchJSON, postFormData, withLineItemErrors } from "../../js/api.js";
 
 const headerFields = ["supplier", "warehouse", "supplier_reference", "order_date", "expected_date", "currency", "exchange_rate", "status", "shipping_cost", "notes", "payment_account"];
 const lineFields = ["product", "unit", "quantity", "unit_price", "discount_amount", "tax_rate", "description"];
@@ -224,7 +224,7 @@ export function initializePurchaseForm(form) {
     }
 
     function showErrors(errors) {
-        for (const [name, value] of Object.entries(errors || {})) {
+        for (const [name, value] of Object.entries(withLineItemErrors(errors))) {
             if (lines && name === "items" && Array.isArray(value)) {
                 const rows = [...lines.querySelectorAll("[data-purchase-line]")];
                 value.forEach((itemErrors, index) => {

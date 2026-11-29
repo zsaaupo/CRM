@@ -291,7 +291,8 @@ form.addEventListener("submit", async event => {
         });
         if (!response.ok || !response.headers.get("Content-Type")?.startsWith("application/pdf")) {
             const errors = await response.json().catch(() => null);
-            throw new Error(firstError(errors) || "Could not generate the barcode PDF.");
+            throw new Error(firstError(errors?.errors) || errors?.message || firstError(errors)
+                || "Could not generate the barcode PDF.");
         }
         const pdf = await response.blob();
         if (revision !== currentRevision) {

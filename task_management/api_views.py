@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.error_response import error_response
 from common.view import BaseDetailAPIView, BaseListCreateAPIView, BasePagination
 
 from .forms import assignee_name
@@ -68,9 +69,12 @@ class TaskAPIView(APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, InvalidTaskForm):
-            exc = ValidationError({key: list(errors) for key, errors in exc.form.errors.items()})
+            errors = exc.form.errors
+            if 'confirm_open_subtasks' in errors:
+                return error_response(400, code='confirmation_required', message=errors['confirm_open_subtasks'][0])
+            exc = ValidationError({key: list(messages) for key, messages in errors.items()})
         if isinstance(exc, OpenSubtasks):
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+            return error_response(409, code='open_subtasks', message=str(exc))
         return super().handle_exception(exc)
 
 

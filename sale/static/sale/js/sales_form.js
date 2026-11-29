@@ -1,4 +1,4 @@
-import { getJSON, postJSON, patchJSON, postFormData } from "../../js/api.js";
+import { getJSON, postJSON, patchJSON, postFormData, withLineItemErrors } from "../../js/api.js";
 
 const headerFields = ["customer", "customer_reference", "warehouse", "billing_address", "shipping_address", "order_date", "expected_delivery_date", "currency", "exchange_rate", "status", "shipping_cost", "notes", "payment_account"];
 const quotationFields = [...headerFields.filter(name => name !== "status" && name !== "payment_account"), "valid_until", "terms"];
@@ -251,7 +251,7 @@ export function initializeSalesForm(form) {
     }
 
     function showErrors(errors) {
-        for (const [name, value] of Object.entries(errors || {})) {
+        for (const [name, value] of Object.entries(withLineItemErrors(errors))) {
             if (name === "items" && Array.isArray(value)) {
                 const rows = [...lines.querySelectorAll("[data-sale-line]")];
                 value.forEach((itemErrors, index) => {

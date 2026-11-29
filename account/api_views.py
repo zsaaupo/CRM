@@ -21,6 +21,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.error_response import error_response
+
 from .emails import thread_send_email
 from .models import Account
 from .permissions import ACCESS_RULES, HasRequiredPermissions, check_assignment_target, check_role_permission_target, check_user_edit_target, lock_user_access
@@ -67,10 +69,8 @@ class LoginAPIView(GenericAPIView):
             password=data['password'],
         )
         if user is None or not user.is_active:
-            return Response(
-                {'detail': 'Invalid email or password.'},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
+            return error_response(status.HTTP_401_UNAUTHORIZED, code='invalid_credentials',
+                                  message='Invalid email or password.')
 
         auth_login(request, user)
         account = Account.objects.filter(user=user).first()

@@ -1,0 +1,51 @@
+﻿.\venv\Scripts\python.exe : Creating test database for alias 'default'...
+At line:2 char:1
++ .\venv\Scripts\python.exe manage.py test account common task_manageme ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Creating test d...as 'default'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+......FF.FFFFFFFF..............FFFF...F....FF.FFFFFFF..............FFFFFFFFF.........................FFFFFFFFFFF.......
+...F..FFFFFFF........F......E...........................F..FFFFF...........................FFFFFFFFFFFFFF..............
+.............FFFFFFFFFFFFFFFFFF.....FFF...Not Found: /tasks/api/does-not-exist/
+Not Found: /tasks/not-a-page/
+Internal Server Error: /tasks/api/
+Traceback (most recent call last):
+  File "C:\CRM\venv\Lib\site-packages\django\core\handlers\exception.py", line 56, in inner
+    response = get_response(request)
+  File "C:\CRM\venv\Lib\site-packages\django\core\handlers\base.py", line 199, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+  File "C:\CRM\venv\Lib\site-packages\django\views\decorators\csrf.py", line 64, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+  File "C:\CRM\venv\Lib\site-packages\django\views\generic\base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\utils\decorators.py", line 47, in _wrapper
+    return bound_method(*args, **kwargs)
+  File "C:\CRM\venv\Lib\site-packages\django\views\decorators\cache.py", line 79, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+  File "C:\CRM\venv\Lib\site-packages\rest_framework\views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+  File "C:\CRM\task_management\api_views.py", line 78, in handle_exception
+    return super().handle_exception(exc)
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "C:\CRM\venv\Lib\site-packages\rest_framework\views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "C:\CRM\venv\Lib\site-packages\rest_framework\views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "C:\CRM\venv\Lib\site-packages\rest_framework\views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+  File "C:\CRM\task_management\api_views.py", line 88, in post
+    task = create_task(request.user, self.payload())
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\mock.py", line 1176, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\mock.py", line 1180, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\mock.py", line 1241, in _execute_mock_call
+    raise effect
+RuntimeError: private failure details
+Internal Server Error: /tasks/api/

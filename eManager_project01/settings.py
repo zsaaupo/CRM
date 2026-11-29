@@ -53,6 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'common.error_response.APIErrorResponseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -63,6 +64,9 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'eManager_project01.urls'
+
+REST_FRAMEWORK = {'EXCEPTION_HANDLER': 'common.error_response.drf_exception_handler'}
+CSRF_FAILURE_VIEW = 'common.error_response.csrf_failure'
 
 TEMPLATES = [
     {

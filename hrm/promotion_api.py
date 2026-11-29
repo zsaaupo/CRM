@@ -9,6 +9,7 @@ from rest_framework.generics import RetrieveAPIView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.error_response import error_response
 from common.view import BaseAPIMixin, BaseListCreateAPIView
 
 from .models import Designation, EmployeeDesignationChange
@@ -82,14 +83,14 @@ def save_history(operation, actor, **data):
     except DjangoValidationError as exc:
         raise serializers.ValidationError(exc.message_dict) from exc
     except DesignationConflict as exc:
-        return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+        return error_response(409, code='designation_conflict', message=str(exc))
     except IntegrityError:
-        return Response({'detail': 'Designation history changed. Refresh the page and try again.'},
-                        status=status.HTTP_409_CONFLICT)
+        return error_response(409, code='designation_conflict',
+                              message='Designation history changed. Refresh the page and try again.')
     except OperationalError as exc:
         if not any(word in str(exc).lower() for word in ('locked', 'deadlock')):
             raise
-        return Response({'detail': 'Designation history is busy. Try again shortly.'}, status=status.HTTP_409_CONFLICT)
+        return error_response(409, code='designation_busy', message='Designation history is busy. Try again shortly.')
     return Response({'message': 'Designation history recorded.',
                      'designation_change': DesignationHistorySerializer(history_queryset().get(pk=entry.pk)).data},
                     status=status.HTTP_201_CREATED)

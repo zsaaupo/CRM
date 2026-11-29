@@ -9,6 +9,8 @@ from django.http import HttpResponse, JsonResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
+from common.error_response import error_response
+
 from report.rendering import ReportUnavailable, render_pdf
 from warehouse.scope import all_warehouse_access, scoped_queryset, warehouse_scope
 from .models import ZERO, AccountTransaction, FinancialAccount
@@ -102,7 +104,7 @@ class BalanceSheetView(FinancePageView):
 
     def handle_no_permission(self):
         if self.json_response:
-            return JsonResponse({'detail': 'Statement permission and warehouse access are required.'}, status=403)
+            return error_response(403, message='Statement permission and warehouse access are required.')
         return super().handle_no_permission()
 
     def get(self, request, *args, **kwargs):
@@ -112,7 +114,7 @@ class BalanceSheetView(FinancePageView):
         form = BalanceSheetFilters(params)
         if not form.is_valid():
             if self.json_response:
-                return JsonResponse({'errors': form.errors}, status=400)
+                return error_response(400, errors=form.errors)
             return self.render_to_response(self.get_context_data(form=form, page_label='Balance Sheet'), status=400)
 
         filters = form.cleaned_data
@@ -126,6 +128,8 @@ class BalanceSheetView(FinancePageView):
             try:
                 pdf = render_pdf({**report, **table, 'company': {}}, 'accounting/balance_sheet_pdf.html')
             except ReportUnavailable as exc:
+                if self.json_response:
+                    return error_response(503, code=exc.default_code, message=exc.detail)
                 return HttpResponse(str(exc.detail), status=503, content_type='text/plain')
             return HttpResponse(pdf, content_type='application/pdf', headers={
                 'Content-Disposition': 'attachment; filename="balance-sheet.pdf"'})

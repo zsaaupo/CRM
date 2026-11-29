@@ -1,4 +1,4 @@
-import { getJSON, patchJSON, postJSON } from "../../js/api.js";
+import { getJSON, patchJSON, postJSON, withLineItemErrors } from "../../js/api.js";
 
 const lineFields = ["product", "unit", "quantity", "unit_price", "discount_amount", "tax_rate", "description"];
 const recipientFields = { shipping_address: "address", recipient_name: "recipient_name", recipient_phone: "recipient_phone" };
@@ -185,7 +185,7 @@ function initializeChalanForm(form) {
 
     function showErrors(errors) {
         let summary = "";
-        for (const [name, value] of Object.entries(errors ?? {})) {
+        for (const [name, value] of Object.entries(withLineItemErrors(errors))) {
             const target = form.querySelector(`[data-error-for="${name}"]`);
             if (target) {
                 target.textContent = errorText(value);

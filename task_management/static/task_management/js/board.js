@@ -67,8 +67,9 @@ if (board) {
             notice.textContent = moved ? `Moved ${action.title} to ${result.status_name}.` : `Archived ${action.title}.`;
             notice.hidden = false;
         } catch (error) {
-            if (!confirmed && error.errors?.confirm_open_subtasks) {
-                showConfirmation(action, "Complete task?", error.errors.confirm_open_subtasks[0], "Mark complete");
+            const confirmation = error.code === "confirmation_required" ? error.message : null;
+            if (!confirmed && confirmation) {
+                showConfirmation(action, "Complete task?", confirmation, "Mark complete");
             } else {
                 const message = error.errors?.status?.[0] ?? error.message;
                 const field = dialog.open ? dialogError : feedback;
