@@ -1,0 +1,36 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ task_status.name }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <a class="text-button" href="{% url 'task_management:status-list' %}">Task statuses</a>
+            <h1 class="page-title">{{ task_status.name }}</h1>
+        </div>
+        {% if perms.task_management.change_taskstatus %}
+        <a class="secondary-button" href="{% url 'task_management:edit-status' task_status.pk %}">Edit status</a>
+        {% endif %}
+    </div>
+    <section class="users-panel p-6" aria-label="Status details">
+        <dl class="grid gap-4 sm:grid-cols-3">
+            <div><dt class="form-label">Code</dt><dd>{{ task_status.code }}</dd></div>
+            <div><dt class="form-label">Position</dt><dd>{{ task_status.position }}</dd></div>
+            <div><dt class="form-label">Marks task complete</dt><dd>{{ task_status.is_complete|yesno:"Yes,No" }}</dd></div>
+            <div><dt class="form-label">Available</dt><dd>{{ task_status.is_active|yesno:"Yes,No" }}</dd></div>
+        </dl>
+        {% if task_status.description %}
+        <div class="mt-4"><h2 class="form-label">Description</h2>{{ task_status.description|linebreaks }}</div>
+        {% endif %}
+        {% if perms.task_management.delete_taskstatus %}
+        <details class="mt-4">
+            <summary class="text-button">Delete status</summary>
+            <form method="post" class="mt-3">
+                {% csrf_token %}
+                <button class="secondary-button" type="submit">Confirm deletion</button>
+            </form>
+        </details>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'accounting',
     'audit_log',
     'raw_material',
+    'task_management',
 ]
 
 MIDDLEWARE = [

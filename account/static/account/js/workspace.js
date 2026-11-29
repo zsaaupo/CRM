@@ -1,9 +1,11 @@
 import { postJSON } from "../../js/api.js";
 
+document.addEventListener("error", (event) => {
+    if (event.target.matches?.("[data-avatar-image]")) event.target.remove();
+}, true);
+
 document.querySelectorAll("[data-avatar-image]").forEach((image) => {
-    const fallback = () => image.remove();
-    image.addEventListener("error", fallback, { once: true });
-    if (image.complete && image.naturalWidth === 0) fallback();
+    if (image.complete && image.naturalWidth === 0) image.remove();
 });
 
 const userMenu = document.querySelector("[data-user-menu]");

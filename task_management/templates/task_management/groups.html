@@ -1,0 +1,23 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Task groups | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading"><h1 class="page-title">Task groups</h1></div>
+    <section class="users-panel" aria-label="Task groups">
+        {% if page.object_list %}
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr><th scope="col">Group</th><th scope="col">Total tasks</th></tr></thead>
+                <tbody>
+                    {% for item in page %}
+                    <tr><th scope="row"><a class="text-button" href="{% url 'task_management:groups' %}?group={{ item.name|urlencode }}">{{ item.name }}</a></th><td>{{ item.task_count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<p class="users-empty">No grouped tasks found.</p>{% endif %}
+        {% include "task_management/pagination.html" %}
+    </section>
+</div>
+{% endblock %}

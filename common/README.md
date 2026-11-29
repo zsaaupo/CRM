@@ -57,7 +57,9 @@ pages, and in branded PDF exports. PNG, JPEG and WebP uploads support files up t
 5 MB and 4,096 pixels per side. The server stores a PNG copy scaled to at most
 1,024 pixels per side and retains transparency.
 
-`GET /common/api/logo/` returns `is_custom` and `logo_url`. Grant
+The sidebar uses a display copy with empty transparent margins trimmed.
+
+`GET /common/api/logo/` returns `is_custom`, `logo_url`, and `sidebar_logo_url`. Grant
 `common.view_erpbranding` to open the page and read the settings. With
 `common.change_erpbranding`, multipart `PATCH` accepts a `logo` file and `DELETE`
 restores the default. Both writes use the session's CSRF token and record the

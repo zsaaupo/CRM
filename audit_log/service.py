@@ -6,7 +6,8 @@ from django.apps import apps
 from django.contrib.auth.models import Group
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.db import connections, router, transaction
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import CharField, F, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.db.models.signals import m2m_changed, post_save, pre_delete
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -20,6 +21,8 @@ from hrm.models import Employee
 from hrm.permissions import NOTICE_BOARD_PERMISSIONS, PAYROLL_DETAIL, PAYROLL_PAYMENT_VIEW, REVIEW_LEAVE_PERMISSION
 from inventory.models import RAW_MATERIAL_TYPE
 from sale.permissions import DELIVERY_VIEW, PACKING_SLIP_VIEW
+from task_management.models import Task
+from task_management.permissions import visible_tasks
 from warehouse.models import WareHouse
 from warehouse.scope import all_warehouse_access, warehouse_scope
 from .models import AuditLog
@@ -47,6 +50,8 @@ DOMAIN_LABELS = {
         'auth.user', 'auth.group', 'auth.group_permissions', 'auth.user_permissions',
         'common.productstatus', 'common.tradestatus', 'common.erpbranding',
     ], 'System'),
+    'task_management.task': 'Tasks',
+    'task_management.taskstatus': 'Tasks',
     # Everything else defaults to 'Warehouse' (see get_domain_label)
 }
 
@@ -78,6 +83,8 @@ POLICIES.update({
     'auth.group_permissions': Visibility(permissions=ACCESS_RULES['manage_role_permissions']),
     'auth.user_permissions': Visibility(permissions=ACCESS_RULES['manage_role_permissions'] + ACCESS_RULES['view_users']),
     'hrm.notice': Visibility(permissions=NOTICE_BOARD_PERMISSIONS),
+    'task_management.task': Visibility(),
+    'task_management.taskstatus': Visibility(),
     'hrm.leavebalance': Visibility(permissions=('hrm.view_leavebalance', 'hrm.view_all_leavebalance')),
     'hrm.leavebalancemovement': Visibility(permissions=('hrm.view_leavebalance', 'hrm.view_all_leavebalance')),
     'hrm.approvedleaveday': Visibility(permissions=('hrm.view_leaverequest', REVIEW_LEAVE_PERMISSION)),
@@ -127,8 +134,13 @@ def visible_logs(queryset, user):
         role_grants = {f'{app}.{code}' for app, code in scope.role.permissions.values_list('content_type__app_label', 'codename')}
 
     global_resources, branch_resources, shared_resources, both_resources = [], [], [], []
-    restricted = Q(pk__in=[])
+    task_ids = visible_tasks(user, Task.objects.all()).order_by().values(
+        audit_object_id=Cast('pk', output_field=CharField()),
+    )
+    restricted = Q(resource='task_management.task', object_id__in=task_ids)
     for resource, policy in POLICIES.items():
+        if resource == 'task_management.task':
+            continue
         app, model = resource.split('.')
         permissions = policy.permissions or (f'{app}.view_{model}',)
         grants = role_grants if policy.warehouses else global_grants
@@ -381,7 +393,7 @@ def memberships_changed(sender, instance, action, reverse, model, pk_set, using,
 
 def connect_signals():
     for resource in POLICIES:
-        if resource in {'auth.user_permissions', 'auth.group_permissions'}:
+        if resource in {'auth.user_permissions', 'auth.group_permissions', 'task_management.task'}:
             continue
         model = apps.get_model(resource)
         post_save.connect(saved, sender=model, dispatch_uid=f'audit_log.save.{resource}')

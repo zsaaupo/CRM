@@ -69,7 +69,7 @@ class ERPBrandingTests(TestCase):
         self.assertContains(listing, 'aria-current="page">Logo')
         self.assertNotContains(listing, 'Trade status setting')
         self.assertNotContains(listing, 'data-logo-form')
-        self.assertEqual(self.client.get(self.api).data, {'is_custom': False, 'logo_url': None})
+        self.assertEqual(self.client.get(self.api).data, {'is_custom': False, 'logo_url': None, 'sidebar_logo_url': None})
         self.assertEqual(self.upload().status_code, 403)
         self.assertEqual(self.client.delete(self.api).status_code, 403)
         self.assertFalse(ERPBranding.objects.exists())
@@ -85,6 +85,7 @@ class ERPBrandingTests(TestCase):
         self.assertEqual(uploaded.status_code, 200, uploaded.data)
         self.assertTrue(uploaded.data['is_custom'])
         first = uploaded.data['logo_url']
+        first_sidebar = uploaded.data['sidebar_logo_url']
         anon = APIClient()
         image = anon.get(first)
         self.assertEqual(image.status_code, 200)
@@ -94,22 +95,25 @@ class ERPBrandingTests(TestCase):
         with Image.open(BytesIO(b''.join(image.streaming_content))) as logo:
             self.assertEqual(logo.getpixel((0, 0)), (20, 80, 110, 128))
         self.assertContains(anon.get(reverse('account_pages:login')), f'src="{first}"')
-        self.assertContains(self.client.get(reverse('dashboard')), f'src="{first}"')
+        self.assertContains(self.client.get(reverse('dashboard')), f'src="{first_sidebar}"')
 
         replaced = self.upload(self.logo(color=(80, 20, 110, 255)))
         self.assertEqual(replaced.status_code, 200)
         second = replaced.data['logo_url']
+        second_sidebar = replaced.data['sidebar_logo_url']
         self.assertNotEqual(second, first)
         self.assertEqual(anon.get(first).status_code, 404)
-        self.assertContains(self.client.get(reverse('dashboard')), f'src="{second}"')
+        self.assertEqual(anon.get(first_sidebar).status_code, 404)
+        self.assertContains(self.client.get(reverse('dashboard')), f'src="{second_sidebar}"')
         self.assertEqual(ERPBranding.objects.count(), 1)
 
         self.client.credentials()
         self.assertEqual(self.client.delete(self.api).status_code, 403)
         self.sign_in(self.manager)
-        self.assertEqual(self.client.delete(self.api).data, {'is_custom': False, 'logo_url': None})
+        self.assertEqual(self.client.delete(self.api).data, {'is_custom': False, 'logo_url': None, 'sidebar_logo_url': None})
         self.assertEqual(self.client.delete(self.api).status_code, 200)
         self.assertEqual(anon.get(second).status_code, 404)
+        self.assertEqual(anon.get(second_sidebar).status_code, 404)
         login = anon.get(reverse('account_pages:login'))
         self.assertContains(login, 'data-erp-logo-default aria-hidden="true"><i></i><i></i><i></i>')
         self.assertNotContains(login, f'src="{second}"')
@@ -118,6 +122,31 @@ class ERPBrandingTests(TestCase):
         self.assertEqual(list(events.values_list('action', 'actor')), [
             ('logo_uploaded', self.manager.username), ('logo_uploaded', self.manager.username), ('logo_reset', self.manager.username),
         ])
+
+    def test_sidebar_variant_trims_transparent_margins_and_keeps_the_original(self):
+        self.sign_in(self.manager)
+        canvas = Image.new('RGBA', (180, 120))
+        canvas.paste((20, 50, 100, 220), (30, 40, 150, 80))
+        data = BytesIO()
+        canvas.save(data, format='PNG')
+        response = self.upload(SimpleUploadedFile('padded.png', data.getvalue(), content_type='image/png'))
+        self.assertEqual(response.status_code, 200, response.data)
+
+        anon = APIClient()
+        original_url = response.data['logo_url']
+        sidebar_url = response.data['sidebar_logo_url']
+        original = anon.get(original_url)
+        sidebar = anon.get(sidebar_url)
+        self.assertEqual(original.status_code, 200)
+        self.assertEqual(sidebar.status_code, 200)
+        with Image.open(BytesIO(b''.join(original.streaming_content))) as original_image:
+            self.assertEqual(original_image.size, (180, 120))
+            self.assertEqual(original_image.getchannel('A').getbbox(), (30, 40, 150, 80))
+        with Image.open(BytesIO(b''.join(sidebar.streaming_content))) as sidebar_image:
+            self.assertEqual(sidebar_image.size, (120, 40))
+            self.assertEqual(sidebar_image.getpixel((0, 0)), (20, 50, 100, 220))
+        self.assertContains(anon.get(reverse('account_pages:login')), f'src="{original_url}"')
+        self.assertContains(self.client.get(reverse('dashboard')), f'src="{sidebar_url}"')
 
     def test_invalid_uploads_preserve_the_current_logo(self):
         self.sign_in(self.manager)

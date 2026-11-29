@@ -1,0 +1,24 @@
+{% if page.object_list %}
+<div class="users-table-scroll">
+    <table class="users-table">
+        <thead>
+            <tr><th scope="col">Task</th><th scope="col">Assignee</th><th scope="col">Status</th><th scope="col">Group</th></tr>
+        </thead>
+        <tbody>
+            {% for item in page %}
+            <tr>
+                <th scope="row">
+                    <a class="text-button" href="{% url 'task_management:detail' item.pk %}">{{ item.title }}</a>
+                    {% if item.parent_id %}<small class="block">Subtask</small>{% endif %}
+                </th>
+                <td>{{ item.assigned_to.account.full_name|default:item.assigned_to.get_full_name|default:item.assigned_to.get_username }}</td>
+                <td>{{ item.status }}</td>
+                <td>{{ item.group|default:"—" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="users-empty">{{ empty_text|default:"No tasks found." }}</p>
+{% endif %}

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Task board demo | eManager</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font: 16px/1.5 "Segoe UI", Inter, system-ui, sans-serif;
+            color: #302b46;
+            background: #f8f7fb;
+            --muted: #666176;
+            --line: #e5e1ee;
+            --purple: #5748ca;
+            --shadow: 0 2px 8px #302b4609;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-width: 280px; }
+        button, input, select { font: inherit; }
+        button, select { cursor: pointer; }
+        :focus-visible { outline: 3px solid #735ff1; outline-offset: 3px; }
+        [hidden] { display: none !important; }
+        .topbar {
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+        }
+        .wrap { max-width: 1520px; margin: auto; padding-inline: clamp(16px, 4vw, 56px); }
+        .topbar .wrap { min-height: 68px; display: flex; align-items: center; gap: 16px; }
+        .brand { display: flex; align-items: center; gap: 9px; font-weight: 750; }
+        .brand-mark { display: grid; align-items: end; grid-auto-flow: column; gap: 3px; padding: 8px; background: var(--purple); border-radius: 8px; }
+        .brand-mark i { display: block; width: 3px; height: 9px; border-radius: 2px; background: white; }
+        .brand-mark i:nth-child(2) { height: 13px; }
+        .brand-mark i:nth-child(3) { height: 17px; }
+        .breadcrumb { color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; font-size: .875rem; }
+        main { padding-block: 38px 48px; }
+        .intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 30px; }
+        h1, h2, h3, p { margin: 0; }
+        h1 { font-size: clamp(2rem, 5vw, 2.75rem); letter-spacing: -.045em; line-height: 1.21; }
+        .intro p { color: var(--muted); margin-top: 7px; }
+        .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 100%; }
+        .button, .search {
+            border: 1px solid #dcd7e7;
+            border-radius: 8px;
+            background: #fff;
+            color: #382f4d;
+            padding: 8px 12px;
+            font-size: .875rem;
+            min-height: 40px;
+        }
+        .button:hover { background: #f1eefb; }
+        .search { width: 215px; max-width: 100%; }
+        .board {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(248px, 1fr));
+            gap: 14px;
+            overflow-x: auto;
+            padding: 4px 4px 14px;
+            margin-inline: -4px;
+            scrollbar-color: #bdb5d4 transparent;
+        }
+        .lane {
+            display: flex;
+            flex-direction: column;
+            min-height: 530px;
+            background: #f0eef6;
+            border: 1px solid #e6e1ef;
+            border-radius: 14px;
+            padding: 10px;
+        }
+        .lane-header { display: flex; align-items: center; gap: 9px; padding: 9px 4px 14px; }
+        .lane-header h2 { font-size: 1rem; flex: 1; white-space: nowrap; }
+        .lane-count {
+            min-width: 27px;
+            text-align: center;
+            background: var(--lane-tint);
+            color: var(--lane-color);
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-size: .875rem;
+            font-weight: 700;
+        }
+        .lane-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lane-color); }
+        [data-status="init"] { --lane-color: #5c4dc0; --lane-tint: #e9e4fb; }
+        [data-status="progress"] { --lane-color: #165f91; --lane-tint: #dfeefa; }
+        [data-status="completed"] { --lane-color: #17664b; --lane-tint: #dff1e9; }
+        [data-status="declined"] { --lane-color: #983b54; --lane-tint: #f9e6ec; }
+        .cards { display: grid; gap: 9px; align-content: start; }
+        .card { border: 1px solid #e2ddec; border-radius: 10px; background: white; box-shadow: var(--shadow); padding: 12px; }
+        .card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 24px; font-size: .8125rem; color: var(--muted); }
+        .kind { color: #5544a6; background: #f0edfd; border-radius: 5px; padding: 1px 6px; font-weight: 650; }
+        .card h3 { font-size: 1rem; letter-spacing: -.013em; line-height: 1.3; margin-block: 8px 5px; overflow-wrap: anywhere; }
+        .parent { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+        .assignee { display: flex; align-items: center; gap: 7px; margin-top: 12px; color: #49415f; font-size: .875rem; }
+        .avatar {
+            display: grid;
+            place-items: center;
+            width: 27px;
+            height: 27px;
+            flex-shrink: 0;
+            border-radius: 50%;
+            background: #ece7fb;
+            color: #504089;
+            font-size: .75rem;
+            font-weight: 750;
+        }
+        .card-footer { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #eeeaf5; }
+        .status-picker {
+            appearance: none;
+            min-width: 0;
+            width: 104px;
+            min-height: 34px;
+            border: 1px solid #ddd8ea;
+            border-radius: 7px;
+            background: #fcfbff;
+            color: #3d3555;
+            font-size: .875rem;
+            padding: 4px 17px 4px 6px;
+        }
+        .pick { position: relative; }
+        .pick::after {
+            content: "";
+            pointer-events: none;
+            position: absolute;
+            right: 8px;
+            top: 13px;
+            width: 5px;
+            height: 5px;
+            border-bottom: 1.5px solid #53496e;
+            border-right: 1.5px solid #53496e;
+            transform: rotate(45deg);
+        }
+        .actions { display: flex; gap: 4px; }
+        .icon-button {
+            display: grid;
+            place-items: center;
+            width: 31px;
+            height: 34px;
+            padding: 0;
+            background: white;
+            border: 1px solid #e4dfed;
+            border-radius: 7px;
+            color: #5b536e;
+        }
+        .icon-button:hover { color: var(--purple); border-color: #c9bffa; background: #f2efff; }
+        .icon-button[data-action="delete"]:hover { color: #99344d; border-color: #ecbac8; background: #fff1f5; }
+        .empty { color: var(--muted); text-align: center; padding: 16px 8px; border: 1px dashed #c6bcd9; border-radius: 9px; font-size: .875rem; }
+        dialog {
+            width: min(430px, calc(100vw - 32px));
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 24px;
+            color: inherit;
+            background: white;
+            box-shadow: 0 18px 60px #261f4650;
+        }
+        dialog::backdrop { background: #29234160; }
+        dialog h2 { font-size: 1.3rem; overflow-wrap: anywhere; }
+        dialog p { margin-top: 9px; color: var(--muted); }
+        dialog label { display: grid; gap: 4px; margin-top: 11px; font-size: .875rem; }
+        dialog input { border: 1px solid var(--line); border-radius: 7px; padding: 8px; }
+        .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 21px; }
+        .primary { color: white; background: var(--purple); border-color: var(--purple); }
+        .primary:hover { background: #4535b6; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+        @media (max-width: 580px) {
+            main { padding-top: 24px; }
+            .intro { margin-bottom: 20px; }
+            .lane { min-height: 480px; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="wrap">
+            <span class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>eManager</span>
+            <span class="breadcrumb">Workspace / Tasks</span>
+        </div>
+    </header>
+    <main class="wrap">
+        <div class="intro">
+            <div>
+                <h1>Task board</h1>
+                <p>Change a card’s status to move it to another column.</p>
+            </div>
+            <div class="tools">
+                <label class="sr-only" for="search">Search tasks</label>
+                <input class="search" type="search" id="search" placeholder="Search tasks">
+                <button class="button" type="button" id="reset">Reset demo</button>
+            </div>
+        </div>
+        <div class="board" id="board" aria-label="Task board" role="region" tabindex="0"></div>
+        <p id="announcement" class="sr-only" role="status"></p>
+    </main>
+    <template id="lane-template">
+        <section class="lane">
+            <div class="lane-header">
+                <span class="lane-dot" aria-hidden="true"></span>
+                <h2></h2>
+                <span class="lane-count"></span>
+            </div>
+            <div class="cards"></div>
+        </section>
+    </template>
+    <template id="card-template">
+        <article class="card">
+            <div class="card-meta"><span class="kind" hidden>Subtask</span><span class="group"></span></div>
+            <h3></h3>
+            <p class="parent" hidden></p>
+            <div class="assignee"><span class="avatar" aria-hidden="true"></span><span class="name"></span></div>
+            <div class="card-footer">
+                <div class="pick"><select class="status-picker"></select></div>
+                <div class="actions">
+                    <button class="icon-button" type="button" data-action="view">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                    </button>
+                    <button class="icon-button" type="button" data-action="edit">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5"/></svg>
+                    </button>
+                    <button class="icon-button" type="button" data-action="delete">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+                    </button>
+                </div>
+            </div>
+        </article>
+    </template>
+    <dialog id="card-dialog" aria-labelledby="dialog-title">
+        <form id="card-form">
+            <h2 id="dialog-title"></h2>
+            <p id="dialog-note"></p>
+            <div id="edit-fields" hidden>
+                <label>Title<input id="edit-title" maxlength="200"></label>
+                <label>Assignee<input id="edit-assignee" maxlength="100"></label>
+            </div>
+            <div class="dialog-actions">
+                <button class="button" type="button" id="cancel">Close</button>
+                <button class="button primary" type="submit" value="confirm" id="confirm" hidden></button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        const statuses = [
+            { id: "init", name: "Init", position: 1 },
+            { id: "progress", name: "In progress", position: 2 },
+            { id: "completed", name: "Completed", position: 3, complete: true },
+            { id: "declined", name: "Declined", position: 4 },
+        ];
+        const sampleTasks = [
+            { id: 1, title: "Prepare November stock report", status: "init", group: "Warehouse", assignee: "Mina Akter" },
+            { id: 2, title: "Follow up on wholesale quote", status: "init", group: "Sales", assignee: "Sara Khan" },
+            { id: 3, title: "Review supplier invoices", status: "progress", group: "Purchasing", assignee: "Tariq Hasan" },
+            { id: 4, title: "Verify incoming stock counts", status: "progress", group: "Warehouse", assignee: "Rafi Ahmed", parent: 1 },
+            { id: 5, title: "Match invoice numbers", status: "completed", group: "Purchasing", assignee: "Nadia Islam", parent: 3 },
+            { id: 6, title: "Update customer contact details", status: "completed", group: "Sales", assignee: "Sara Khan" },
+            { id: 7, title: "Check invoice discounts", status: "init", group: "Purchasing", assignee: "Nadia Islam", parent: 3 },
+            { id: 8, title: "Approve expedited shipping request", status: "declined", group: "Sales", assignee: "Tariq Hasan" },
+        ];
+        const board = document.querySelector("#board");
+        const search = document.querySelector("#search");
+        const reset = document.querySelector("#reset");
+        const dialog = document.querySelector("#card-dialog");
+        const form = document.querySelector("#card-form");
+        const confirm = document.querySelector("#confirm");
+        const cancel = document.querySelector("#cancel");
+        const editFields = document.querySelector("#edit-fields");
+        const editTitle = document.querySelector("#edit-title");
+        const editAssignee = document.querySelector("#edit-assignee");
+        const statusById = new Map(statuses.map(status => [status.id, status]));
+        const orderedStatuses = [...statuses].sort((left, right) => left.position - right.position);
+        let tasks = copySampleTasks();
+        let dialogState;
+
+        function copySampleTasks() {
+            return sampleTasks.map(task => ({ ...task }));
+        }
+
+        function announce(message) {
+            document.querySelector("#announcement").textContent = message;
+        }
+
+        function render(focusId) {
+            const query = search.value.trim().toLowerCase();
+            const lanes = orderedStatuses.map(status => {
+                const lane = document.querySelector("#lane-template").content.firstElementChild.cloneNode(true);
+                lane.dataset.status = status.id;
+                const heading = lane.querySelector("h2");
+                heading.textContent = status.name;
+                heading.id = "lane-" + status.id;
+                lane.setAttribute("aria-labelledby", heading.id);
+                const matching = tasks.filter(task => task.status === status.id && task.title.toLowerCase().includes(query));
+                const count = lane.querySelector(".lane-count");
+                count.textContent = matching.length;
+                count.setAttribute("aria-label", matching.length + " cards");
+                const cards = lane.querySelector(".cards");
+                cards.append(...matching.map(renderCard));
+                if (!matching.length) {
+                    const empty = document.createElement("p");
+                    empty.className = "empty";
+                    empty.textContent = query ? "No matching cards" : "No cards";
+                    cards.append(empty);
+                }
+                return lane;
+            });
+            board.replaceChildren(...lanes);
+            if (focusId) {
+                const card = board.querySelector('[data-card="' + focusId + '"]');
+                card?.querySelector("select").focus({ preventScroll: true });
+                card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+        }
+
+        function renderCard(task) {
+            const card = document.querySelector("#card-template").content.firstElementChild.cloneNode(true);
+            card.dataset.card = task.id;
+            card.querySelector("h3").textContent = task.title;
+            card.querySelector(".group").textContent = task.group;
+            card.querySelector(".name").textContent = task.assignee;
+            card.querySelector(".avatar").textContent = task.assignee.split(/\s+/).slice(0, 2).map(word => word[0]).join("");
+            if (task.parent) {
+                const parent = tasks.find(item => item.id === task.parent);
+                card.querySelector(".kind").hidden = false;
+                card.querySelector(".parent").textContent = "Part of " + parent.title;
+                card.querySelector(".parent").hidden = false;
+            }
+            const select = card.querySelector("select");
+            select.setAttribute("aria-label", "Status for " + task.title);
+            select.append(...orderedStatuses.map(status => new Option(status.name, status.id)));
+            select.value = task.status;
+            select.addEventListener("change", () => requestMove(task, select));
+            for (const button of card.querySelectorAll("[data-action]")) {
+                const action = button.dataset.action;
+                button.title = action[0].toUpperCase() + action.slice(1) + " " + task.title;
+                button.setAttribute("aria-label", button.title);
+                button.addEventListener("click", () => showDialog(action, task, button));
+            }
+            return card;
+        }
+
+        function requestMove(task, select) {
+            const nextStatus = select.value;
+            const hasOpenChildren = tasks.some(child => child.parent === task.id && !statusById.get(child.status).complete);
+            if (statusById.get(nextStatus).complete && hasOpenChildren) {
+                select.value = task.status;
+                showDialog("complete", task, select, nextStatus);
+            } else {
+                move(task, nextStatus);
+            }
+        }
+
+        function move(task, status) {
+            task.status = status;
+            render(task.id);
+            announce(task.title + " moved to " + statusById.get(status).name + ".");
+        }
+
+        function showDialog(action, task, trigger, nextStatus) {
+            dialogState = { action, task, trigger, nextStatus };
+            const hasChildren = tasks.some(child => child.parent === task.id);
+            const headings = { view: task.title, edit: "Edit card", delete: "Delete card?", complete: "Complete task?" };
+            const notes = {
+                view: task.assignee + " · " + task.group + " · " + statusById.get(task.status).name,
+                edit: "",
+                delete: hasChildren ? "This task has subtasks. Remove those cards first." : "Remove “" + task.title + "” from the demo board?",
+                complete: "This task has open subtasks. Mark it complete and leave those subtasks open?",
+            };
+            document.querySelector("#dialog-title").textContent = headings[action];
+            const note = document.querySelector("#dialog-note");
+            note.textContent = notes[action];
+            note.hidden = !notes[action];
+            editFields.hidden = action !== "edit";
+            editTitle.required = editAssignee.required = action === "edit";
+            if (action === "edit") {
+                editTitle.value = task.title;
+                editAssignee.value = task.assignee;
+            }
+            confirm.hidden = action === "view" || (action === "delete" && hasChildren);
+            confirm.textContent = { edit: "Save card", delete: "Delete card", complete: "Mark complete" }[action] || "";
+            cancel.textContent = confirm.hidden ? "Close" : "Cancel";
+            dialog.showModal();
+            (action === "edit" ? editTitle : cancel).focus();
+        }
+
+        cancel.addEventListener("click", () => {
+            dialog.close();
+            dialogState.trigger.focus();
+        });
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            if (confirm.hidden) return;
+            const { action, task, nextStatus } = dialogState;
+            if (action === "edit" && (!editTitle.value.trim() || !editAssignee.value.trim())) {
+                const field = editTitle.value.trim() ? editAssignee : editTitle;
+                field.value = "";
+                field.reportValidity();
+                return;
+            }
+            dialog.close();
+            if (action === "complete") move(task, nextStatus);
+            if (action === "edit") {
+                task.title = editTitle.value.trim();
+                task.assignee = editAssignee.value.trim();
+                render(task.id);
+                announce("Card updated.");
+            }
+            if (action === "delete") {
+                tasks = tasks.filter(item => item !== task);
+                render();
+                board.focus();
+                announce(task.title + " removed.");
+            }
+        });
+        search.addEventListener("input", () => render());
+        reset.addEventListener("click", () => {
+            tasks = copySampleTasks();
+            search.value = "";
+            render();
+            announce("Demo reset.");
+        });
+        render();
+    </script>
+</body>
+</html>

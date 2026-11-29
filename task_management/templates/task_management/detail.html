@@ -1,0 +1,47 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ task.title }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            {% if show_parent %}<a class="text-button" href="{% url 'task_management:detail' task.parent_id %}">{{ task.parent.title }}</a>{% endif %}
+            <h1 class="page-title">{{ task.title }}</h1>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% if can_change_status %}<a class="secondary-button" href="{% url 'task_management:change-status' task.pk %}">Update status</a>{% endif %}
+            {% if can_edit %}<a class="secondary-button" href="{% url 'task_management:edit' task.pk %}">Edit {{ task.parent_id|yesno:"subtask,task" }}</a>{% endif %}
+        </div>
+    </div>
+    <section class="users-panel mb-4 p-6" aria-label="Task details">
+        <dl class="grid gap-4 sm:grid-cols-3">
+            <div><dt class="form-label">Assignee</dt><dd>{{ assignee }}</dd></div>
+            <div><dt class="form-label">Status</dt><dd>{{ task.status }}</dd></div>
+            {% if task.group %}<div><dt class="form-label">Group</dt><dd>{{ task.group }}</dd></div>{% endif %}
+        </dl>
+        {% if task.description %}
+        <div class="mt-4"><h2 class="form-label">Description</h2><div>{{ task.description|linebreaks }}</div></div>
+        {% endif %}
+        {% if can_archive %}
+        <details class="mt-4">
+            <summary class="text-button">Archive {{ task.parent_id|yesno:"subtask,task" }}</summary>
+            <form method="post" action="{% url 'task_management:archive' task.pk %}" class="mt-3">
+                {% csrf_token %}
+                <button type="submit" class="secondary-button">Confirm archive</button>
+            </form>
+        </details>
+        {% endif %}
+    </section>
+    <section class="users-panel" aria-labelledby="subtasks-heading">
+        <div class="users-toolbar">
+            <div>
+                <h2 class="section-title" id="subtasks-heading">Subtasks</h2>
+                {% if progress.total %}<p>{{ progress.completed }} of {{ progress.total }} subtasks complete</p>{% endif %}
+            </div>
+            {% if can_add_subtask %}<a class="primary-button compact-primary" href="{% url 'task_management:add-subtask' task.pk %}">Add subtask</a>{% endif %}
+        </div>
+        {% include "task_management/task_table.html" with empty_text="No subtasks to show." %}
+        {% include "task_management/pagination.html" %}
+    </section>
+</div>
+{% endblock %}
