@@ -25,6 +25,11 @@ from .services import (
 class TaskPage(ProtectedAccountPageView):
     extra_context = {'page_section': 'tasks'}
 
+    def get_context_data(self, **kwargs):
+        route = self.request.resolver_match.url_name
+        task_key = 'status-list' if route in ('add-status', 'edit-status', 'status-detail') else route
+        return super().get_context_data(task_key=task_key, **kwargs)
+
     def page(self, queryset):
         return Paginator(queryset, BasePagination.page_size).get_page(self.request.GET.get('page'))
 

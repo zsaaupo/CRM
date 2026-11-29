@@ -21,6 +21,7 @@ urlpatterns = [
     path('accounting/api/', include('accounting.api_urls')),
     path('common/api/', include('common.api_urls')),
     path('report/api/', include('report.urls')),
+    path('reports/', include('report.page_urls')),
     path('tasks/api/', include('task_management.api_urls')),
     path('tasks/', include('task_management.page_urls')),
     path('inventory/', include('inventory.page_urls')),

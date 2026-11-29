@@ -1,0 +1,31 @@
+.report-directory { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; align-items: start; }
+.report-directory-section { padding: 18px; }
+.report-directory-section .section-title { margin-bottom: 10px; }
+.report-directory-section li + li { border-top: 1px solid var(--erp-line); }
+.report-directory-section a { display: block; padding: 8px 0; color: var(--erp-accent); font-size: .875rem; }
+.report-directory-section a:hover { text-decoration: underline; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.report-filters > div { flex: 1 1 145px; min-width: 0; }
+.report-filters .compact-primary { min-height: 2.875rem; }
+.report-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin-top: 18px; }
+.report-totals .user-form-card { padding: 16px 20px; }
+.report-totals dd { color: var(--erp-heading); font-size: 1.25rem; font-weight: 700; }
+.report-section { margin-top: 18px; }
+.report-chart-body { min-width: 0; padding: 14px 20px 20px; }
+.report-chart-line { width: 100%; max-height: 270px; display: block; color: var(--erp-muted); }
+.report-chart-grid { stroke: var(--erp-line); stroke-width: 1; }
+.report-chart-series { stroke: var(--erp-primary); stroke-width: 2.5; fill: none; vector-effect: non-scaling-stroke; }
+.report-chart-labels { display: flex; gap: 6px; justify-content: space-between; color: var(--erp-muted); font-size: .8125rem; }
+.report-chart-bars { display: grid; gap: 8px; }
+.report-chart-bar-row { display: grid; align-items: center; grid-template-columns: minmax(80px, 180px) minmax(36px, 1fr) auto; gap: 8px; font-size: .875rem; }
+.report-chart-bar-label { overflow-wrap: anywhere; }
+.report-chart-bar-track { position: relative; height: 12px; border-radius: 5px; background: var(--erp-primary-soft); }
+.report-chart-bar { position: absolute; height: 100%; border-radius: 5px; background: var(--erp-primary); }
+.report-chart-bar.is-negative { background: #db8259; }
+.report-chart-donut-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+.report-chart-donut { position: relative; width: 148px; height: 148px; flex: 0 0 auto; border-radius: 50%; }
+.report-chart-donut::after { content: ''; position: absolute; inset: 33px; border-radius: 50%; background: white; }
+.report-chart-legend { display: grid; gap: 5px; }
+.report-chart-legend li { display: flex; gap: 8px; align-items: center; font-size: .875rem; }
+.report-chart-legend span { width: 10px; height: 10px; flex: 0 0 auto; border-radius: 50%; }

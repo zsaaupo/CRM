@@ -7,7 +7,7 @@
 <div class="workspace-content" data-task-board>
     <div class="page-heading task-board-heading">
         <h1 class="page-title">{{ board_heading }}</h1>
-        <div class="flex flex-wrap gap-2">
+        <div class="task-board-toolbar">
             <form method="get" role="search" class="users-search">
                 <label for="task-search" class="sr-only">Search tasks by title</label>
                 <input id="task-search" name="q" type="search" value="{{ request.GET.q }}" class="form-input" placeholder="Search tasks">

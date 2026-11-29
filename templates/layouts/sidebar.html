@@ -9,18 +9,20 @@
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
             Dashboard
         </a>
-        {% if request.user.is_authenticated %}
-        <button type="button" class="sidebar-link sidebar-group-toggle {% if page_section == 'tasks' %}is-current{% endif %}" data-nav-toggle aria-controls="tasks-submenu" aria-expanded="{% if page_section == 'tasks' %}true{% else %}false{% endif %}">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Tasks</span>
+        {% if reports_menu %}
+        <button type="button" class="sidebar-link sidebar-group-toggle{% if page_section == 'reports' %} is-current{% endif %}" data-nav-toggle aria-controls="reports-submenu" aria-expanded="{% if page_section == 'reports' %}true{% else %}false{% endif %}">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4v16h16M8 16v-4m5 4V7m5 9v-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Reports</span>
             <svg class="sidebar-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <div id="tasks-submenu" class="sidebar-submenu" {% if page_section != 'tasks' %}hidden{% endif %}>
-            {% if perms.task_management.view_task or perms.task_management.manage_all_subtasks %}<a class="sidebar-sub-link" data-nav-item data-nav-list href="{% url 'task_management:list' %}">Task list</a>{% endif %}
-            <a class="sidebar-sub-link" data-nav-item data-nav-list href="{% url 'task_management:responsibility' %}">Responsibility list</a>
-            <a class="sidebar-sub-link" data-nav-item data-nav-list href="{% url 'task_management:groups' %}">Task groups</a>
-            {% if perms.task_management.add_task %}<a class="sidebar-sub-link" data-nav-item href="{% url 'task_management:add' %}">Add task</a>{% endif %}
-            {% if perms.task_management.view_taskstatus %}<a class="sidebar-sub-link" data-nav-item data-nav-list href="{% url 'task_management:status-list' %}">Task statuses</a>{% endif %}
+        <div id="reports-submenu" class="sidebar-submenu" {% if page_section != 'reports' %}hidden{% endif %}>
+            <a class="sidebar-sub-link{% if report_key == 'index' %} is-current{% endif %}" data-nav-item href="{% url 'report_pages:index' %}"{% if report_key == 'index' %} aria-current="page"{% endif %}>All reports</a>
+            {% for section in reports_menu %}
+                <p class="sidebar-label">{{ section.title }}</p>
+                {% for item in section.links %}
+                    <a class="sidebar-sub-link{% if item.key and report_key == item.key %} is-current{% endif %}" data-nav-item href="{{ item.url }}"{% if item.key and report_key == item.key %} aria-current="page"{% endif %}>{{ item.title }}</a>
+                {% endfor %}
+            {% endfor %}
         </div>
         {% endif %}
         {% if inventory_menu or people_menu or lead_access.view or raw_material_access.view or warehouse_access.view or warehouse_access.stock or warehouse_access.adjustments or warehouse_access.stock_counts or warehouse_access.transfers or warehouse_access.report or purchase_access.view or purchase_access.returns or sale_access.view or sale_access.returns or sale_access.quotations or sale_access.coupons or sale_access.gift_cards or sale_access.chalans or sale_access.packing_slips or sale_access.couriers or sale_access.deliveries %}
@@ -124,8 +126,22 @@
             {% if sale_access.returns %}<a href="{% url 'sale_pages:return-list' %}" data-nav-item data-nav-list class="sidebar-sub-link {% if sale_area == 'returns' %}is-current{% endif %}" {% if sale_area == 'returns' and page_mode == 'list' %}aria-current="page"{% endif %}>Sales returns</a>{% endif %}
         </div>
         {% endif %}
-        {% if finance_access.accounts or finance_access.transfers or expense_access.expenses or expense_access.categories or income_access.incomes or income_access.categories or hrm_menu or hrm_attendance_menu or hrm_leave_menu or hrm_salary_menu or hrm_loan_menu or hrm_notices_access or access.add_user or access.view_users or access.view_roles or access.add_role or settings_access.trade_status or settings_access.logo or perms.audit_log.view_auditlog %}
+        {% if request.user.is_authenticated or finance_access.accounts or finance_access.transfers or expense_access.expenses or expense_access.categories or income_access.incomes or income_access.categories or hrm_menu or hrm_attendance_menu or hrm_leave_menu or hrm_salary_menu or hrm_loan_menu or hrm_notices_access or access.add_user or access.view_users or access.view_roles or access.add_role or settings_access.trade_status or settings_access.logo or perms.audit_log.view_auditlog %}
         <p class="sidebar-label">Management</p>
+        {% endif %}
+        {% if request.user.is_authenticated %}
+        <button type="button" class="sidebar-link sidebar-group-toggle {% if page_section == 'tasks' %}is-current{% endif %}" data-nav-toggle aria-controls="tasks-submenu" aria-expanded="{% if page_section == 'tasks' %}true{% else %}false{% endif %}">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Tasks</span>
+            <svg class="sidebar-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div id="tasks-submenu" class="sidebar-submenu" {% if page_section != 'tasks' %}hidden{% endif %}>
+            {% if perms.task_management.view_task or perms.task_management.manage_all_subtasks %}<a class="sidebar-sub-link{% if task_key == 'list' %} is-current{% endif %}" data-nav-item data-nav-list href="{% url 'task_management:list' %}"{% if task_key == 'list' %} aria-current="page"{% endif %}>Task list</a>{% endif %}
+            <a class="sidebar-sub-link{% if task_key == 'responsibility' %} is-current{% endif %}" data-nav-item data-nav-list href="{% url 'task_management:responsibility' %}"{% if task_key == 'responsibility' %} aria-current="page"{% endif %}>Responsibility list</a>
+            <a class="sidebar-sub-link{% if task_key == 'groups' %} is-current{% endif %}" data-nav-item data-nav-list href="{% url 'task_management:groups' %}"{% if task_key == 'groups' %} aria-current="page"{% endif %}>Task groups</a>
+            {% if perms.task_management.add_task %}<a class="sidebar-sub-link{% if task_key == 'add' %} is-current{% endif %}" data-nav-item href="{% url 'task_management:add' %}"{% if task_key == 'add' %} aria-current="page"{% endif %}>Add task</a>{% endif %}
+            {% if perms.task_management.view_taskstatus %}<a class="sidebar-sub-link{% if task_key == 'status-list' %} is-current{% endif %}" data-nav-item data-nav-list href="{% url 'task_management:status-list' %}"{% if task_key == 'status-list' %} aria-current="{% if request.resolver_match.url_name == 'status-list' %}page{% else %}location{% endif %}"{% endif %}>Task statuses</a>{% endif %}
+        </div>
         {% endif %}
         {% if finance_access.accounts or finance_access.transfers %}
         <button type="button" class="sidebar-link sidebar-group-toggle {% if page_section == 'accounting' %}is-current{% endif %}" data-nav-toggle aria-controls="accounting-submenu" aria-expanded="{% if page_section == 'accounting' %}true{% else %}false{% endif %}">

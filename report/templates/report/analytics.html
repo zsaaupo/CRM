@@ -1,0 +1,69 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'report/css/analytics.css' %}">{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">Reports / {{ section }}</p><h1 class="page-title">{{ page_label }}<span class="text-emerald-600">.</span></h1></div>
+        <div class="report-actions">
+            {% for label, url in setup %}<a href="{{ url }}" class="secondary-button">{{ label }}</a>{% endfor %}
+            <a href="{% url 'report_pages:index' %}" class="secondary-button">All reports</a>
+        </div>
+    </div>
+    <form method="get" class="user-form-card report-filters" autocomplete="off" aria-label="Report filters">
+        {% for field in form %}
+        <div>
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="form-error" role="alert">{{ field.errors }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <button class="primary-button compact-primary" type="submit">Apply filters</button>
+    </form>
+    {% if report %}
+        {% if report.totals %}
+        <dl class="report-totals">
+            {% for label, value in report.totals %}
+            <div class="user-form-card"><dt class="form-label">{{ label }}</dt><dd>{{ value }}</dd></div>
+            {% endfor %}
+        </dl>
+        {% endif %}
+        {% if report.points and chart_type %}
+        <section class="users-panel report-section" data-report-chart="{{ chart_type }}" data-chart-unit="{{ report.chart_unit }}" aria-labelledby="report-chart-title" hidden>
+            <div class="users-toolbar"><h2 class="section-title" id="report-chart-title">{{ report.chart_title }}</h2></div>
+            <div class="report-chart-body" data-chart-body></div>
+            {{ report.points|json_script:"report-chart-data" }}
+        </section>
+        {% endif %}
+        <section class="users-panel report-section" aria-labelledby="report-table-title">
+            <div class="users-toolbar"><div><h2 id="report-table-title" class="section-title">Report details</h2>
+                {% if report.note %}<p class="page-description">{{ report.note }}</p>{% endif %}</div></div>
+            {% if page.object_list %}
+            <div class="users-table-scroll">
+                <table class="users-table">
+                    <thead><tr>{% for column in report.columns %}<th scope="col">{{ column }}</th>{% endfor %}{% if has_links %}<th scope="col">Record</th>{% endif %}</tr></thead>
+                    <tbody>
+                        {% for row in page %}
+                        <tr>{% for cell in row.cells %}<td>{{ cell|default_if_none:"—" }}</td>{% endfor %}
+                            {% if has_links %}<td>{% if row.url %}<a class="text-button" href="{{ row.url }}">View</a>{% endif %}</td>{% endif %}</tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}<p class="users-empty">No records found for the selected filters.</p>{% endif %}
+            {% if page.has_other_pages %}
+            <nav class="users-pagination" aria-label="Report pages">
+                <p>Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</p>
+                <div class="report-actions">
+                    {% if page.has_previous %}<a class="secondary-button" href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+                    {% if page.has_next %}<a class="secondary-button" href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+                </div>
+            </nav>
+            {% endif %}
+        </section>
+    {% endif %}
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'report/js/analytics.js' %}"></script>{% endblock %}

@@ -290,6 +290,19 @@ class TaskManagementTests(TestCase):
         self.assertContains(main, 'class="task-card-assignee-name">owner</div>')
         self.assertContains(main, '<span>O</span>', html=True)
 
+    def test_task_sidebar_highlights_the_selected_submenu(self):
+        self.api.force_login(self.admin)
+        for route in ('list', 'responsibility', 'groups', 'add', 'status-list'):
+            with self.subTest(route=route):
+                url = reverse(f'task_management:{route}')
+                page = self.api.get(url)
+                self.assertContains(page, f'href="{url}" aria-current="page"')
+                self.assertContains(page, 'class="sidebar-sub-link is-current"', count=1)
+
+        status_detail = self.api.get(reverse('task_management:status-detail', args=[self.open.pk]))
+        status_list = reverse('task_management:status-list')
+        self.assertContains(status_detail, f'href="{status_list}" aria-current="location"')
+
     def test_task_list_role_controls_top_level_crud(self):
         role = Group.objects.create(name='Task manager')
         role.permissions.set(Permission.objects.filter(

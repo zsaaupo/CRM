@@ -84,6 +84,7 @@ TEMPLATES = [
                 'accounting.context_processors.expense_navigation',
                 'common.context_processors.settings_navigation',
                 'report.context_processors.report_actions',
+                'report.context_processors.report_navigation',
             ],
         },
     },
