@@ -120,14 +120,37 @@ class BrandDetailAPIView(BaseDetailAPIView):
 
 class UnitOfMeasureListCreateAPIView(BaseListCreateAPIView):
     serializer_class = UnitOfMeasureSerializer
-    queryset = UnitOfMeasure.objects.all()
+    queryset = UnitOfMeasure.objects.select_related('base_unit')
     response_key = 'unit'
     search_fields = ['name', 'code']
 
 
 class UnitOfMeasureDetailAPIView(BaseDetailAPIView):
     serializer_class = UnitOfMeasureSerializer
-    queryset = UnitOfMeasure.objects.all()
+    queryset = UnitOfMeasure.objects.select_related('base_unit')
+
+
+@method_decorator(never_cache, name='dispatch')
+class UnitOfMeasureOptionsAPIView(APIView):
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [IsAuthenticated, HasRequiredPermissions]
+    required_permissions = ('inventory.view_unitofmeasure',)
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request, pk=None):
+        queryset = UnitOfMeasure.objects.filter(is_active=True, base_unit__isnull=True)
+        if pk is not None:
+            unit = get_object_or_404(UnitOfMeasure, pk=pk)
+            if unit.derived_units.exists():
+                queryset = UnitOfMeasure.objects.none()
+            else:
+                queryset = queryset.exclude(pk=unit.pk)
+        return Response({
+            'base_unit': [
+                {'value': row['pk'], 'label': f"{row['name']} ({row['code']})"}
+                for row in queryset.order_by('name', 'pk').values('pk', 'name', 'code')
+            ],
+        })
 
 
 class ProductTypeListCreateAPIView(BaseListCreateAPIView):

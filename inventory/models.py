@@ -1,5 +1,5 @@
 import uuid
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -47,10 +47,60 @@ class Brand(TimeStampedModel):
 class UnitOfMeasure(TimeStampedModel):
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=20, unique=True, help_text='Examples: PCS, KG, L, HOUR.')
+    base_unit = models.ForeignKey(
+        'self', on_delete=models.PROTECT, null=True, blank=True, related_name='derived_units',
+        help_text='Optional base unit for conversions (e.g. KG for Gram).',
+    )
+    conversion_factor = models.DecimalField(
+        max_digits=18, decimal_places=6, default=Decimal('1'),
+        validators=[MinValueValidator(Decimal('0.000001'))],
+        help_text='How many base units equal one unit of this measure.',
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['name', 'pk']
+        constraints = [
+            models.CheckConstraint(condition=Q(conversion_factor__gt=0), name='inventory_uom_factor_positive'),
+            models.CheckConstraint(condition=Q(base_unit__isnull=True) | ~Q(base_unit=F('pk')), name='inventory_uom_not_own_base'),
+            models.CheckConstraint(
+                condition=Q(base_unit__isnull=False) | Q(conversion_factor=Decimal('1')),
+                name='inventory_uom_root_factor_one',
+            ),
+        ]
+
+    @property
+    def root_unit_id(self):
+        return self.base_unit_id or self.pk
+
+    def is_compatible_with(self, other):
+        return other is not None and self.root_unit_id == other.root_unit_id
+
+    def convert_to(self, quantity, target_unit):
+        if target_unit is None or not self.is_compatible_with(target_unit):
+            raise ValidationError({'unit': f'Unit {self.code} is not compatible with {target_unit.code if target_unit else "target unit"}.'})
+        if self.pk == target_unit.pk:
+            return Decimal(quantity)
+        with localcontext() as context:
+            context.prec = 50
+            converted = Decimal(quantity) * Decimal(self.conversion_factor) / Decimal(target_unit.conversion_factor)
+            return converted.quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.base_unit_id is None:
+            if self.conversion_factor != Decimal('1'):
+                errors['conversion_factor'] = 'A base unit without a parent must have conversion factor 1.'
+        else:
+            if self.pk and self.base_unit_id == self.pk:
+                errors['base_unit'] = 'A unit cannot reference itself as its base unit.'
+            elif self.base_unit.base_unit_id is not None:
+                errors['base_unit'] = 'Choose a root base unit, not another derived unit.'
+            elif self.pk and self.derived_units.exists():
+                errors['base_unit'] = 'A unit that other units convert into cannot itself have a base unit.'
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -131,6 +181,9 @@ class Product(TimeStampedModel):
     product_tax = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'), validators=[MinValueValidator(0), MaxValueValidator(100)])
     is_returnable = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False, help_text='Show in the featured POS catalog.')
+    is_in_house_production = models.BooleanField(
+        default=False, help_text='Allow Bills of Materials and production orders for this product.',
+    )
 
     class Meta:
         ordering = ['name', 'pk']
@@ -148,6 +201,10 @@ class Product(TimeStampedModel):
             ),
             models.CheckConstraint(condition=Q(product_tax__gte=0, product_tax__lte=100), name='inventory_product_tax_bounds'),
             models.CheckConstraint(condition=Q(variant_of__isnull=True) | ~Q(variant_of=F('pk')), name='inventory_product_not_own_variant'),
+            models.CheckConstraint(
+                condition=~Q(product_type_id=RAW_MATERIAL_TYPE, is_in_house_production=True),
+                name='inventory_product_not_raw_in_house',
+            ),
         ]
 
     def clean(self):
@@ -187,6 +244,8 @@ class Product(TimeStampedModel):
                 errors['variant_of'] = 'A variant must have the same product type as its parent.'
         if self.pk and self.variants.exclude(product_type_id=self.product_type_id).exists():
             errors['product_type'] = 'The product type must match its existing variants.'
+        if self.is_in_house_production and self.product_type_id == RAW_MATERIAL_TYPE:
+            errors['is_in_house_production'] = 'Raw materials cannot be marked for in-house production.'
         if errors:
             raise ValidationError(errors)
 

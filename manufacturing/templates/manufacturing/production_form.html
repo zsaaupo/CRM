@@ -1,0 +1,36 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+{% block title %}{{ form_heading|default:'Create production order' }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">Manufacturing</p><h1 class="page-title">{{ form_heading|default:'Create production order' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Plan a production batch from a BOM and check raw material availability. Creating the order does not deduct stock.</p></div>
+        <div class="flex flex-wrap gap-3"><a href="{{ list_url }}" class="secondary-button">Back to production orders <span aria-hidden="true">&rarr;</span></a></div>
+    </div>
+    <form method="post" action="{{ create_api_url }}" data-production-form data-method="{{ form_method|default:'POST' }}" data-detail-url="{{ detail_api_url }}" data-items-url="{{ items_api_url }}" data-options-url="{{ options_api_url }}" data-preview-url="{{ preview_api_url }}" data-success-url="{{ list_url }}" novalidate>
+        {% csrf_token %}
+        <div class="form-status mb-5" data-production-status role="status" aria-live="polite" tabindex="-1" hidden></div>
+        <button type="button" class="secondary-button mb-5" data-production-retry hidden>Try loading again</button>
+        <fieldset class="user-form-card" data-production-header disabled>
+            <legend class="sr-only">Production details</legend>
+            <h2 class="section-title">Production details</h2>
+            <p class="section-description">Choose the warehouse, Bill of Materials, and planned output quantity.</p>
+            <div class="user-form-grid">
+                {% include 'inventory/includes/field.html' with name='warehouse' label='Warehouse' field_type='select' required=True only %}
+                {% include 'inventory/includes/field.html' with name='bom' label='Bill of Materials' field_type='select' required=True only %}
+                {% include 'inventory/includes/field.html' with name='planned_qty' label='Planned output quantity' field_type='number' required=True value='1' minimum='0.000001' step='0.000001' only %}
+                {% include 'inventory/includes/field.html' with name='order_date' label='Order date' field_type='date' required=True value=today|date:'Y-m-d' only %}
+                {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' only %}
+            </div>
+        </fieldset>
+        <section class="users-panel mt-6" aria-labelledby="production-preview-heading">
+            <div class="users-toolbar"><div><h2 id="production-preview-heading" class="section-title">Required raw materials &amp; stock check</h2><p class="mt-1 text-xs text-stone-400">Calculated automatically from the selected BOM and checked against warehouse stock.</p></div><span class="user-count" data-production-availability hidden></span></div>
+            <p class="users-list-status" data-production-preview-empty>Select a warehouse, BOM, and planned quantity to preview material requirements.</p>
+            <div class="users-table-scroll" data-production-preview-table hidden><table class="users-table"><caption class="sr-only">Calculated raw material requirements</caption><thead><tr><th scope="col">Line</th><th scope="col">Raw material</th><th scope="col">BOM requirement</th><th scope="col">Stock required</th><th scope="col">In stock</th><th scope="col">Status</th></tr></thead><tbody data-production-preview-rows></tbody></table></div>
+        </section>
+        <div class="user-form-actions"><a href="{{ list_url }}" class="secondary-button">Cancel</a><button type="submit" class="primary-button compact-primary" data-production-submit disabled><span data-submit-label>{{ save_label|default:'Create production order' }}</span><span class="button-spinner" data-submit-spinner hidden aria-hidden="true"></span></button></div>
+        <noscript><p class="form-error">Enable JavaScript to load choices and create a production order.</p></noscript>
+    </form>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/production_form.js' %}"></script>{% endblock %}

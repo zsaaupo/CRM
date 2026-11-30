@@ -11,7 +11,7 @@ from .api_views import (
     ProductDetailAPIView, ProductListCreateAPIView,
     ProductTypeDetailAPIView, ProductTypeListCreateAPIView,
     StatusDetailAPIView, StatusListCreateAPIView,
-    UnitOfMeasureDetailAPIView, UnitOfMeasureListCreateAPIView,
+    UnitOfMeasureDetailAPIView, UnitOfMeasureListCreateAPIView, UnitOfMeasureOptionsAPIView,
     BrandListAPIView, ProductCategoryListAPIView, ProductListAPIView,
     ProductTypeListAPIView, StatusListAPIView, UnitOfMeasureListAPIView,
 )
@@ -43,6 +43,8 @@ urlpatterns = [
     path('brands/', BrandListCreateAPIView.as_view(), name='brand-list'),
     path('brands/list/', BrandListAPIView.as_view(), name='brand-list-view'),
     path('brands/<int:pk>/', BrandDetailAPIView.as_view(), name='brand-detail'),
+    path('units/options/', UnitOfMeasureOptionsAPIView.as_view(), name='unit-options'),
+    path('units/<int:pk>/options/', UnitOfMeasureOptionsAPIView.as_view(), name='unit-edit-options'),
     path('units/', UnitOfMeasureListCreateAPIView.as_view(), name='unit-list'),
     path('units/list/', UnitOfMeasureListAPIView.as_view(), name='unit-list-view'),
     path('units/<int:pk>/', UnitOfMeasureDetailAPIView.as_view(), name='unit-detail'),

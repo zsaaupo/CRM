@@ -72,10 +72,11 @@ POLICIES = dict.fromkeys('''
     hrm.attendancepolicy hrm.leavetype hrm.leaverequest hrm.salarycomponent hrm.salarystructure hrm.salarystructureline
     hrm.employeecompensation hrm.payrollperiod hrm.payrollrun hrm.payrolladjustment
     hrm.payrolldeductionrule hrm.employeeloan hrm.loaninstallment
+    manufacturing.billofmaterials manufacturing.bomcomponent
 '''.split(), Visibility())
 POLICIES.update(dict.fromkeys('''
     warehouse.stock warehouse.stockadjustment warehouse.stockcount purchase.purchaseorder sale.salesorder sale.salesquotation
-    raw_material.rawmaterial sale.chalan
+    raw_material.rawmaterial manufacturing.productionorder sale.chalan
     accounting.expense accounting.income accounting.financialaccount
 '''.split(), Visibility(('warehouse_id',))))
 POLICIES.update({
@@ -110,6 +111,7 @@ POLICIES.update({
     'sale.salesreturnitem': Visibility(('sales_return.sales_order.warehouse_id',),
                                        ('sale.view_salesreturn', 'sale.view_salesreturnitem')),
     'sale.salesquotationitem': Visibility(('quotation.warehouse_id',), ('sale.view_salesquotation', 'sale.view_salesquotationitem')),
+    'manufacturing.productionmaterialline': Visibility(('production_order.warehouse_id',), ('manufacturing.view_productionorder',)),
     'accounting.accounttransfer': Visibility(('source_account.warehouse_id', 'destination_account.warehouse_id'), TRANSFER_VIEW, True),
     'accounting.accounttransaction': Visibility(('account.warehouse_id',), STATEMENT_VIEW),
     'accounting.expensepayment': Visibility(('account.warehouse_id', 'expense.warehouse_id'), PAYMENT_VIEW, True),

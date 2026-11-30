@@ -99,7 +99,11 @@ class InventoryAddPageView(InventoryPageView):
             'form_heading': f'Add {self.resource.singular}',
             'save_label': f'Add {self.resource.singular}',
             'base_currency': settings.INVENTORY_BASE_CURRENCY,
-            'options_api_url': reverse('inventory:product-options') if self.resource_key == 'product' else '',
+            'options_api_url': (
+                reverse('inventory:product-options') if self.resource_key == 'product'
+                else reverse('inventory:unit-options') if self.resource_key == 'unit'
+                else ''
+            ),
         })
         return context
 
@@ -119,4 +123,6 @@ class InventoryEditPageView(InventoryAddPageView):
         })
         if self.resource_key == 'product':
             context['options_api_url'] = reverse('inventory:product-edit-options', args=[self.kwargs['pk']])
+        elif self.resource_key == 'unit':
+            context['options_api_url'] = reverse('inventory:unit-edit-options', args=[self.kwargs['pk']])
         return context

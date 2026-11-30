@@ -1,0 +1,57 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+{% block title %}{{ form_heading|default:'Create Bill of Materials' }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">Manufacturing</p><h1 class="page-title">{{ form_heading|default:'Create Bill of Materials' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Define raw material quantities and wastage rules for an in-house product or variant. Saving a BOM does not change stock.</p></div>
+        <div class="flex flex-wrap gap-3"><a href="{{ list_url }}" class="secondary-button">Back to BOMs <span aria-hidden="true">&rarr;</span></a></div>
+    </div>
+    <form method="post" action="{{ create_api_url }}" data-bom-form data-method="{{ form_method|default:'POST' }}" data-detail-url="{{ detail_api_url }}" data-items-url="{{ items_api_url }}" data-options-url="{{ options_api_url }}" data-success-url="{{ list_url }}" novalidate>
+        {% csrf_token %}
+        <div class="form-status mb-5" data-bom-status role="status" aria-live="polite" tabindex="-1" hidden></div>
+        <button type="button" class="secondary-button mb-5" data-bom-retry hidden>Try loading again</button>
+        <fieldset class="user-form-card" data-bom-header disabled>
+            <legend class="sr-only">BOM details</legend>
+            <h2 class="section-title">BOM details</h2>
+            <p class="section-description">Choose a finished product or variant with in-house production enabled.</p>
+            <div class="user-form-grid">
+                {% include 'inventory/includes/field.html' with name='bom_code' label='BOM code' maxlength='50' hint='Optional. Leave blank to auto-generate a unique BOM code.' only %}
+                {% include 'inventory/includes/field.html' with name='name' label='Name' required=True maxlength='255' only %}
+                {% include 'inventory/includes/field.html' with name='finished_product' label='Finished product' field_type='select' required=True hint='Only in-house production standalone products and variants are listed.' only %}
+                {% include 'inventory/includes/field.html' with name='base_output_qty' label='Base output quantity' field_type='number' required=True value='1' minimum='0.000001' step='0.000001' hint='Yield batch quantity that component amounts produce.' only %}
+                {% include 'inventory/includes/field.html' with name='is_active' label='Active' field_type='checkbox' checked=True only %}
+                {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' only %}
+            </div>
+        </fieldset>
+        <section class="user-form-card mt-6" aria-labelledby="bom-components-heading">
+            <div class="flex items-center justify-between gap-4">
+                <h2 id="bom-components-heading" class="section-title">Components</h2>
+                <button type="button" class="secondary-button" data-bom-add-line disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>Add component</button>
+            </div>
+            <p class="section-description">Add at least one raw material. Compatible units (for example, grams for a KG material) are converted automatically during production.</p>
+            <p class="form-error mb-4" data-error-for="components" hidden></p>
+            <div class="space-y-6" data-bom-lines></div>
+        </section>
+        <div class="user-form-actions"><a href="{{ list_url }}" class="secondary-button">Cancel</a><button type="submit" class="primary-button compact-primary" data-bom-submit disabled><span data-submit-label>{{ save_label|default:'Save BOM' }}</span><span class="button-spinner" data-submit-spinner hidden aria-hidden="true"></span></button></div>
+        <noscript><p class="form-error">Enable JavaScript to load choices and save this BOM.</p></noscript>
+    </form>
+    <template id="bom-line-template">
+        <fieldset class="rounded-xl border border-stone-200 p-5" data-bom-line>
+            <legend class="sr-only" data-line-legend>BOM component</legend>
+            <div class="mb-5 flex items-center justify-between gap-4"><h3 class="section-title" data-line-heading>Component</h3><button type="button" class="icon-button inventory-delete-button" data-line-remove title="Remove component" aria-label="Remove component"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+            <p class="form-error mb-4" data-line-error="non_field_errors" hidden></p>
+            <div class="user-form-grid">
+                {% include 'manufacturing/includes/line_field.html' with name='raw_material' label='Raw material' field_type='select' placeholder='Select raw material' only %}
+                {% include 'manufacturing/includes/line_field.html' with name='unit' label='Unit' field_type='select' placeholder='Select unit' only %}
+                {% include 'manufacturing/includes/line_field.html' with name='qty_per_base_output' label='Qty per base output' value='1' minimum='0.000001' step='0.000001' only %}
+                {% include 'manufacturing/includes/line_field.html' with name='wastage_percent' label='Wastage (%)' value='0' minimum='0' maximum='100' step='0.01' only %}
+                {% include 'manufacturing/includes/line_field.html' with name='quantity_basis' label='Quantity basis' field_type='select' placeholder='Select basis' only %}
+                {% include 'manufacturing/includes/line_field.html' with name='issue_multiple' label='Issue multiple' value='0' minimum='0' step='0.000001' optional=True only %}
+                <div><label class="form-label">Calculated issued qty</label><input type="text" class="form-input" data-line-preview value="—" readonly></div>
+            </div>
+        </fieldset>
+    </template>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/bom_form.js' %}"></script>{% endblock %}

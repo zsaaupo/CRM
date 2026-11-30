@@ -45,6 +45,7 @@
                 {% include 'includes/detail_field.html' with name='Whole_sale_price' label='Wholesale price' kind='money' only %}
                 {% include 'includes/detail_field.html' with name='product_tax' label='Product tax' kind='percent' only %}
                 {% include 'includes/detail_field.html' with name='is_returnable' label='Returnable' kind='boolean' only %}
+                {% include 'includes/detail_field.html' with name='is_in_house_production' label='In-house production' kind='boolean' only %}
             </dl>
         </section>
         <section class="user-form-card mb-6" aria-labelledby="product-specifications-heading"><h2 id="product-specifications-heading" class="section-title mb-6">Specifications</h2><dl class="profile-grid">{% include 'includes/detail_field.html' with name='attributes' label='Attributes' kind='json' full=True only %}</dl></section>

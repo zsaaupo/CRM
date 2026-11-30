@@ -24,9 +24,11 @@ class BrandSerializer(CatalogSerializer):
 
 
 class UnitOfMeasureSerializer(CatalogSerializer):
+    base_unit_name = serializers.CharField(source='base_unit.name', read_only=True, default=None)
+
     class Meta:
         model = UnitOfMeasure
-        fields = ['id', 'name', 'code', 'is_active', *AUDIT_FIELDS[1:]]
+        fields = ['id', 'name', 'code', 'base_unit', 'base_unit_name', 'conversion_factor', 'is_active', *AUDIT_FIELDS[1:]]
         read_only_fields = AUDIT_FIELDS
 
 
@@ -85,7 +87,7 @@ class ProductSerializer(CatalogSerializer):
             'manufacturer', 'manufacturer_part_number', 'attributes', 'currency',
             'cost_price', 'sale_price', 'promo_price', 'promo_start_date', 'promo_end_date',
             'minimum_sale_price', 'Whole_sale_price',
-            'product_tax', 'is_returnable', 'is_featured', *AUDIT_FIELDS[1:],
+            'product_tax', 'is_returnable', 'is_featured', 'is_in_house_production', *AUDIT_FIELDS[1:],
         ]
         read_only_fields = [*AUDIT_FIELDS, 'public_id']
 

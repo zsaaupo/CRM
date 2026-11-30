@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'accounting',
     'audit_log',
     'raw_material',
+    'manufacturing',
     'task_management',
 ]
 
@@ -80,6 +81,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'inventory.context_processors.inventory_navigation',
                 'raw_material.context_processors.raw_material_navigation',
+                'manufacturing.context_processors.manufacturing_navigation',
                 'warehouse.context_processors.warehouse_navigation',
                 'purchase.context_processors.purchase_navigation',
                 'sale.context_processors.sale_navigation',
