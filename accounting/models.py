@@ -2,7 +2,6 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower, Trim
@@ -41,11 +40,10 @@ class IncomeExpenseCategory(TimeStampedModel):
         abstract = True
 
     def clean(self):
+        from .services.services import validate_income_expense_category
+
         super().clean()
-        if isinstance(self.name, str):
-            self.name = self.name.strip()
-            if not self.name:
-                raise ValidationError({'name': 'Enter a category name.'})
+        validate_income_expense_category(self)
 
     def __str__(self):
         return self.name
@@ -86,29 +84,10 @@ class IncomeExpense(TimeStampedModel):
         ]
 
     def clean(self):
-        super().clean()
-        previous = type(self).objects.filter(pk=self.pk).first()
-        errors = {}
-        if self.category_id and not self._meta.get_field('category').related_model.objects.filter(pk=self.category_id, is_active=True).exists():
-            if previous is None or previous.category_id != self.category_id:
-                errors['category'] = f'Choose an active {self._meta.model_name} category.'
-        if self.warehouse_id:
-            warehouses = self._meta.get_field('warehouse').related_model.objects
-            if not warehouses.filter(pk=self.warehouse_id, is_active=True).exists():
-                if previous is None or previous.warehouse_id != self.warehouse_id:
-                    errors['warehouse'] = 'Choose an active warehouse.'
-        if self.payment_account_id:
-            from .services import payment_account_error
+        from .services.services import validate_income_expense
 
-            error = payment_account_error(self.payment_account, self.warehouse_id)
-            if error:
-                errors['payment_account'] = error
-        if previous and any(getattr(self, field) != getattr(previous, field)
-                            for field in ('date', 'category_id', 'warehouse_id', 'amount')):
-            if previous.payments.exists():
-                errors['__all__'] = f'This {self._meta.model_name} has payment history and cannot be edited.'
-        if errors:
-            raise ValidationError(errors)
+        super().clean()
+        validate_income_expense(self)
 
     def __str__(self):
         return f'{self.date} - {self.category} - {self.amount}'
@@ -151,20 +130,10 @@ class FinancialAccount(TimeStampedModel):
         ]
 
     def clean(self):
+        from .services.services import validate_financial_account
+
         super().clean()
-        self.name = self.name.strip()
-        if not self.name:
-            raise ValidationError({'name': 'Enter an account name.'})
-        if self.pk:
-            previous = type(self).objects.filter(pk=self.pk).first()
-            if previous and any(getattr(self, field) != getattr(previous, field)
-                                for field in ('type', 'warehouse_id', 'opening_balance', 'currency')):
-                raise ValidationError(
-                    'Account type, warehouse, currency and opening balance are set at account creation.')
-        elif self.warehouse_id:
-            warehouses = self._meta.get_field('warehouse').related_model.objects
-            if not warehouses.filter(pk=self.warehouse_id, is_active=True).exists():
-                raise ValidationError({'warehouse': 'Choose an active warehouse.'})
+        validate_financial_account(self)
 
     def __str__(self):
         return self.name

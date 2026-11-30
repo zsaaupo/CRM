@@ -3,10 +3,10 @@ from functools import cached_property
 from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied
 
-from accounting.book_reports import SOURCES
 from accounting.services import (
     CHALAN_PAYMENT_VIEW, INCOME_PAYMENT_VIEW, PAYMENT_VIEW, PURCHASE_PAYMENT_VIEW, SALES_PAYMENT_VIEW, STATEMENT_VIEW,
 )
+from accounting.services.reports import SOURCES
 from warehouse.scope import all_warehouse_access, warehouse_scope
 
 from .analytics_catalog import PURCHASE_VIEW, SALES_VIEW

@@ -276,12 +276,20 @@ class FinanceTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.data)
                 self.assertEqual([row['transfer_type'] for row in response.data['results']], [expected])
 
-        for key, kind in [('account-transfer', 'fund_transfer'), ('money-transfer', 'money_transfer')]:
+        transfer_pages = [
+            ('account-transfer', 'fund_transfer', 'Fund transfers'),
+            ('money-transfer', 'money_transfer', 'Money transfers'),
+        ]
+        for key, kind, label in transfer_pages:
             with self.subTest(key=key):
                 list_url = reverse(f'accounting_pages:{key}-list')
                 add_url = reverse(f'accounting_pages:add-{key}')
                 page = self.client.get(list_url)
-                self.assertContains(page, f'href="{list_url}" data-nav-item class="sidebar-sub-link is-current"')
+                self.assertContains(
+                    page,
+                    f'<a href="{list_url}" data-nav-item data-nav-list class="sidebar-sub-link is-current">{label}</a>',
+                    html=True,
+                )
                 self.assertContains(page, f'href="{add_url}"')
                 api_url = page.context['list_api_url']
                 self.assertContains(page, f'data-api-url="{api_url}"')
@@ -564,7 +572,9 @@ class FinanceTests(TestCase):
         self.assertEqual(response.data['income']['paid_amount'], '8.1234')
         self.assertFalse(self.client.post(complete, payload, format='json').data['completed_now'])
         self.assertEqual(self.client.patch(detail, {'amount': '10'}, format='json').status_code, 409)
-        self.assertEqual(self.client.delete(detail).status_code, 409)
+        deletion = self.client.delete(detail)
+        self.assertEqual(deletion.status_code, 409)
+        self.assertEqual(deletion.data['code'], 'income_completed')
         payments = self.client.get(reverse('accounting:income-payment-list', args=[pk])).data['results']
         self.assertEqual([p['amount'] for p in payments], ['8.1234'])
         self.assertEqual(self.statement(self.bank)['account']['balance'], '8.1234')

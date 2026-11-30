@@ -9,9 +9,9 @@ from django.db.models import Count, F, Model, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
-from accounting.book_reports import VOUCHERS
 from accounting.models import AccountTransaction
 from accounting.services import sale_total_in_base_currency
+from accounting.services.reports import VOUCHERS
 from people.models import Party
 from purchase.models import PurchaseOrder
 from sale.models import MONEY_PRECISION, Chalan, GiftCardTransaction, SalesOrder, SalesOrderItem, SalesReturnItem

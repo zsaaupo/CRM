@@ -1,25 +1,30 @@
-from collections import defaultdict
-from uuid import uuid4
-from decimal import ROUND_HALF_UP, localcontext
+"""Accounting rules and workflows for accounts, transfers, and payments."""
 
+from collections import defaultdict
+from decimal import ROUND_HALF_UP, localcontext
+from uuid import uuid4
+
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import connections, transaction
-from django.db.models import DecimalField, F, OuterRef, Subquery
-from django.db.models.functions import Coalesce
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
-from sale.models import MONEY_PRECISION
-from sale.models import GiftCardTransaction
 from sale.instruments import CENT, Kind, move_card
+from sale.models import GiftCardTransaction, MONEY_PRECISION
+from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 
-from .models import (
+from ..models import (
     MAX_AMOUNT, ZERO, AccountTransaction, AccountTransfer, FinancialAccount, PurchasePayment,
     ChalanPayment, Income, SalesPayment, TransferType, base_currency,
 )
+from .ledger import audit_fields, paid_amount, post_transaction, sale_total_in_base_currency, sales_payment_totals
 
+
+# Permissions and accounting errors
 
 ACCOUNT_VIEW = 'accounting.view_financialaccount'
 EXPENSE_VIEW = 'accounting.view_expense'
@@ -44,68 +49,67 @@ class IncomeCompleted(ExpenseCompleted):
     default_code = 'income_completed'
 
 
-def accounts_with_balances(queryset):
-    balances = AccountTransaction.objects.filter(account_id=OuterRef('pk')).values('balance_after')[:1]
-    return queryset.annotate(balance=Coalesce(Subquery(balances), F('opening_balance'), output_field=DecimalField(
-        max_digits=15, decimal_places=4,
-    )))
+# Model validation
 
+def validate_income_expense_category(category):
+    if isinstance(category.name, str):
+        category.name = category.name.strip()
+        if not category.name:
+            raise ModelValidationError({'name': 'Enter a category name.'})
+
+
+def validate_income_expense(record):
+    previous = type(record).objects.filter(pk=record.pk).first()
+    errors = {}
+    if record.category_id:
+        categories = record._meta.get_field('category').related_model.objects
+        if not categories.filter(pk=record.category_id, is_active=True).exists():
+            if previous is None or previous.category_id != record.category_id:
+                errors['category'] = f'Choose an active {record._meta.model_name} category.'
+    if record.warehouse_id:
+        warehouses = record._meta.get_field('warehouse').related_model.objects
+        if not warehouses.filter(pk=record.warehouse_id, is_active=True).exists():
+            if previous is None or previous.warehouse_id != record.warehouse_id:
+                errors['warehouse'] = 'Choose an active warehouse.'
+    if record.payment_account_id:
+        error = payment_account_error(record.payment_account, record.warehouse_id)
+        if error:
+            errors['payment_account'] = error
+    if previous and any(getattr(record, field) != getattr(previous, field)
+                        for field in ('date', 'category_id', 'warehouse_id', 'amount')):
+        if previous.payments.exists():
+            errors['__all__'] = f'This {record._meta.model_name} has payment history and cannot be edited.'
+    if errors:
+        raise ModelValidationError(errors)
+
+
+def validate_financial_account(account):
+    account.name = account.name.strip()
+    if not account.name:
+        raise ModelValidationError({'name': 'Enter an account name.'})
+    if account.pk:
+        previous = type(account).objects.filter(pk=account.pk).first()
+        if previous and any(getattr(account, field) != getattr(previous, field)
+                            for field in ('type', 'warehouse_id', 'opening_balance', 'currency')):
+            raise ModelValidationError(
+                'Account type, warehouse, currency and opening balance are set at account creation.')
+    elif account.warehouse_id:
+        warehouses = account._meta.get_field('warehouse').related_model.objects
+        if not warehouses.filter(pk=account.warehouse_id, is_active=True).exists():
+            raise ModelValidationError({'warehouse': 'Choose an active warehouse.'})
+
+
+def check_income_expense_editable(record):
+    if record.is_completed:
+        error = IncomeCompleted if isinstance(record, Income) else ExpenseCompleted
+        raise error()
+
+
+# Warehouse scope and record locking
 
 def transfer_queryset(queryset, scope):
     return scoped_queryset(scoped_queryset(queryset, scope, 'source_account__warehouse_id'),
                            scope, 'destination_account__warehouse_id')
-
-
-def paid_amount(record):
-    income = isinstance(record, Income)
-    if hasattr(record, 'ledger_payments'):
-        postings = ((entry.direction, entry.amount) for payment in record.ledger_payments for entry in payment.ledger_rows)
-    else:
-        source = 'income_payment__income' if income else 'expense_payment__expense'
-        postings = AccountTransaction.objects.filter(**{source: record}).order_by().values_list(
-            'direction', 'amount',
-        ).iterator()
-    paid_direction = AccountTransaction.Direction.INFLOW if income else AccountTransaction.Direction.OUTFLOW
-    return sum((amount if direction == paid_direction else -amount for direction, amount in postings), ZERO)
-
-
-def sale_total_in_base_currency(record):
-    with localcontext() as context:
-        context.prec = 50
-        return (record.grand_total * record.exchange_rate).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
-
-
-def sales_payment_totals(sales_order):
-    with localcontext() as context:
-        context.prec = 50
-        total = sale_total_in_base_currency(sales_order)
-        postings = AccountTransaction.objects.filter(sales_payment__sales_order=sales_order)
-        paid = refunded = ZERO
-        for direction, amount in postings.order_by().values_list('direction', 'amount').iterator():
-            if direction == AccountTransaction.Direction.INFLOW:
-                paid += amount
-            else:
-                refunded += amount
-        for kind, amount in GiftCardTransaction.objects.filter(sale=sales_order).values_list('kind', 'amount'):
-            if kind == 'redeem':
-                paid += amount
-            elif kind == 'refund':
-                refunded += amount
-        return total, paid, refunded
-
-
-def return_refund_amount(order, quantities, previous):
-    # Round cumulative values so partial returns reconcile to the original merchandise totals.
-    before = after = ZERO
-    for line in order.items.filter(pk__in=quantities.keys() | previous.keys()):
-        returned = previous.get(line.pk, 0)
-        line_total = line.line_total
-        before += line_total * returned / line.quantity
-        after += line_total * (returned + quantities.get(line.pk, 0)) / line.quantity
-    rate = order.exchange_rate
-    precision = CENT if hasattr(order, 'pos_ticket') else MONEY_PRECISION
-    return ((after * rate).quantize(precision, rounding=ROUND_HALF_UP)
-            - (before * rate).quantize(precision, rounding=ROUND_HALF_UP))
 
 
 def lock_rows(queryset):
@@ -117,6 +121,16 @@ def lock_rows(queryset):
 
 def lock_income_expense(model, pk, scope):
     return get_object_or_404(lock_rows(scoped_queryset(model.objects.filter(pk=pk), scope)))
+
+
+def lock_editable_income_expense(model, pk, scope):
+    record = lock_income_expense(model, pk, scope)
+    check_income_expense_editable(record)
+    return record
+
+
+def lock_financial_account(pk, scope):
+    return get_object_or_404(lock_rows(scoped_queryset(FinancialAccount.objects.filter(pk=pk), scope)))
 
 
 def lock_financial_scope(actor, *permissions):
@@ -140,6 +154,8 @@ def check_active_account(account, field):
         raise ValidationError({field: 'Choose an active account.'})
 
 
+# Payment account eligibility and form options
+
 def available_payment_accounts(scope):
     accounts = FinancialAccount.objects.filter(is_active=True, currency=base_currency())
     return scoped_queryset(accounts, scope)
@@ -147,6 +163,22 @@ def available_payment_accounts(scope):
 
 def payment_account_options(accounts):
     return [{'value': account.pk, 'label': account.name, 'warehouse': account.warehouse_id} for account in accounts]
+
+
+def income_expense_options(model, scope, record=None):
+    category_filter = Q(is_active=True)
+    warehouse_filter = Q(is_active=True)
+    if record is not None:
+        category_filter |= Q(pk=record.category_id)
+        warehouse_filter |= Q(pk=record.warehouse_id)
+    category_model = model._meta.get_field('category').related_model
+    categories = category_model.objects.filter(category_filter)
+    warehouses = scoped_queryset(WareHouse.objects.filter(warehouse_filter), scope, 'pk').order_by('name', 'pk')
+    return {
+        'category': [{'value': row.pk, 'label': row.name} for row in categories],
+        'warehouse': [{'value': row.pk, 'label': row.name} for row in warehouses],
+        'payment_account': payment_account_options(available_payment_accounts(scope)),
+    }
 
 
 def payment_account_error(account, warehouse_id):
@@ -168,36 +200,8 @@ def lock_payment_account(scope, account_id, warehouse_id):
         raise ValidationError({'payment_account': error})
     return account
 
-def audit_fields(actor):
-    username = actor.get_username()
-    return {'create_by': username, 'modified_by': username}
 
-
-def post_transaction(account, direction, actor, *, date, amount, transfer=None, expense_payment=None, income_payment=None,
-                     sales_payment=None, purchase_payment=None, chalan_payment=None):
-    if sales_payment:
-        expected_direction = (AccountTransaction.Direction.OUTFLOW if sales_payment.sales_return_id
-                              else AccountTransaction.Direction.INFLOW)
-        if direction != expected_direction:
-            raise ValidationError({'direction': 'The transaction direction must match its sale payment or refund.'})
-    if purchase_payment:
-        expected_direction = (AccountTransaction.Direction.INFLOW if purchase_payment.purchase_return_id
-                              else AccountTransaction.Direction.OUTFLOW)
-        if direction != expected_direction:
-            raise ValidationError({'direction': 'The transaction direction must match its purchase payment or refund.'})
-    last_balance = account.transactions.values_list('balance_after', flat=True).first()
-    balance = account.opening_balance if last_balance is None else last_balance
-    balance += amount if direction == AccountTransaction.Direction.INFLOW else -amount
-    if balance < ZERO:
-        raise ValidationError({'amount': 'The account has insufficient funds.'})
-    if balance > MAX_AMOUNT:
-        raise ValidationError({'amount': 'The resulting account balance is too large.'})
-    return AccountTransaction.objects.create(
-        account=account, direction=direction, date=date, amount=amount, balance_after=balance,
-        transfer=transfer, expense_payment=expense_payment, income_payment=income_payment, sales_payment=sales_payment,
-        purchase_payment=purchase_payment, chalan_payment=chalan_payment, **audit_fields(actor),
-    )
-
+# Transfers and income or expense completion
 
 def create_source(model, actor, request_key, **payload):
     record, created = model.objects.get_or_create(request_key=request_key, defaults={**payload, **audit_fields(actor)})
@@ -250,6 +254,22 @@ def complete_income_expense(actor, model, pk):
     record.modified_by = actor.get_username()
     record.save(update_fields=['is_completed', 'completed_at', 'modified_by', 'updated_at'])
     return record, True
+
+
+# Sales, delivery, and purchase settlement
+
+def return_refund_amount(order, quantities, previous):
+    # Round cumulative values so partial returns reconcile to the original merchandise totals.
+    before = after = ZERO
+    for line in order.items.filter(pk__in=quantities.keys() | previous.keys()):
+        returned = previous.get(line.pk, 0)
+        line_total = line.line_total
+        before += line_total * returned / line.quantity
+        after += line_total * (returned + quantities.get(line.pk, 0)) / line.quantity
+    rate = order.exchange_rate
+    precision = CENT if hasattr(order, 'pos_ticket') else MONEY_PRECISION
+    return ((after * rate).quantize(precision, rounding=ROUND_HALF_UP)
+            - (before * rate).quantize(precision, rounding=ROUND_HALF_UP))
 
 
 def post_completed_sale_payment(sales_order, scope, actor, *, date):

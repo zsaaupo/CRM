@@ -2,9 +2,6 @@
 import csv
 
 from django import forms
-from django.conf import settings
-from django.core.paginator import Paginator
-from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
@@ -12,17 +9,16 @@ from django.views.decorators.cache import never_cache
 from common.error_response import error_response
 
 from report.rendering import ReportUnavailable, render_pdf
-from warehouse.scope import all_warehouse_access, scoped_queryset, warehouse_scope
-from .models import ZERO, AccountTransaction, FinancialAccount
+from warehouse.scope import warehouse_scope
 from .page_views import FinancePageView
 from .services import STATEMENT_VIEW
+from .services.reports import AMOUNTS, balance_sheet
 
 
 COLUMNS = {
     'name': 'Account', 'type': 'Type', 'opening_balance': 'Opening balance',
     'inflow': 'Money in', 'outflow': 'Money out', 'balance': 'Current balance',
 }
-AMOUNTS = ('opening_balance', 'inflow', 'outflow', 'balance')
 LIMITS = ('10', '25', '50', 'all')
 
 
@@ -33,41 +29,6 @@ class BalanceSheetFilters(forms.Form):
     limit = forms.ChoiceField(choices=[(limit, limit) for limit in LIMITS])
     page = forms.IntegerField(min_value=1)
     export = forms.ChoiceField(required=False, choices=[('csv', 'CSV'), ('pdf', 'PDF')])
-
-
-def totals(rows):
-    return {field: sum((row[field] for row in rows), ZERO) for field in AMOUNTS}
-
-
-@transaction.atomic
-def balance_sheet(scope, filters):
-    accounts = scoped_queryset(FinancialAccount.objects.filter(
-        is_active=True, currency=settings.INVENTORY_BASE_CURRENCY), scope)
-    if filters['search']:
-        accounts = accounts.filter(name__icontains=filters['search'])
-    rows = {}
-    for account in accounts.order_by('pk'):
-        rows[account.pk] = dict(id=account.pk, name=account.name, type=account.get_type_display(),
-                                opening_balance=account.opening_balance, inflow=ZERO, outflow=ZERO)
-    postings = AccountTransaction.objects.filter(account__in=accounts).order_by()
-    for pk, direction, amount in postings.values_list('account_id', 'direction', 'amount').iterator():
-        rows[pk][direction] += amount
-    for row in rows.values():
-        row['balance'] = row['opening_balance'] + row['inflow'] - row['outflow']
-
-    def sort_value(row):
-        value = row[filters['sort_by']]
-        return value.casefold() if isinstance(value, str) else value
-
-    ordered = sorted(rows.values(), key=sort_value, reverse=filters['sort_dir'] == 'desc')
-    limit = filters['limit']
-    pager = Paginator(ordered, max(len(ordered), 1) if limit == 'all' else int(limit))
-    page = pager.get_page(filters['page'])
-    return dict(results=page.object_list, page_totals=totals(page.object_list), filtered_totals=totals(ordered),
-                page=page.number, pages=pager.num_pages, count=pager.count, start=page.start_index(),
-                end=page.end_index(), page_numbers=list(pager.get_elided_page_range(page.number, on_each_side=1)),
-                currency=settings.INVENTORY_BASE_CURRENCY,
-                scope_label='All warehouses and shared accounts' if all_warehouse_access(scope) else str(scope.warehouse))
 
 
 def table_context(report):
