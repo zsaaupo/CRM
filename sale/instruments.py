@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from accounting.models import GiftCardLiabilityEntry
-from common.codes import FORMATS, generate_code
+from common.services.code import FORMATS, generate_code
 from .models import Coupon, CouponRedemption, GiftCard, GiftCardTransaction
 
 

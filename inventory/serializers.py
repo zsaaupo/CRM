@@ -4,8 +4,8 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
-from common.reorder_api import parse_product_reorder_levels, save_product_reorder_levels
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.services.reorder import parse_product_reorder_levels, save_product_reorder_levels
 from people.models import Party
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 

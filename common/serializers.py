@@ -1,4 +1,5 @@
 from copy import copy
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -41,3 +42,9 @@ class TradeStatusSerializer(CatalogSerializer):
         model = TradeStatus
         fields = ['id', 'name', 'code', 'description', 'is_active', *AUDIT_FIELDS[1:]]
         read_only_fields = AUDIT_FIELDS
+
+
+class ReorderLevelSerializer(serializers.Serializer):
+    reorder_level = serializers.DecimalField(
+        max_digits=18, decimal_places=6, min_value=Decimal('0'), allow_null=True,
+    )

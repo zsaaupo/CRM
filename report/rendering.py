@@ -11,7 +11,7 @@ from django.conf import settings
 from django.template.loader import render_to_string
 from rest_framework.exceptions import APIException
 
-from common.branding import logo_png
+from common.services.branding import logo_png
 
 
 logger = logging.getLogger(__name__)

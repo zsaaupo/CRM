@@ -1,7 +1,7 @@
 from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
-from .branding import CHANGE_LOGO, VIEW_LOGO
+from .services.branding import CHANGE_LOGO, VIEW_LOGO
 
 
 class LogoSettingsPageView(ProtectedAccountPageView):

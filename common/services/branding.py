@@ -7,7 +7,7 @@ from django.urls import reverse
 from PIL import Image, ImageOps
 from rest_framework import serializers
 
-from .models import ERPBranding
+from ..models import ERPBranding
 
 
 VIEW_LOGO = 'common.view_erpbranding'

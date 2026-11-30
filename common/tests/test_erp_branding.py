@@ -11,7 +11,7 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from audit_log.models import AuditLog
-from common.branding import LOGO_MAX_BYTES
+from common.services.branding import LOGO_MAX_BYTES
 from common.models import ERPBranding
 from report.rendering import render_pdf
 from report.demo import demo_document

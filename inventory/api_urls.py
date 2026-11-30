@@ -1,6 +1,6 @@
 from django.urls import path
 
-from common.reorder_api import ProductReorderLevelAPIView
+from common.api_view import ProductReorderLevelAPIView
 
 from .barcode_views import BarcodeSearchAPIView, PrintBarcodesAPIView
 from .api_views import (

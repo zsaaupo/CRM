@@ -120,7 +120,7 @@ The programs are shared across warehouses. A cashier with warehouse access and `
 
 | Endpoint | Behavior |
 | --- | --- |
-| `POST /common/api/codes/generate/` | Send `{"purpose":"coupon"}` or `{"purpose":"gift_card"}` to receive a candidate in `code`. The database enforces uniqueness at issue. Other apps can register a model, field, length and alphabet in `common/codes.py`. |
+| `POST /common/api/codes/generate/` | Send `{"purpose":"coupon"}` or `{"purpose":"gift_card"}` to receive a candidate in `code`. The database enforces uniqueness at issue. Other apps can register a model, field, length and alphabet in `common/services/code.py`. |
 | `GET/POST /sale/api/coupons/` | Create with `kind` (flat or percentage), `value`, `quantity` and optional `code`. One code has one shared use limit. Flat amounts use the base currency. |
 | `POST /sale/api/coupons/validate/` | Send `code` and eligible `subtotal` for a preview. Validation leaves the quantity available. |
 | `GET/POST /sale/api/gift-cards/` | Issue with `amount`, `expired_date`, optional 16-digit `card_no`, and optionally one of `customer_id` or `user_id`. Omit both owners to issue a bearer card. |

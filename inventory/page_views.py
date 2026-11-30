@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
-from common.reorder_api import (
+from common.services.reorder import (
     PRODUCT_ALERT_PERMISSIONS, PRODUCT_REORDER_ADD_PERMISSIONS, PRODUCT_REORDER_EDIT_PERMISSIONS,
 )
 from warehouse.models import WareHouse

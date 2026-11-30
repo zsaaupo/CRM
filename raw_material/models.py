@@ -9,7 +9,7 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 from common.models import TimeStampedModel
-from common.reorder import is_low_stock
+from common.services.reorder_queries import is_low_stock
 from inventory.models import RAW_MATERIAL_TYPE
 
 

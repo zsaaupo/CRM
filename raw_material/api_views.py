@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from account.permissions import has_role_permissions
 from common.models import ProductStatus
-from common.reorder import with_on_hand
+from common.services.reorder_queries import with_on_hand
 from common.views import (
     BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse,
 )

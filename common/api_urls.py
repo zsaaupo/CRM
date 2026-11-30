@@ -1,11 +1,10 @@
 from django.urls import path
-from .codes import generate_code_api
-from .branding_api import LogoSettingsAPIView, logo_image
-from .reorder_api import ReorderAlertListAPIView
 
+from .api_view import LogoSettingsAPIView, ReorderAlertListAPIView, logo_image
 from .api_views import (
     TradeStatusDetailAPIView, TradeStatusListAPIView, TradeStatusListCreateAPIView, TradeStatusUpdateAPIView,
 )
+from .services.code import generate_code_api
 
 
 app_name = 'common'

@@ -1,4 +1,4 @@
-from .branding import VIEW_LOGO, current_logo_revision, logo_url
+from .services.branding import VIEW_LOGO, current_logo_revision, logo_url
 
 
 def settings_navigation(request):
