@@ -3,7 +3,7 @@ from django.db.models import F
 from django.db.models.functions import Trim, Upper
 from rest_framework import serializers
 
-from audit_log.service import bulk_create_with_audit
+from audit_log.services.services import bulk_create_with_audit
 from common.csv_files import MAX_CSV_ERRORS, csv_response, read_csv_rows
 
 from .attendance_policy import classify_attendance

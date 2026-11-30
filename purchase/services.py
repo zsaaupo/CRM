@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from accounting.services import post_received_purchase_payment
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from inventory.models import Product
 from warehouse.models import Stock, WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset

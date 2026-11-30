@@ -4,7 +4,7 @@ from django.db.models import BigIntegerField, Case, CharField, F, OuterRef, Q, S
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 
 from .models import Designation, Employee, EmployeeDesignationChange
 

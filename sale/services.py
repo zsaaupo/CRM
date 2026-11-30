@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from accounting.services import lock_payment_account, post_completed_sale_payment
-from audit_log.service import bulk_create_with_audit, record_activity
+from audit_log.services.services import bulk_create_with_audit, record_activity
 from inventory.models import Product
 from people.models import Party
 from report.services import document_context

@@ -9,7 +9,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from common.views import BaseAPIMixin, BaseListCreateAPIView
 
 from .models import Department, Employee, Notice

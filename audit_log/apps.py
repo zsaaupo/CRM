@@ -6,6 +6,6 @@ class AuditLogConfig(AppConfig):
     verbose_name = 'Audit log'
 
     def ready(self):
-        from .service import connect_signals
+        from .services.services import connect_signals
 
         connect_signals()

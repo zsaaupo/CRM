@@ -1,4 +1,4 @@
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction

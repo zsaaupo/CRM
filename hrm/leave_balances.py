@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from audit_log.service import bulk_create_with_audit, record_activity
+from audit_log.services.services import bulk_create_with_audit, record_activity
 
 from .attendance_policy import dates, effective_policy, holiday_dates, shift_for_date
 from .models import (ApprovedLeaveDay, AttendancePolicy, Employee, LeaveBalance, LeaveBalanceMovement, LeaveRequest,

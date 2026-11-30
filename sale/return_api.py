@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from account.permissions import has_role_permissions
 from accounting.models import ZERO, base_currency
-from audit_log.service import bulk_create_with_audit, record_activities
+from audit_log.services.services import bulk_create_with_audit, record_activities
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
 from warehouse.scope import HasWarehouseAccess, lock_warehouse_scope, warehouse_scope

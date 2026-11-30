@@ -5,7 +5,7 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from .leave_balances import lock_employees, post_debits
 from .models import LoanInstallment, PayrollEvent, PayrollPeriod, PayrollRun, Payslip, SalaryPayment
 from .payroll import FINALIZED, PayrollConflict, preview_payroll

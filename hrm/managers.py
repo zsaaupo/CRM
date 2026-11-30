@@ -6,7 +6,7 @@ from django.utils import timezone
 class EmployeeQuerySet(models.QuerySet):
     def delete(self, *, actor=None):
         """Archive records without removing employment history or changing login access."""
-        from audit_log.service import soft_delete_with_audit
+        from audit_log.services.services import soft_delete_with_audit
 
         now = timezone.now()
         changes = {'is_archived': True, 'archived_at': now, 'archived_by': actor, 'updated_at': now}

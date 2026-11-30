@@ -11,7 +11,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from account.permissions import has_role_permissions
 from audit_log.models import AuditLog
-from audit_log.service import bulk_create_with_audit, record_activity
+from audit_log.services.services import bulk_create_with_audit, record_activity
 from inventory.models import Brand, ProductCategory
 from .models import Stock, StockAdjustment, StockAdjustmentItem, StockCount, StockCountItem, WareHouse
 from .scope import check_warehouse, lock_warehouse_scope, scoped_queryset

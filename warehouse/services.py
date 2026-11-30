@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from inventory.models import Product
 from .models import Stock, WareHouse, WarehouseTransfer
 from .scope import all_warehouse_access, check_warehouse, lock_warehouse_scope

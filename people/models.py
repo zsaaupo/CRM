@@ -12,7 +12,7 @@ from common.models import TimeStampedModel
 class PartyQuerySet(models.QuerySet):
     def delete(self, *, actor=None):
         """Mark matching parties as deleted without removing rows or related records."""
-        from audit_log.service import soft_delete_with_audit
+        from audit_log.services.services import soft_delete_with_audit
 
         now = timezone.now()
         changes = {'is_deleted': True, 'deleted_at': now, 'deleted_by': actor, 'updated_at': now}

@@ -10,7 +10,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from account.permissions import has_role_permissions
 from accounting.services import post_purchase_return_refund, return_refund_amount
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from inventory.models import Product
 from warehouse.models import Stock, WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset

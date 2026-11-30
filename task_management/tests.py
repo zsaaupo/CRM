@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from account.models import Account
 from audit_log.models import AuditLog
-from audit_log.service import visible_logs
+from audit_log.services.services import visible_logs
 
 from .models import Task, TaskStatus
 

@@ -25,7 +25,7 @@ from task_management.models import Task
 from task_management.permissions import visible_tasks
 from warehouse.models import WareHouse
 from warehouse.scope import all_warehouse_access, warehouse_scope
-from .models import AuditLog
+from ..models import AuditLog
 
 
 AUDIT_LOG_VIEW = ('audit_log.view_auditlog',)

@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 
 from audit_log.models import AuditLog
-from audit_log.service import visible_logs
+from audit_log.services.services import visible_logs
 from inventory.models import RAW_MATERIAL_TYPE, Product, ProductCategory, UnitOfMeasure
 from people.models import Party
 from warehouse.models import Stock, WareHouse

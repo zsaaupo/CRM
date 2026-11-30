@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 
 from accounting.serializers import PaymentAccountField
 from common.models import TradeStatus
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from inventory.models import Currency
 from people.models import Party

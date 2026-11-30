@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Prefetch, Q
 from django.utils import timezone
 
-from audit_log.service import bulk_create_with_audit
+from audit_log.services.services import bulk_create_with_audit
 
 from .attendance_policy import calendar_snapshot, dates, effective_policy, holiday_dates, period_calendar
 from .leave_balances import INACTIVE_RUNS, RESERVING_RUNS, BalancePlan, lock_employees

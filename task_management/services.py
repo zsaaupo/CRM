@@ -5,7 +5,7 @@ from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from audit_log.service import record_activity
+from audit_log.services.services import record_activity
 
 from .forms import TaskForm, TaskStatusForm
 from .models import Task, TaskStatus

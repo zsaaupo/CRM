@@ -1,6 +1,6 @@
 from common.views import BaseListAPIView
 
-from .service import AUDIT_LOG_VIEW, AuditLogSerializer, audit_log_queryset, filter_audit_logs
+from .services.services import AUDIT_LOG_VIEW, AuditLogSerializer, audit_log_queryset, filter_audit_logs
 
 
 class AuditLogListAPIView(BaseListAPIView):

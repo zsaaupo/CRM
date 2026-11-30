@@ -2,7 +2,7 @@ from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
 
-from .service import AUDIT_LOG_VIEW, visible_record_types
+from .services.services import AUDIT_LOG_VIEW, visible_record_types
 
 
 class AuditLogPageView(ProtectedAccountPageView):
