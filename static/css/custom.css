@@ -357,6 +357,89 @@ button:focus-visible { outline: 2px solid var(--erp-primary); outline-offset: 3p
 .user-menu-trigger .user-avatar, .avatar-profile { background: linear-gradient(135deg, #ff9f43, #ff6c6c); color: #3d2631; }
 .workspace-footer { margin-left: var(--erp-sidebar-width); padding: 12px var(--erp-gutter) 20px; color: var(--erp-muted); font-size: 0.8125rem; }
 
+.reorder-alerts { position: relative; }
+.reorder-alerts-toggle { position: relative; width: 40px; height: 40px; border: 0; background: transparent; padding: 0; }
+.reorder-alerts-toggle[aria-expanded="true"] { background: var(--erp-primary-soft); color: var(--erp-accent); }
+.reorder-alerts-count {
+    position: absolute;
+    inset: 0 -4px auto auto;
+    min-width: 19px;
+    border: 2px solid white;
+    border-radius: 999px;
+    background: #aa2945;
+    padding-inline: 3px;
+    color: white;
+    font-size: 0.625rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 15px;
+}
+.reorder-alert-tray {
+    position: absolute;
+    z-index: 1;
+    inset: calc(100% + 9px) 0 auto auto;
+    width: min(23rem, calc(100vw - 24px));
+    border: 1px solid var(--erp-border);
+    border-radius: 12px;
+    background: white;
+    box-shadow: 0 12px 32px rgb(47 43 61 / 18%);
+}
+.reorder-alert-tray h2 {
+    margin: 0;
+    border-bottom: 1px solid var(--erp-line);
+    padding: 13px 16px;
+    color: var(--erp-heading);
+    font-size: 0.9375rem;
+    font-weight: 650;
+}
+.reorder-alert-tray-body {
+    max-height: min(24rem, calc(100dvh - 9rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+}
+.reorder-alert-list { margin: 0; padding: 0; list-style: none; }
+.reorder-alert-list a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    border-radius: 7px;
+    padding: 10px 11px;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+.reorder-alert-list li + li { border-top: 1px solid var(--erp-line); }
+.reorder-alert-list a:hover, .reorder-alert-list a:focus-visible { background: var(--erp-primary-soft); }
+.reorder-alert-list strong { grid-column: 1; color: var(--erp-heading); }
+.reorder-alert-list span:not(.reorder-alert-arrow) { grid-column: 1; color: var(--erp-muted); }
+.reorder-alert-list .is-out-of-stock .reorder-alert-amounts { color: #a1253f; font-weight: 600; }
+.reorder-alert-arrow { grid-area: 1 / 2 / 4; align-self: center; color: var(--erp-muted); font-size: 1.25rem; }
+.reorder-alert-status { margin: 0; padding: 12px 11px; color: var(--erp-muted); font-size: 0.8125rem; }
+.reorder-alert-more { margin: 8px 10px; }
+
+.product-reorder-levels { margin-block: 20px; }
+.product-reorder-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 16rem) minmax(0, 12rem) auto;
+    align-items: end;
+    justify-content: start;
+    gap: 14px;
+    margin-top: 14px;
+}
+.product-reorder-status { margin-top: 9px; color: var(--erp-muted); font-size: 0.875rem; }
+.product-reorder-status[data-tone="error"] { color: #a1253f; }
+.product-reorder-status[data-tone="success"] { color: #24724a; }
+.product-reorder-retry { margin-top: 10px; }
+.product-add-reorder-list { display: grid; gap: 12px; }
+.product-add-reorder-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 13rem);
+    align-items: start;
+    gap: 8px 16px;
+}
+.product-add-reorder-row label { padding-top: 10px; }
+
 .workspace-search-trigger {
     display: flex;
     width: 230px;
@@ -458,7 +541,13 @@ select.form-input {
     .profile-summary { gap: 12px; padding-inline: 16px; }
     .avatar-profile { width: 72px; height: 72px; }
     .profile-layout section { padding: 18px; }
+    .reorder-alerts { position: static; }
+    .reorder-alert-tray { inset: calc(100% - 4px) var(--erp-gutter) auto; width: auto; }
+    .product-reorder-controls { grid-template-columns: minmax(0, 1fr); }
+    .product-reorder-controls button { justify-self: start; }
+    .product-add-reorder-row { grid-template-columns: minmax(0, 1fr); }
+    .product-add-reorder-row label { padding-top: 0; }
 }
 @media print {
-    .workspace-footer { display: none; }
+    .workspace-footer, .reorder-alerts { display: none; }
 }

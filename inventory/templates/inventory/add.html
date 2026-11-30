@@ -26,6 +26,7 @@
         </form>
         {% if is_product %}<aside class="user-form-aside"><span class="user-aside-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5" stroke-linejoin="round"/></svg></span><h2>A place in your catalog</h2><p>Use a unique SKU and choose the unit, type and status that describe this product.</p><div class="user-aside-note"><span class="status-dot" aria-hidden="true"></span><span>Product images are optional. You can add extra specifications such as color or size.</span></div><p class="mt-5">Prices use the currency you enter. Review the details before adding your product.</p></aside>{% endif %}
     </div>
+    {% if page_mode != 'add' %}{% include 'inventory/includes/product_reorder_levels.html' %}{% endif %}
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'inventory/js/catalog_form.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'inventory/js/catalog_form.js' %}"></script>{% if page_mode != 'add' and product_reorder_warehouses %}<script type="module" src="{% static 'inventory/js/product_reorder_levels.js' %}"></script>{% endif %}{% endblock %}

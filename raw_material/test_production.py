@@ -13,6 +13,7 @@ from rest_framework.test import APITestCase
 
 from accounting.models import FinancialAccount
 from audit_log.models import AuditLog
+from common.models import ProductStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from purchase.models import PurchaseOrder
 from purchase.services import receive_purchase
@@ -111,13 +112,13 @@ class ManufacturingFlowTests(APITestCase):
         black_l_id = black_l.data['product']['id']
 
         # Parent container with variants is excluded from BOM options and rejected directly
-        bom_options = self.client.get(reverse('manufacturing:bom-options')).data
+        bom_options = self.client.get(reverse('raw_material:bom-options')).data
         finished_ids = {item['value'] for item in bom_options['finished_product']}
         self.assertIn(black_m_id, finished_ids)
         self.assertIn(black_l_id, finished_ids)
         self.assertNotIn(parent_id, finished_ids)
 
-        bad_bom = self.client.post(reverse('manufacturing:bom-list'), {
+        bad_bom = self.client.post(reverse('raw_material:bom-list'), {
             'bom_code': 'BOM-BAD-PARENT', 'name': 'Invalid Parent BOM',
             'finished_product': parent_id, 'base_output_qty': '1',
             'components': [{'line_number': 1, 'raw_material': fabric['id'], 'unit': self.meter.pk, 'qty_per_base_output': '1.5'}],
@@ -126,7 +127,7 @@ class ManufacturingFlowTests(APITestCase):
         self.assertIn('finished_product', bad_bom.data['errors'])
 
         # 4. Create BOM for Black / M (1.5 m fabric, 20 g thread, 6 pcs buttons) — does not change stock
-        bom_resp = self.client.post(reverse('manufacturing:bom-list'), {
+        bom_resp = self.client.post(reverse('raw_material:bom-list'), {
             'bom_code': 'BOM-TSHIRT-BLK-M',
             'name': 'Classic T-Shirt Black / M Recipe',
             'finished_product': black_m_id,
@@ -145,7 +146,7 @@ class ManufacturingFlowTests(APITestCase):
         self.assertEqual(Stock.objects.get(warehouse=self.main, product_id=fabric['id']).quantity, Decimal('200'))
 
         # 5. Create Production Order (50 Black / M) — calculates requirements & checks stock, no deduction yet
-        preview = self.client.get(reverse('manufacturing:bom-preview'), {
+        preview = self.client.get(reverse('raw_material:bom-preview'), {
             'bom': bom_id, 'output_qty': '50', 'warehouse': self.main.pk,
         }).data
         self.assertTrue(preview['all_sufficient'])
@@ -158,24 +159,24 @@ class ManufacturingFlowTests(APITestCase):
             ],
         )
 
-        mo_resp = self.client.post(reverse('manufacturing:production-list'), {
+        mo_resp = self.client.post(reverse('raw_material:production-list'), {
             'warehouse': self.main.pk, 'bom': bom_id, 'planned_qty': '50',
         }, format='json')
         self.assertEqual(mo_resp.status_code, 201, mo_resp.data)
         mo_id = mo_resp.data['production_order']['id']
-        mo_detail = self.client.get(reverse('manufacturing:production-detail', args=[mo_id])).data
+        mo_detail = self.client.get(reverse('raw_material:production-detail', args=[mo_id])).data
         self.assertTrue(mo_detail['material_availability']['all_sufficient'])
         self.assertEqual(Stock.objects.get(warehouse=self.main, product_id=fabric['id']).quantity, Decimal('200'))
         self.assertFalse(Stock.objects.filter(warehouse=self.main, product_id=black_m_id).exists())
 
         # Deleting an in-use BOM returns 409 record_in_use
-        del_bom = self.client.delete(reverse('manufacturing:bom-detail', args=[bom_id]))
+        del_bom = self.client.delete(reverse('raw_material:bom-detail', args=[bom_id]))
         self.assertEqual(del_bom.status_code, 409)
         self.assertEqual(del_bom.json()['code'], 'record_in_use')
 
         # 6. Production Complete (confirm material used & 48 good shirts produced)
         line_ids = {line['raw_material']: line['id'] for line in mo_detail['material_availability']['lines']}
-        complete_resp = self.client.post(reverse('manufacturing:production-complete'), {
+        complete_resp = self.client.post(reverse('raw_material:production-complete'), {
             'production_order_id': mo_id,
             'is_completed': True,
             'actual_good_qty': '48',
@@ -195,9 +196,9 @@ class ManufacturingFlowTests(APITestCase):
         self.assertFalse(Stock.objects.filter(warehouse=self.main, product_id=black_l_id).exists())
 
         # Completed order is read-only (409) and idempotent on repeat completion
-        self.assertEqual(self.client.patch(reverse('manufacturing:production-detail', args=[mo_id]), {'notes': 'edit'}, format='json').status_code, 409)
-        self.assertEqual(self.client.delete(reverse('manufacturing:production-detail', args=[mo_id])).status_code, 409)
-        repeat = self.client.post(reverse('manufacturing:production-complete'), {
+        self.assertEqual(self.client.patch(reverse('raw_material:production-detail', args=[mo_id]), {'notes': 'edit'}, format='json').status_code, 409)
+        self.assertEqual(self.client.delete(reverse('raw_material:production-detail', args=[mo_id])).status_code, 409)
+        repeat = self.client.post(reverse('raw_material:production-complete'), {
             'production_order_id': mo_id, 'is_completed': True,
         }, format='json')
         self.assertEqual(repeat.status_code, 200)
@@ -212,7 +213,7 @@ class ManufacturingFlowTests(APITestCase):
         complete_sale(self.user, so.pk)
         self.assertEqual(Stock.objects.get(warehouse=self.main, product_id=black_m_id).quantity, Decimal('38'))
         self.assertEqual(Stock.objects.get(warehouse=self.main, product_id=fabric['id']).quantity, Decimal('125'))
-        self.assertTrue(AuditLog.objects.filter(resource='manufacturing.productionorder', action='completed').exists())
+        self.assertTrue(AuditLog.objects.filter(resource='raw_material.productionorder', action='completed').exists())
 
     def test_bom_calculation_net_gross_and_issue_multiple(self):
         fabric = self._create_raw_material('RM-CALC', 'Fabric', self.meter)
@@ -241,7 +242,7 @@ class ManufacturingFlowTests(APITestCase):
         self.assertEqual(issued, Decimal('10.000000'))
 
         # Gross with 100% wastage must be rejected
-        bad = self.client.post(reverse('manufacturing:bom-list'), {
+        bad = self.client.post(reverse('raw_material:bom-list'), {
             'bom_code': 'BOM-GROSS-100', 'name': 'Bad Gross', 'finished_product': shirt.pk, 'base_output_qty': '1',
             'components': [{'line_number': 1, 'raw_material': fabric['id'], 'unit': self.meter.pk,
                             'qty_per_base_output': '1', 'wastage_percent': '100', 'quantity_basis': 'gross'}],
@@ -258,13 +259,13 @@ class ManufacturingFlowTests(APITestCase):
             bom=bom, line_number=1, raw_material_id=fabric['id'], unit=self.meter, qty_per_base_output=Decimal('2'),
         )
         Stock.objects.create(warehouse=self.main, product_id=fabric['id'], quantity=Decimal('5'))
-        mo_resp = self.client.post(reverse('manufacturing:production-list'), {
+        mo_resp = self.client.post(reverse('raw_material:production-list'), {
             'warehouse': self.main.pk, 'bom': bom.pk, 'planned_qty': '4',
         }, format='json')
         self.assertEqual(mo_resp.status_code, 201)
         mo_id = mo_resp.data['production_order']['id']
 
-        fail = self.client.post(reverse('manufacturing:production-complete'), {
+        fail = self.client.post(reverse('raw_material:production-complete'), {
             'production_order_id': mo_id, 'is_completed': True,
         }, format='json')
         self.assertEqual(fail.status_code, 400)
@@ -277,26 +278,26 @@ class ManufacturingFlowTests(APITestCase):
         other_mo = ProductionOrder.objects.create(
             warehouse=self.branch, bom=bom, finished_product=shirt, planned_qty=Decimal('1'),
         )
-        self.assertEqual(self.client.get(reverse('manufacturing:production-detail', args=[other_mo.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('raw_material:production-detail', args=[other_mo.pk])).status_code, 404)
 
         # Frontend pages render cleanly with sidebar navigation
         for url in (
-            reverse('manufacturing_pages:bom-list'),
-            reverse('manufacturing_pages:create-bom'),
-            reverse('manufacturing_pages:bom-detail', args=[bom.pk]),
-            reverse('manufacturing_pages:edit-bom', args=[bom.pk]),
-            reverse('manufacturing_pages:production-list'),
-            reverse('manufacturing_pages:create-production'),
-            reverse('manufacturing_pages:production-detail', args=[mo_id]),
-            reverse('manufacturing_pages:edit-production', args=[mo_id]),
+            reverse('raw_material_pages:bom-list'),
+            reverse('raw_material_pages:create-bom'),
+            reverse('raw_material_pages:bom-detail', args=[bom.pk]),
+            reverse('raw_material_pages:edit-bom', args=[bom.pk]),
+            reverse('raw_material_pages:production-list'),
+            reverse('raw_material_pages:create-production'),
+            reverse('raw_material_pages:production-detail', args=[mo_id]),
+            reverse('raw_material_pages:edit-production', args=[mo_id]),
         ):
             page = self.client.get(url)
             self.assertEqual(page.status_code, 200, url)
-            self.assertContains(page, 'Manufacturing')
+            self.assertContains(page, 'Raw materials')
 
         # OperationalError maps to 409 production_busy
-        with patch('manufacturing.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
-            busy = self.client.post(reverse('manufacturing:production-complete'), {
+        with patch('raw_material.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
+            busy = self.client.post(reverse('raw_material:production-complete'), {
                 'production_order_id': mo_id, 'is_completed': True,
             }, format='json')
         self.assertEqual(busy.status_code, 409)
@@ -307,6 +308,7 @@ class ProductionConcurrencyTests(TransactionTestCase):
     def test_simultaneous_completion_updates_stock_once(self):
         actor = get_user_model().objects.create_superuser(username='mfg-race', email='race@example.com')
         currency, _ = Currency.objects.get_or_create(code='BDT', defaults={'name': 'Taka', 'exchange_rate': 1})
+        ProductStatus.objects.get_or_create(code='draft', defaults={'name': 'Draft'})
         ProductType.objects.get_or_create(code='goods', defaults={'name': 'Goods'})
         ProductType.objects.get_or_create(code='raw-material', defaults={'name': 'Raw Material'})
         warehouse = WareHouse.objects.create(name='Race Factory')

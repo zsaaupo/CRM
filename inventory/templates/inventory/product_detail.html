@@ -31,6 +31,7 @@
                 {% include 'includes/detail_field.html' with name='description' label='Description' full=True only %}
             </dl>
         </section>
+        {% include 'inventory/includes/product_reorder_levels.html' %}
         <section class="user-form-card mb-6" aria-labelledby="product-pricing-heading">
             <h2 id="product-pricing-heading" class="section-title mb-6">Pricing</h2>
             <dl class="profile-grid">
@@ -54,4 +55,4 @@
     <noscript><p class="form-error">Enable JavaScript to load product details.</p></noscript>
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'inventory/js/product_detail.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'inventory/js/product_detail.js' %}"></script>{% if product_reorder_warehouses %}<script type="module" src="{% static 'inventory/js/product_reorder_levels.js' %}"></script>{% endif %}{% endblock %}

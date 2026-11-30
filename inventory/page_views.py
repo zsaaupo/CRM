@@ -1,8 +1,15 @@
 from django.core.exceptions import ImproperlyConfigured
 from django.conf import settings
 from django.urls import reverse
+from rest_framework.exceptions import PermissionDenied
 
 from account.page_views import ProtectedAccountPageView
+from account.permissions import has_role_permissions
+from common.reorder_api import (
+    PRODUCT_ALERT_PERMISSIONS, PRODUCT_REORDER_ADD_PERMISSIONS, PRODUCT_REORDER_EDIT_PERMISSIONS,
+)
+from warehouse.models import WareHouse
+from warehouse.scope import scoped_queryset, warehouse_scope
 from .catalog import RESOURCE_MAP
 
 
@@ -71,7 +78,30 @@ class InventoryListPageView(InventoryPageView):
         return context
 
 
-class ProductDetailPageView(InventoryPageView):
+class ProductReorderLevelsMixin:
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        required = PRODUCT_REORDER_ADD_PERMISSIONS if self.mode == 'add' else PRODUCT_ALERT_PERMISSIONS
+        if self.resource_key != 'product' or not has_role_permissions(user, required):
+            return context
+        try:
+            scope = warehouse_scope(user)
+        except PermissionDenied:
+            return context
+
+        context['product_reorder_warehouses'] = scoped_queryset(
+            WareHouse.objects.filter(is_active=True).order_by('name', 'pk'), scope, 'pk',
+        )
+        if self.mode != 'add':
+            context.update({
+                'product_reorder_pk': self.kwargs['pk'],
+                'can_change_product_reorder_level': has_role_permissions(user, PRODUCT_REORDER_EDIT_PERMISSIONS),
+            })
+        return context
+
+
+class ProductDetailPageView(ProductReorderLevelsMixin, InventoryPageView):
     template_name = 'inventory/product_detail.html'
     resource_key = 'product'
     mode = 'detail'
@@ -87,7 +117,7 @@ class ProductDetailPageView(InventoryPageView):
         return context
 
 
-class InventoryAddPageView(InventoryPageView):
+class InventoryAddPageView(ProductReorderLevelsMixin, InventoryPageView):
     template_name = 'inventory/add.html'
     mode = 'add'
 

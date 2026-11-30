@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
+from common.reorder_api import parse_product_reorder_levels, save_product_reorder_levels
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from people.models import Party
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
@@ -90,6 +91,26 @@ class ProductSerializer(CatalogSerializer):
             'product_tax', 'is_returnable', 'is_featured', 'is_in_house_production', *AUDIT_FIELDS[1:],
         ]
         read_only_fields = [*AUDIT_FIELDS, 'public_id']
+
+
+class ProductCreateSerializer(ProductSerializer):
+    reorder_levels = serializers.JSONField(write_only=True, required=False, allow_null=True)
+
+    class Meta(ProductSerializer.Meta):
+        fields = [*ProductSerializer.Meta.fields, 'reorder_levels']
+
+    def validate(self, attrs):
+        raw_levels = attrs.pop('reorder_levels', serializers.empty)
+        attrs = super().validate(attrs)
+        if raw_levels is not serializers.empty:
+            attrs['reorder_levels'] = parse_product_reorder_levels(raw_levels, self.context['request'].user)
+        return attrs
+
+    def create(self, validated_data):
+        levels = validated_data.pop('reorder_levels', [])
+        product = super().create(validated_data)
+        save_product_reorder_levels(product, levels, self.context['request'].user)
+        return product
 
 
 class ProductDetailSerializer(ProductSerializer):

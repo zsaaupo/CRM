@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -50,3 +53,18 @@ class ERPBranding(TimeStampedModel):
 
     def __str__(self):
         return 'ERP logo'
+
+
+class ProductReorderLevel(models.Model):
+    product = models.ForeignKey('inventory.Product', on_delete=models.CASCADE, related_name='reorder_levels')
+    warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.CASCADE,
+                                  related_name='product_reorder_levels')
+    reorder_level = models.DecimalField(max_digits=18, decimal_places=6,
+                                        validators=[MinValueValidator(Decimal('0'))])
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=['product', 'warehouse'], name='common_reorder_product_warehouse_unique'),
+            models.CheckConstraint(condition=models.Q(reorder_level__gte=0), name='common_reorder_level_nonnegative'),
+        ]

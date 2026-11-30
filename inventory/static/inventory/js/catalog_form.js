@@ -11,6 +11,8 @@ if (form) {
         .filter((input) => input.name && input.name !== "csrfmiddlewaretoken");
     const controls = fields.filter((input) => !input.disabled || input.dataset.locked === "true");
     const checkboxGroups = [...form.querySelectorAll("[data-number-checkbox-group]")];
+    const reorderGroup = form.querySelector("[data-reorder-level-group]");
+    const reorderInputs = reorderGroup ? [...reorderGroup.querySelectorAll("[data-reorder-warehouse-id]")] : [];
     const loadedTimes = new Map();
     const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
     const retry = form.querySelector("[data-catalog-load-retry]");
@@ -31,7 +33,7 @@ if (form) {
     if (paymentAccount && warehouse) warehouse.addEventListener("change", filterPaymentAccounts);
 
     function setDisabled(disabled) {
-        for (const input of [...controls, ...checkboxGroups, submit]) {
+        for (const input of [...controls, ...checkboxGroups, ...reorderInputs, submit]) {
             input.disabled = disabled || readOnly || input.dataset.locked === "true";
         }
     }
@@ -134,7 +136,12 @@ if (form) {
     if (!ready) initialize();
 
     function fieldError(name, message) {
-        const input = form.elements.namedItem(name) || checkboxGroups.find(group => group.dataset.numberCheckboxGroup === name);
+        const input = form.elements.namedItem(name)
+            || checkboxGroups.find(group => group.dataset.numberCheckboxGroup === name)
+            || (name === "reorder_levels" ? (reorderInputs[0] || reorderGroup)
+                : name.startsWith("reorder_levels.")
+                    ? reorderInputs.find(el => `reorder_levels.${el.dataset.reorderWarehouseId}` === name)
+                    : null);
         const box = [...form.querySelectorAll("[data-error-for]")].find((element) => element.dataset.errorFor === name);
         if (!input || !box) return false;
         input.setAttribute("aria-invalid", "true");
@@ -146,9 +153,15 @@ if (form) {
     form.addEventListener("input", (event) => {
         const group = event.target.closest("[data-number-checkbox-group]");
         (group || event.target).removeAttribute("aria-invalid");
-        const name = group ? group.dataset.numberCheckboxGroup : event.target.name;
+        const name = group ? group.dataset.numberCheckboxGroup
+            : event.target.dataset.reorderWarehouseId ? `reorder_levels.${event.target.dataset.reorderWarehouseId}`
+            : event.target.name;
         const error = [...form.querySelectorAll("[data-error-for]")].find((box) => box.dataset.errorFor === name);
         if (error) error.hidden = true;
+        if (event.target.dataset.reorderWarehouseId) {
+            const groupError = form.querySelector('[data-error-for="reorder_levels"]');
+            if (groupError) groupError.hidden = true;
+        }
     });
 
     form.addEventListener("submit", async (event) => {
@@ -192,6 +205,24 @@ if (form) {
                 fieldError(name, "Select at least one option.");
                 invalid ??= group;
             }
+        }
+        if (reorderInputs.length) {
+            const reorderLevels = [];
+            for (const input of reorderInputs) {
+                input.removeAttribute("aria-invalid");
+                if (!input.checkValidity()) {
+                    fieldError(`reorder_levels.${input.dataset.reorderWarehouseId}`, input.validationMessage);
+                    invalid ??= input;
+                    continue;
+                }
+                if (input.value !== "") {
+                    reorderLevels.push({
+                        warehouse: Number(input.dataset.reorderWarehouseId),
+                        reorder_level: input.value,
+                    });
+                }
+            }
+            if (reorderLevels.length) payload.reorder_levels = reorderLevels;
         }
         if (invalid) {
             status.dataset.tone = "error";

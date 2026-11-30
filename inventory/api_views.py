@@ -13,8 +13,8 @@ from common.view import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIVie
 from people.models import Party
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .serializers import (
-    BrandSerializer, CurrencySerializer, ProductCategorySerializer, ProductSerializer,
-    ProductDetailSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
+    BrandSerializer, CurrencySerializer, ProductCategorySerializer, ProductCreateSerializer,
+    ProductDetailSerializer, ProductSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
 )
 
 
@@ -86,6 +86,9 @@ class ProductListCreateAPIView(BaseListCreateAPIView):
     )
     response_key = 'product'
     search_fields = ['name', 'sku', 'barcode', 'manufacturer', 'manufacturer_part_number']
+
+    def get_serializer_class(self):
+        return ProductCreateSerializer if self.request.method == 'POST' else ProductSerializer
 
 
 class ProductDetailAPIView(BaseDetailAPIView):

@@ -21,7 +21,7 @@ class RawMaterialCRUDTests(APITestCase):
         cls.unit = UnitOfMeasure.objects.create(name='Kilogram', code='KG')
         cls.user = get_user_model().objects.create_user(username='material-clerk')
         cls.scope = assign_warehouse_role(cls.user, warehouse=cls.main)
-        cls.permissions = Permission.objects.filter(content_type__app_label='raw_material')
+        cls.permissions = Permission.objects.filter(content_type__app_label='raw_material', content_type__model='rawmaterial')
         cls.scope.role.permissions.set(cls.permissions)
 
     def setUp(self):

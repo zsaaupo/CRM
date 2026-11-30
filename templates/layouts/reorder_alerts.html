@@ -1,0 +1,16 @@
+{% if warehouse_access.stock or raw_material_access.view %}
+<div class="reorder-alerts" data-reorder-alerts data-alerts-url="{% url 'common:reorder-alert-list' %}">
+    <button type="button" class="icon-button reorder-alerts-toggle" data-reorder-alerts-toggle aria-label="Reorder alerts" aria-expanded="false" aria-controls="reorder-alert-tray">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>
+        <span class="reorder-alerts-count" data-reorder-alerts-count aria-hidden="true" hidden></span>
+    </button>
+    <section class="reorder-alert-tray" id="reorder-alert-tray" aria-labelledby="reorder-alert-heading" data-reorder-alerts-tray hidden>
+        <h2 id="reorder-alert-heading">Reorder alerts</h2>
+        <div class="reorder-alert-tray-body">
+            <ul class="reorder-alert-list" data-reorder-alerts-list></ul>
+            <p class="reorder-alert-status" data-reorder-alerts-status role="status" hidden></p>
+            <button type="button" class="secondary-button reorder-alert-more" data-reorder-alerts-more hidden>Show more alerts</button>
+        </div>
+    </section>
+</div>
+{% endif %}

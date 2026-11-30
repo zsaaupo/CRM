@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 
-from .models import ERPBranding, ProductStatus, TradeStatus
+from .models import ERPBranding, ProductReorderLevel, ProductStatus, TradeStatus
 
 
 class AuditedAdmin(admin.ModelAdmin):
@@ -68,3 +68,16 @@ class ERPBrandingAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(ProductReorderLevel)
+class ProductReorderLevelAdmin(admin.ModelAdmin):
+    list_display = ('product', 'warehouse', 'reorder_level')
+    list_select_related = ('product', 'warehouse')
+    search_fields = ('product__name', 'product__sku', 'warehouse__name')
+    raw_id_fields = ('product', 'warehouse')
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'product':
+            kwargs['queryset'] = db_field.remote_field.model.objects.regular_products()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)

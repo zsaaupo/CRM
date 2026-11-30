@@ -44,3 +44,21 @@
         {% include 'inventory/includes/field.html' with name='is_in_house_production' label='In-house production' field_type='checkbox' hint='Enable to build Bills of Materials and production orders for this product or variant.' only %}
     </div>
 </fieldset>
+{% if inventory_mode == 'add' and product_reorder_warehouses %}
+<fieldset class="user-form-section" data-reorder-level-group>
+    <legend class="section-title">Reorder levels</legend>
+    <p class="section-description">Optional alert thresholds per warehouse. Leave blank to turn alerts off, or enter 0 to alert when stock runs out.</p>
+    <div class="product-add-reorder-list">
+        {% for warehouse in product_reorder_warehouses %}
+        <div class="product-add-reorder-row">
+            <label for="id_reorder_level_{{ warehouse.pk }}" class="form-label mb-0">{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}</label>
+            <div>
+                <input id="id_reorder_level_{{ warehouse.pk }}" type="number" min="0" max="999999999999.999999" step="0.000001" placeholder="No level set" class="form-input" data-reorder-warehouse-id="{{ warehouse.pk }}" aria-describedby="id_reorder_level_{{ warehouse.pk }}_error">
+                <p id="id_reorder_level_{{ warehouse.pk }}_error" data-error-for="reorder_levels.{{ warehouse.pk }}" class="form-error" hidden></p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <p data-error-for="reorder_levels" class="form-error" hidden></p>
+</fieldset>
+{% endif %}

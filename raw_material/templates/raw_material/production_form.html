@@ -4,7 +4,7 @@
 {% block content %}
 <div class="workspace-content">
     <div class="page-heading">
-        <div><p class="page-eyebrow">Manufacturing</p><h1 class="page-title">{{ form_heading|default:'Create production order' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Plan a production batch from a BOM and check raw material availability. Creating the order does not deduct stock.</p></div>
+        <div><p class="page-eyebrow">Raw materials</p><h1 class="page-title">{{ form_heading|default:'Create production order' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Plan a production batch from a BOM and check raw material availability. Creating the order does not deduct stock.</p></div>
         <div class="flex flex-wrap gap-3"><a href="{{ list_url }}" class="secondary-button">Back to production orders <span aria-hidden="true">&rarr;</span></a></div>
     </div>
     <form method="post" action="{{ create_api_url }}" data-production-form data-method="{{ form_method|default:'POST' }}" data-detail-url="{{ detail_api_url }}" data-items-url="{{ items_api_url }}" data-options-url="{{ options_api_url }}" data-preview-url="{{ preview_api_url }}" data-success-url="{{ list_url }}" novalidate>
@@ -33,4 +33,4 @@
     </form>
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/production_form.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'raw_material/js/production_form.js' %}"></script>{% endblock %}

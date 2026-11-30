@@ -1,5 +1,7 @@
 from django.urls import path
 
+from common.reorder_api import ProductReorderLevelAPIView
+
 from .barcode_views import BarcodeSearchAPIView, PrintBarcodesAPIView
 from .api_views import (
     BrandUpdateAPIView, CurrencyUpdateAPIView, ProductCategoryUpdateAPIView,
@@ -24,6 +26,8 @@ urlpatterns = [
     path('products/print-barcode/', PrintBarcodesAPIView.as_view(), name='print-barcodes'),
     path('products/<int:pk>/options/', ProductEditOptionsAPIView.as_view(), name='product-edit-options'),
     path('products/<int:pk>/update/', ProductUpdateAPIView.as_view(), name='product-update'),
+    path('products/<int:pk>/reorder-levels/<int:warehouse_id>/', ProductReorderLevelAPIView.as_view(),
+         name='product-reorder-level'),
     path('categories/<int:pk>/update/', ProductCategoryUpdateAPIView.as_view(), name='category-update'),
     path('brands/<int:pk>/update/', BrandUpdateAPIView.as_view(), name='brand-update'),
     path('units/<int:pk>/update/', UnitOfMeasureUpdateAPIView.as_view(), name='unit-update'),

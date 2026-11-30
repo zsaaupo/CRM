@@ -4,7 +4,7 @@
 {% block content %}
 <div class="workspace-content">
     <div class="page-heading">
-        <div><p class="page-eyebrow">Manufacturing</p><h1 class="page-title">{{ form_heading|default:'Create Bill of Materials' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Define raw material quantities and wastage rules for an in-house product or variant. Saving a BOM does not change stock.</p></div>
+        <div><p class="page-eyebrow">Raw materials</p><h1 class="page-title">{{ form_heading|default:'Create Bill of Materials' }}<span class="text-emerald-600">.</span></h1><p class="page-description">Define raw material quantities and wastage rules for an in-house product or variant. Saving a BOM does not change stock.</p></div>
         <div class="flex flex-wrap gap-3"><a href="{{ list_url }}" class="secondary-button">Back to BOMs <span aria-hidden="true">&rarr;</span></a></div>
     </div>
     <form method="post" action="{{ create_api_url }}" data-bom-form data-method="{{ form_method|default:'POST' }}" data-detail-url="{{ detail_api_url }}" data-items-url="{{ items_api_url }}" data-options-url="{{ options_api_url }}" data-success-url="{{ list_url }}" novalidate>
@@ -42,16 +42,16 @@
             <div class="mb-5 flex items-center justify-between gap-4"><h3 class="section-title" data-line-heading>Component</h3><button type="button" class="icon-button inventory-delete-button" data-line-remove title="Remove component" aria-label="Remove component"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
             <p class="form-error mb-4" data-line-error="non_field_errors" hidden></p>
             <div class="user-form-grid">
-                {% include 'manufacturing/includes/line_field.html' with name='raw_material' label='Raw material' field_type='select' placeholder='Select raw material' only %}
-                {% include 'manufacturing/includes/line_field.html' with name='unit' label='Unit' field_type='select' placeholder='Select unit' only %}
-                {% include 'manufacturing/includes/line_field.html' with name='qty_per_base_output' label='Qty per base output' value='1' minimum='0.000001' step='0.000001' only %}
-                {% include 'manufacturing/includes/line_field.html' with name='wastage_percent' label='Wastage (%)' value='0' minimum='0' maximum='100' step='0.01' only %}
-                {% include 'manufacturing/includes/line_field.html' with name='quantity_basis' label='Quantity basis' field_type='select' placeholder='Select basis' only %}
-                {% include 'manufacturing/includes/line_field.html' with name='issue_multiple' label='Issue multiple' value='0' minimum='0' step='0.000001' optional=True only %}
+                {% include 'raw_material/includes/line_field.html' with name='raw_material' label='Raw material' field_type='select' placeholder='Select raw material' only %}
+                {% include 'raw_material/includes/line_field.html' with name='unit' label='Unit' field_type='select' placeholder='Select unit' only %}
+                {% include 'raw_material/includes/line_field.html' with name='qty_per_base_output' label='Qty per base output' value='1' minimum='0.000001' step='0.000001' only %}
+                {% include 'raw_material/includes/line_field.html' with name='wastage_percent' label='Wastage (%)' value='0' minimum='0' maximum='100' step='0.01' only %}
+                {% include 'raw_material/includes/line_field.html' with name='quantity_basis' label='Quantity basis' field_type='select' placeholder='Select basis' only %}
+                {% include 'raw_material/includes/line_field.html' with name='issue_multiple' label='Issue multiple' value='0' minimum='0' step='0.000001' optional=True only %}
                 <div><label class="form-label">Calculated issued qty</label><input type="text" class="form-input" data-line-preview value="—" readonly></div>
             </div>
         </fieldset>
     </template>
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/bom_form.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'raw_material/js/bom_form.js' %}"></script>{% endblock %}

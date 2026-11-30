@@ -4,7 +4,7 @@
 {% block content %}
 <div class="workspace-content" data-record-detail data-api-url="{{ detail_api_url }}" data-title-field="bom_code" data-login-url="{% url 'account_pages:login' %}">
     <div class="page-heading">
-        <div class="min-w-0 max-w-full"><p class="page-eyebrow">Manufacturing</p><h1 class="page-title break-all"><span data-record-title>BOM details</span><span class="text-emerald-600">.</span></h1><p class="page-description">Bill of Materials specification and component breakdown.</p></div>
+        <div class="min-w-0 max-w-full"><p class="page-eyebrow">Raw materials</p><h1 class="page-title break-all"><span data-record-title>BOM details</span><span class="text-emerald-600">.</span></h1><p class="page-description">Bill of Materials specification and component breakdown.</p></div>
         <div class="flex flex-wrap gap-3">
             <a href="{{ list_url }}" class="secondary-button">Back to BOMs <span aria-hidden="true">&rarr;</span></a>
             {% if edit_url %}<a href="{{ edit_url }}" class="secondary-button">Edit BOM</a>{% endif %}
@@ -40,4 +40,4 @@
     <noscript><p class="form-error">Enable JavaScript to load BOM details.</p></noscript>
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/bom_detail.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'raw_material/js/bom_detail.js' %}"></script>{% endblock %}

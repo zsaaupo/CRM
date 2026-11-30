@@ -4,7 +4,7 @@
 {% block content %}
 <div class="workspace-content" data-record-detail data-api-url="{{ detail_api_url }}" data-title-field="order_number" data-login-url="{% url 'account_pages:login' %}">
     <div class="page-heading">
-        <div class="min-w-0 max-w-full"><p class="page-eyebrow">Manufacturing</p><h1 class="page-title break-all"><span data-record-title>Production order details</span><span class="text-emerald-600">.</span></h1><p class="page-description">Planned batch, raw material consumption, and finished stock update.</p></div>
+        <div class="min-w-0 max-w-full"><p class="page-eyebrow">Raw materials</p><h1 class="page-title break-all"><span data-record-title>Production order details</span><span class="text-emerald-600">.</span></h1><p class="page-description">Planned batch, raw material consumption, and finished stock update.</p></div>
         <div class="flex flex-wrap gap-3">
             <a href="{{ list_url }}" class="secondary-button">Back to production orders <span aria-hidden="true">&rarr;</span></a>
             {% if edit_url %}<a href="{{ edit_url }}" class="secondary-button" data-production-edit hidden>Edit order</a>{% endif %}
@@ -58,4 +58,4 @@
     <noscript><p class="form-error">Enable JavaScript to load production order details.</p></noscript>
 </div>
 {% endblock %}
-{% block workspace_js %}<script type="module" src="{% static 'manufacturing/js/production_detail.js' %}"></script>{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'raw_material/js/production_detail.js' %}"></script>{% endblock %}
