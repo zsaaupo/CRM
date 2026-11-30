@@ -93,7 +93,7 @@ class PartyAPITests(TestCase):
         for change in [{'is_supplier': False}, {'is_customer': False, 'is_supplier': False}]:
             response = self.client.post(self.url, self.payload(**change), format='json')
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn('non_field_errors', response.data)
+            self.assertIn('non_field_errors', response.data['errors'])
         response = self.client.patch(self.update, {'is_supplier': False}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
         self.record.refresh_from_db()

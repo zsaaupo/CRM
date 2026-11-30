@@ -176,6 +176,6 @@ class WareHouseAPITests(TestCase):
         with patch('warehouse.serializers.WareHouseSerializer.save', side_effect=IntegrityError):
             response = self.client.patch(self.update, {'name': 'Failed save'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('non_field_errors', response.data)
+        self.assertIn('non_field_errors', response.data['errors'])
         self.record.refresh_from_db()
         self.assertEqual(self.record.name, 'Central depot')

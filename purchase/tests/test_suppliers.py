@@ -52,7 +52,7 @@ class PurchaseSupplierTests(TestCase):
             with self.subTest(supplier=invalid):
                 response = self.client.post(self.url, self.payload(invalid), format='json')
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('supplier', response.data)
+                self.assertIn('supplier', response.data['errors'])
                 for url in [self.detail, self.update]:
                     self.assertEqual(self.client.patch(url, {'supplier': invalid}, format='json').status_code, 400)
                     self.assertEqual(self.client.put(url, self.payload(invalid), format='json').status_code, 400)

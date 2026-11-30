@@ -103,7 +103,7 @@ class AttendanceImportTests(TestCase):
             'EMP-002,2026-11-20,absent,2026-11-20 09:00:00\n',
         )
         self.assertEqual(response.status_code, 400, response.data)
-        errors = response.data['file']
+        errors = response.data['errors']['file']
         self.assertEqual([error.split(':', 1)[0] for error in errors], [f'Row {row}' for row in range(3, 9)])
         self.assertIn('row 2', errors[0])
         self.assertIn('already exists', errors[1])
@@ -126,5 +126,5 @@ class AttendanceImportTests(TestCase):
             with self.subTest(contents=contents[:100], filename=filename):
                 response = self.upload(contents, filename)
                 self.assertEqual(response.status_code, 400)
-                self.assertIn('file', response.data)
+                self.assertIn('file', response.data['errors'])
         self.assertFalse(Attendance.objects.exists())

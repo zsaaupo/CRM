@@ -106,7 +106,7 @@ class DeliveryTests(TestCase):
         self.assertEqual(self.transition(delivery_id, DeliveryStatus.DELIVERED).status_code, 409)
         response = self.transition(delivery_id, DeliveryStatus.HANDED_OVER)
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('packing slip', str(response.data['status']))
+        self.assertIn('packing slip', str(response.data['errors']['status']))
 
         slip_response = self.client.post(reverse('sale:packing-slip-generate', args=[self.chalan.pk]), {}, format='json')
         self.assertEqual(slip_response.status_code, 201, slip_response.data)
@@ -188,7 +188,7 @@ class DeliveryTests(TestCase):
 
         response = self.transition(delivery_id, DeliveryStatus.HANDED_OVER)
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn(other.sku, str(response.data['quantity']))
+        self.assertIn(other.sku, str(response.data['errors']['quantity']))
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('10'))
         delivery = Delivery.objects.get(pk=delivery_id)
@@ -258,7 +258,7 @@ class DeliveryTests(TestCase):
         line = {'id': self.item.pk, 'line_number': 1, 'product': self.product.pk, 'unit': self.unit.pk, 'quantity': 2}
         response = self.client.patch(chalan_api, {'items': [line]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('locked', str(response.data['items']))
+        self.assertIn('locked', str(response.data['errors']['items']))
         self.assertEqual(self.client.patch(chalan_api, {'notes': 'Awaiting return'}, format='json').status_code, 200)
 
         self.assertEqual(self.transition(delivery_id, DeliveryStatus.FAILED).status_code, 200)

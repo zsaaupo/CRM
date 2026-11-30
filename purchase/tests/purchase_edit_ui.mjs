@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { withLineItemErrors } from '../../static/js/api.js';
 
 const source = (await readFile(new URL('../static/purchase/js/purchase_form.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
@@ -122,6 +123,7 @@ async function setup({ received = false, failPage = false, conflict = false, edi
             assert.equal(csrf, 'csrf'); saved.push({ method: 'PATCH', url, data: structuredClone(data) });
             if (conflict) { record.is_received = true; throw Object.assign(new Error('Received purchase'), { status: 409 }); }
         },
+        withLineItemErrors,
     });
     vm.runInContext(source, context);
     context.testForm = form;

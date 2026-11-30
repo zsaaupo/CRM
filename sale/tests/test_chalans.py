@@ -125,7 +125,7 @@ class ChalanTests(TestCase):
             self.item(id=line_ids[0], quantity='0.1'), self.item(id=line_ids[1], line_number=2, quantity='0.0005'),
         ]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('discount_amount', response.data['items'][0])
+        self.assertIn('items.0.discount_amount', response.data['errors'])
         self.assertEqual(self.client.get(detail_url).data['shipping_cost'], '5.0000')
         self.assertEqual(self.client.get(reverse('sale:chalan-list-view')).data['results'][0]['grand_total'], '48.7002')
 

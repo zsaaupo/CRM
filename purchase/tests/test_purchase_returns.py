@@ -155,7 +155,7 @@ class PurchaseReturnTests(TestCase):
             amount=MAX_AMOUNT - balance, date=timezone.localdate(), reference='', request_key=uuid4(),
         )
         record = self.create_return()
-        self.assertIn('amount', self.complete(record['id'], expected=400))
+        self.assertIn('amount', self.complete(record['id'], expected=400)['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('15.123456'))
         self.assertFalse(PurchaseReturn.objects.get(pk=record['id']).is_completed)
@@ -184,7 +184,7 @@ class PurchaseReturnTests(TestCase):
         Stock.objects.create(warehouse=self.branch, product=product, quantity=100)
         record = self.create_return(items=[{'purchase_order_item': self.received.pk, 'quantity': '1'},
                                            {'purchase_order_item': line.pk, 'quantity': '2'}])
-        self.assertIn('quantity', self.complete(record['id'], expected=400))
+        self.assertIn('quantity', self.complete(record['id'], expected=400)['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('15.123456'))
         draft = PurchaseReturn.objects.get(pk=record['id'])
@@ -211,11 +211,11 @@ class PurchaseReturnTests(TestCase):
 
         draft = self.create_return()
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=False)
-        self.assertIn('warehouse', self.complete(draft['id'], expected=400))
+        self.assertIn('warehouse', self.complete(draft['id'], expected=400)['errors'])
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=True)
         Product.objects.filter(pk=self.product.pk).update(is_returnable=False)
         self.create_return(expected=400)
-        self.assertIn('items', self.complete(draft['id'], expected=400))
+        self.assertIn('items', self.complete(draft['id'], expected=400)['errors'])
         self.assertFalse(PurchaseReturn.objects.get(pk=draft['id']).is_completed)
 
     def test_pages_options_csrf_and_role_permissions(self):

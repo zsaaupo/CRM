@@ -65,11 +65,11 @@ class PartyImageTests(TestCase):
         invalid = SimpleUploadedFile('fake.png', b'not an image', content_type='image/png')
         response = self.client.post(self.url, {**payload, 'image': invalid}, format='multipart')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('image', response.data)
+        self.assertIn('image', response.data['errors'])
         self.assertFalse(Party.objects.exists())
         response = self.client.post(self.url, {**payload, 'image': 'party.png'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('image', response.data)
+        self.assertIn('image', response.data['errors'])
 
     def test_filename_collisions_do_not_overwrite_another_party_image(self):
         names = []

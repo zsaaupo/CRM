@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { withLineItemErrors } from '../../static/js/api.js';
 
 const source = (await readFile(new URL('../static/warehouse/js/transfer_form.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, '');
@@ -75,13 +76,14 @@ async function setup({edit = true, completed = false, conflict = false, failLoad
     const save = async (method, url, data, csrf) => {
         calls.push(JSON.parse(JSON.stringify({method, url, data, csrf}))); await wait;
         if (conflict) {record.is_completed = true; throw {status: 409};}
-        if (failSave) throw {status: 400, errors: {items: [{}, {quantity: ['Invalid quantity.']}]}};
+        if (failSave) throw {status: 400, errors: {'items.1.quantity': ['Invalid quantity.']}};
         return {};
     };
     const context = vm.createContext({document: {querySelector: () => null,
         getElementById: () => ({content: {firstElementChild: line(adjustment)}}), createElement: tag => new Element(tag)},
         getJSON: async url => {if (failLoad) {failLoad = false; throw new Error('Connection failed');} return url === '/options/' ? options : record;},
         postJSON: (...args) => save('POST', ...args), patchJSON: (...args) => save('PATCH', ...args),
+        withLineItemErrors,
         window: {location: {assign: url => redirects.push(url)}},
     });
     vm.runInContext(source, context); context.testForm = form;

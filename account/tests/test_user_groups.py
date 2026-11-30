@@ -74,7 +74,8 @@ class UserGroupsAPIViewTests(UserGroupTestSetup, TestCase):
             with self.subTest(payload=payload):
                 response = self.put(payload)
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertTrue('group' in response.data or 'groups' in response.data)
+                errors = response.data['errors']
+                self.assertTrue('group' in errors or 'groups' in errors or any(key.startswith('group.') for key in errors))
                 self.assertEqual(list(self.target.groups.all()), [self.old])
 
     def test_anonymous_and_inactive_callers_are_rejected(self):

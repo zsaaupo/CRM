@@ -175,7 +175,7 @@ class SignUpAPIViewTests(APITestCase):
         response = self.client.post(self.url, {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         for field in ['full_name', 'email', 'password', 'password_confirm']:
-            self.assertIn(field, response.data)
+            self.assertIn(field, response.data['errors'])
         self.assertFalse(User.objects.exists())
         self.assertFalse(Account.objects.exists())
 
@@ -194,7 +194,7 @@ class SignUpAPIViewTests(APITestCase):
                     self.url, {**self.data, **overrides}, format='json',
                 )
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn(error_field, response.data)
+                self.assertIn(error_field, response.data['errors'])
                 self.assertFalse(User.objects.exists())
                 self.assertFalse(Account.objects.exists())
 
@@ -203,7 +203,7 @@ class SignUpAPIViewTests(APITestCase):
         self.data['email'] = 'PERSON@EXAMPLE.COM'
         response = self.client.post(self.url, self.data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('email', response.data)
+        self.assertIn('email', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(Account.objects.count(), 1)
 
@@ -212,7 +212,7 @@ class SignUpAPIViewTests(APITestCase):
         with patch('account.serializers.SignUpSerializer.email_exists', return_value=False):
             response = self.client.post(self.url, self.data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('email', response.data)
+        self.assertIn('email', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertFalse(Account.objects.exists())
 
@@ -294,7 +294,7 @@ class VerifyOTPAPIViewTests(APITestCase):
             with self.subTest(payload=payload):
                 response = self.client.post(self.url, payload, format='json')
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn(error_field, response.data)
+                self.assertIn(error_field, response.data['errors'])
         self.user.refresh_from_db()
         self.account.refresh_from_db()
         self.assertFalse(self.user.is_active)
@@ -458,7 +458,7 @@ class ResendOTPAPIViewTests(APITestCase):
             with self.subTest(payload=payload):
                 response = self.client.post(self.url, payload, format='json')
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertIn('email', response.data)
+                self.assertIn('email', response.data['errors'])
         self.account.refresh_from_db()
         self.assertEqual(self.account.otp, 'A0Z9B1')
         self.send_email.assert_not_called()
@@ -469,7 +469,7 @@ class ResendOTPAPIViewTests(APITestCase):
                 self.url, {'email': 'unknown@example.com'}, format='json',
             )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('email', response.data)
+        self.assertIn('email', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(Account.objects.count(), 1)
         self.assertEqual(callbacks, [])

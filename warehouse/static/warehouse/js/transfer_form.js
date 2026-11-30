@@ -1,4 +1,4 @@
-import { getJSON, postJSON, patchJSON } from "../../js/api.js";
+import { getJSON, postJSON, patchJSON, withLineItemErrors } from "../../js/api.js";
 
 const errorText = value => Array.isArray(value) ? value.map(errorText).join(' ')
     : value && typeof value === 'object' ? Object.values(value).map(errorText).join(' ') : String(value ?? '');
@@ -115,7 +115,7 @@ export function initializeStockForm(form, {kind, warehouseFields, dateField, lin
     }
     function showErrors(errors) {
         const rows = [...lines.children];
-        for (const [name, value] of Object.entries(errors || {})) {
+        for (const [name, value] of Object.entries(withLineItemErrors(errors))) {
             if (name === 'items' && Array.isArray(value)) {
                 value.forEach((itemErrors, index) => {
                     if (!rows[index] || !itemErrors || typeof itemErrors !== 'object') return;
@@ -151,10 +151,11 @@ export function initializeStockForm(form, {kind, warehouseFields, dateField, lin
                 try { readOnly = (await getJSON(form.dataset.detailUrl)).is_completed === true; }
                 catch { /* Preserve the original error if access changed. */ }
             }
+            const details = errorText(error.errors).trim();
             showErrors(error.errors);
             message(readOnly ? readOnlyMessage
-                : error.status === 403 ? 'Your session or permissions have changed. Refresh this page and try again.'
-                : error.errors ? `Please check the ${kind} details. ${errorText(error.errors)}`
+                : error.status === 403 ? error.message || 'Your session or permissions have changed. Refresh this page and try again.'
+                : details ? `Please check the ${kind} details. ${details}`
                 : error.message || `Could not save the ${kind}. Please try again.`); status.focus();
         } finally { busy = false; controls(); }
     });

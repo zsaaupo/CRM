@@ -91,7 +91,7 @@ class LeaveWorkflowTests(TestCase):
         second_review = reverse('hrm:leave-request-review', args=[second.pk])
         response = client.post(second_review, {'status': 'approved'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('start_date', response.data)
+        self.assertIn('start_date', response.data['errors'])
         second.refresh_from_db()
         self.assertEqual(second.status, LeaveRequest.Status.PENDING)
         self.assertEqual(client.post(second_review, {'status': 'rejected'}, format='json').status_code, 200)
@@ -130,7 +130,7 @@ class LeaveWorkflowTests(TestCase):
                                (self.payload(end_date='2026-11-17'), 'end_date')]:
             response = client.post(endpoint, payload, format='json')
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn(field, response.data)
+            self.assertIn(field, response.data['errors'])
         self.employee.delete()
         self.assertEqual(client.get(reverse('hrm_pages:add-leave-request')).status_code, 403)
         self.assertEqual(client.post(endpoint, self.payload(), format='json').status_code, 403)

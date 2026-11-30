@@ -92,7 +92,7 @@ class WarehouseTransferAPITests(TestCase):
     def test_csv_import_reports_bad_rows_and_rolls_back_failed_inserts(self):
         response = self.import_csv(b'sku,quantity\nTRANSFER-API,2\n\nMISSING,1\nTRANSFER-API,0\nTRANSFER-API,1.0000001\n')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual([error.split(',')[0].split(':')[0] for error in response.data['file']],
+        self.assertEqual([error.split(',')[0].split(':')[0] for error in response.data['errors']['file']],
                          ['Row 4', 'Row 5', 'Row 6'])
         valid_csv = b'sku,quantity\nTRANSFER-API,1\nTRANSFER-API,2\n'
         create = WarehouseTransferItem.objects.create
@@ -121,14 +121,14 @@ class WarehouseTransferAPITests(TestCase):
         for content, filename in files:
             response = self.import_csv(content, filename)
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn('file', response.data)
-        self.assertIn('file', self.client.post(self.import_url, {}, format='multipart').data)
+            self.assertIn('file', response.data['errors'])
+        self.assertIn('file', self.client.post(self.import_url, {}, format='multipart').data['errors'])
         self.other.is_active = False
         self.other.save(update_fields=['is_active'])
         for destination in (self.source, self.other):
             response = self.import_csv(valid_csv, destination_warehouse=destination.pk)
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn('destination_warehouse', response.data)
+            self.assertIn('destination_warehouse', response.data['errors'])
         self.assertEqual(WarehouseTransfer.objects.count(), 1)
 
     def test_csv_import_page_template_and_permissions(self):

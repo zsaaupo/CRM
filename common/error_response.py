@@ -124,7 +124,7 @@ class APIErrorResponseMiddleware:
         response = self.get_response(request)
         if response.status_code < 400 or not is_api_request(request):
             return response
-        replacement = self.normalize(response)
+        replacement = self.normalize(response, request)
         if replacement is response:
             return response
         for name, value in response.headers.items():
@@ -133,13 +133,13 @@ class APIErrorResponseMiddleware:
         replacement.cookies = response.cookies
         return replacement
 
-    def normalize(self, response):
+    def normalize(self, response, request=None):
         status = response.status_code
         if status == 500:
             logger.error(
                 'Internal server error: %s %s → 500',
-                getattr(response, 'wsgi_request', None) and response.wsgi_request.method or '?',
-                getattr(response, 'wsgi_request', None) and response.wsgi_request.path or '?',
+                request.method if request else '?',
+                request.path if request else '?',
                 exc_info=False,
             )
             return error_response(status)

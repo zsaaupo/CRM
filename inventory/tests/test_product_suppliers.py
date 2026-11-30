@@ -25,7 +25,7 @@ class ProductSupplierTests(TestCase):
         for ineligible in [customer.pk, deleted.pk]:
             response = client.post(create, {**payload, 'supplier': ineligible}, format='json')
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn('supplier', response.data)
+            self.assertIn('supplier', response.data['errors'])
 
         response = client.post(create, {**payload, 'supplier': str(supplier.pk)}, format='multipart')
         self.assertEqual(response.status_code, 201, response.data)

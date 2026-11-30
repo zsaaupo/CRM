@@ -153,7 +153,7 @@ class FinanceTests(TestCase):
                 for invalid in ({}, {'payment_account': self.remote.pk}):
                     bad = self.client.post(url, {**payload, **invalid}, format='json')
                     self.assertEqual(bad.status_code, 400, bad.data)
-                    self.assertIn('payment_account', bad.data)
+                    self.assertIn('payment_account', bad.data['errors'])
                 saved = self.client.post(url, {**payload, 'payment_account': self.account.pk}, format='json')
                 self.assertEqual(saved.status_code, 201, saved.data)
         self.assertFalse(AccountTransaction.objects.exists())
@@ -254,14 +254,14 @@ class FinanceTests(TestCase):
         payload = self.transfer_data('5')
         response = self.client.post(self.transfers, {**payload, 'transfer_type': 'other'}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('transfer_type', response.data)
+        self.assertIn('transfer_type', response.data['errors'])
 
         response = self.client.post(self.transfers, {**payload, 'transfer_type': 'money_transfer'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.client.get(self.transfers).data['results'][0]['transfer_type'], 'money_transfer')
         retry = self.client.post(self.transfers, {**payload, 'transfer_type': 'fund_transfer'}, format='json')
         self.assertEqual(retry.status_code, 400)
-        self.assertIn('request_key', retry.data)
+        self.assertIn('request_key', retry.data['errors'])
 
     def test_transfer_list_filters_json_requests_and_transfer_pages(self):
         for transfer_type in ('fund_transfer', 'money_transfer'):
@@ -293,7 +293,7 @@ class FinanceTests(TestCase):
                 self.assertContains(form, f'data-success-url="{list_url}"')
         invalid = self.client.get(self.transfers, {'transfer_type': 'unknown'})
         self.assertEqual(invalid.status_code, 400)
-        self.assertIn('transfer_type', invalid.data)
+        self.assertIn('transfer_type', invalid.data['errors'])
 
     def test_json_transfer_filter_carries_over_to_next_page(self):
         AccountTransfer.objects.bulk_create([

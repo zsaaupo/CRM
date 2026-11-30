@@ -128,7 +128,7 @@ class StockCountTests(TestCase):
         first, second = self.create_count(), self.create_count()
         retired = self.finalize(first, post_adjustment=True)
         self.assertEqual(retired.status_code, 400, retired.data)
-        self.assertIn('post_adjustment', retired.data)
+        self.assertIn('post_adjustment', retired.data['errors'])
         self.assertEqual(StockCount.objects.get(pk=first).status, StockCount.Status.PENDING)
         for count_id in (first, second):
             result = self.finalize(count_id, create_adjustment=True)
@@ -214,7 +214,7 @@ class StockCountTests(TestCase):
         adjustment = StockCount.objects.get(pk=count_id).adjustment
         result = self.client.post(reverse('warehouse:adjustment-complete'), {'adjustment_id': adjustment.pk}, format='json')
         self.assertEqual(result.status_code, 409, result.data)
-        self.assertIn('Start a fresh count', str(result.data['items']))
+        self.assertIn('Start a fresh count', str(result.data['errors']['items']))
         adjustment.refresh_from_db()
         self.assertFalse(adjustment.is_completed)
         self.assertEqual(Stock.objects.get(pk=stock.pk).quantity, 8)

@@ -60,7 +60,7 @@ class RoleManagementTests(TestCase):
                     self.url, {'name': name}, format='json', HTTP_X_CSRFTOKEN=self.token,
                 )
                 self.assertEqual(response.status_code, 400)
-                self.assertIn('name', response.data)
+                self.assertIn('name', response.data['errors'])
         self.group.refresh_from_db()
         self.assertEqual(self.group.name, 'Teachers')
 
@@ -70,7 +70,7 @@ class RoleManagementTests(TestCase):
         with patch('rest_framework.validators.UniqueValidator.__call__', return_value=None):
             response = self.client.patch(self.url, {'name': 'Administrators'}, format='json', HTTP_X_CSRFTOKEN=self.token)
         self.assertEqual(response.status_code, 400)
-        self.assertIn('name', response.data)
+        self.assertIn('name', response.data['errors'])
         self.group.refresh_from_db()
         self.assertEqual(self.group.name, 'Teachers')
 

@@ -545,6 +545,7 @@ class LeaveRequestOptionsAPIView(BaseAPIMixin, APIView):
 class LeaveReviewConflict(APIException):
     status_code = 409
     default_detail = 'Only a pending leave request can be reviewed.'
+    default_code = 'leave_review_conflict'
 
 
 @method_decorator(never_cache, name='dispatch')

@@ -159,7 +159,7 @@ class ERPBrandingTests(TestCase):
             with self.subTest(upload=upload.name):
                 response = self.upload(upload)
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('logo', response.data)
+                self.assertIn('logo', response.data['errors'])
                 self.assertEqual(self.client.get(self.api).data, current)
 
     def test_uploaded_logo_reaches_branded_pdf_rendering(self):

@@ -104,6 +104,8 @@ class BalanceSheetView(FinancePageView):
 
     def handle_no_permission(self):
         if self.json_response:
+            if not self.request.user.is_authenticated:
+                return error_response(403, code='not_authenticated', message='Sign in to continue.')
             return error_response(403, message='Statement permission and warehouse access are required.')
         return super().handle_no_permission()
 

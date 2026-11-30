@@ -110,7 +110,7 @@ class NoticeBoardTests(TestCase):
             with self.subTest(field=field, invalid=invalid):
                 response = self.client.post(self.feed, {**self.payload, field: invalid}, format='json')
                 self.assertEqual(response.status_code, 400)
-                self.assertIn(field, response.data)
+                self.assertIn(field, response.data['errors'])
         self.assertFalse(Notice.objects.exists())
 
         response = self.client.post(self.feed, {**self.payload, 'department_id': self.department.pk,

@@ -160,7 +160,7 @@ class SalesReturnTests(TestCase):
         )
         record = self.create_return()
         response = self.complete(record['id'], expected=400)
-        self.assertIn('amount', response)
+        self.assertIn('amount', response['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('4.876544'))
         self.assertFalse(SalesReturn.objects.get(pk=record['id']).is_completed)
@@ -220,11 +220,11 @@ class SalesReturnTests(TestCase):
     def test_completion_rechecks_warehouse_and_product_unit(self):
         record = self.create_return()
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=False)
-        self.assertIn('warehouse', self.complete(record['id'], expected=400))
+        self.assertIn('warehouse', self.complete(record['id'], expected=400)['errors'])
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=True)
         other_unit = UnitOfMeasure.objects.create(code='RETURN-BOX', name='Box')
         Product.objects.filter(pk=self.product.pk).update(unit=other_unit)
-        self.assertIn('items', self.complete(record['id'], expected=400))
+        self.assertIn('items', self.complete(record['id'], expected=400)['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('4.876544'))
 

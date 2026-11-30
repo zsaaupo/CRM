@@ -162,8 +162,8 @@ class BarcodePrintTests(TestCase):
         job = self.job(preset='continuous_31_25', price_size=36)
         response = self.reader.post(self.print_url, job, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('BOOK1', response.json()['items'])
-        self.assertIn('price text does not fit', response.json()['items'])
+        self.assertIn('BOOK1', response.json()['errors']['items'][0])
+        self.assertIn('price text does not fit', response.json()['errors']['items'][0])
 
     def test_product_updates_validate_promotion_dates_and_can_clear_the_promotion(self):
         self.grant_access()
@@ -173,7 +173,7 @@ class BarcodePrintTests(TestCase):
         product_url = reverse('inventory:product-update', args=[self.product.pk])
         response = self.reader.patch(product_url, {'promo_end_date': '2026-11-25'}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('promo_end_date', response.json())
+        self.assertIn('promo_end_date', response.json()['errors'])
         response = self.reader.patch(product_url, {'promo_price': None, 'promo_start_date': None,
                                                    'promo_end_date': None}, format='json')
         self.assertEqual(response.status_code, 200)

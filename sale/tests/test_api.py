@@ -92,16 +92,16 @@ class SalesAPITests(TestCase):
         url = reverse('sale:sales-order-import')
         missing = self.client.post(url, self.order_payload(), format='multipart')
         self.assertEqual(missing.status_code, 400, missing.data)
-        self.assertIn('file', missing.data)
+        self.assertIn('file', missing.data['errors'])
         for contents in (b'sku,invalid\nKEYBOARD,2\n', b'sku,quantity\n', b'sku,quantity\n"KEYBOARD,2\n'):
             response = self.import_csv(contents)
             self.assertEqual(response.status_code, 400, response.data)
-            self.assertIn('file', response.data)
+            self.assertIn('file', response.data['errors'])
         response = self.import_csv(b'sku,quantity,unit_price,discount_amount,tax_rate\n'
                                    b'KEYBOARD,1,5,0,10\nUNKNOWN,1,5,0,0\nKEYBOARD,0,5,0,0\n'
                                    b'KEYBOARD,1,5,6,0\nKEYBOARD,1,5,0,101\n')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual([message.split(':')[0] for message in response.data['file']], ['Row 3', 'Row 4', 'Row 5', 'Row 6'])
+        self.assertEqual([message.split(':')[0] for message in response.data['errors']['file']], ['Row 3', 'Row 4', 'Row 5', 'Row 6'])
         with patch('sale.serializers.SalesOrderItem.objects.create', side_effect=IntegrityError('line insert failed')):
             response = self.import_csv(b'sku,quantity\nKEYBOARD,2\n')
         self.assertEqual(response.status_code, 400, response.data)
@@ -115,7 +115,7 @@ class SalesAPITests(TestCase):
         order = {'currency': 'USD', 'exchange_rate': '120'}
         response = self.import_csv(b'sku,quantity\nKEYBOARD,2\n', **order)
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('unit price in USD', response.data['file'][0])
+        self.assertIn('unit price in USD', response.data['errors']['file'][0])
         response = self.import_csv(b'sku,quantity,unit_price\nKEYBOARD,2,0\n', **order)
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['sales_order']['grand_total'], '0.0000')
@@ -245,7 +245,7 @@ class SalesAPITests(TestCase):
                 response = self.client.post(reverse('sale:sales-order-list'),
                                            self.order_payload(status=code), format='json')
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('status', response.data)
+                self.assertIn('status', response.data['errors'])
                 response = self.client.patch(reverse('sale:sales-order-update', args=[self.order.pk]),
                                              {'status': code, 'notes': 'Must not save'}, format='json')
                 self.assertEqual(response.status_code, 400, response.data)

@@ -78,7 +78,8 @@ class GroupPermissionsAPIViewTests(TestCase):
             with self.subTest(data=data):
                 response = self.put(data)
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('permissions', response.data)
+                errors = response.data['errors']
+                self.assertTrue('permissions' in errors or any(key.startswith('permissions.') for key in errors))
                 self.assertEqual(list(self.group.permissions.all()), [self.old])
 
     def test_unknown_group_returns_404(self):

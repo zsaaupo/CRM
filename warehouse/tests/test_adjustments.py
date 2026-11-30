@@ -79,7 +79,7 @@ class StockAdjustmentTests(TestCase):
         record = self.draft(self.line(self.rice, '1'), self.line(self.oil, '2', 'subtract'), warehouse=self.main.pk)
         response = self.complete(record['id'])
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn(self.oil.sku, str(response.data['quantity']))
+        self.assertIn(self.oil.sku, str(response.data['errors']['quantity']))
         self.assertEqual(self.stock(self.rice), 10)
         self.assertIsNone(self.stock(self.oil))
         draft = StockAdjustment.objects.get(pk=record['id'])
@@ -92,7 +92,7 @@ class StockAdjustmentTests(TestCase):
         record = self.draft(self.line(self.rice, '2'), warehouse=self.main.pk)
         response = self.complete(record['id'])
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('quantity limit', str(response.data['quantity']))
+        self.assertIn('quantity limit', str(response.data['errors']['quantity']))
         self.assertEqual(self.stock(self.rice), Decimal('999999999999'))
         self.assertFalse(StockAdjustment.objects.get(pk=record['id']).is_completed)
 

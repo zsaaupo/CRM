@@ -59,9 +59,24 @@ class UniversalAPIErrorTests(TestCase):
 
         self.client.raise_request_exception = False
         self.client.force_login(get_user_model().objects.create_superuser('api-error-admin'))
-        with patch('task_management.api_views.create_task', side_effect=RuntimeError('private failure details')):
+        with (
+            patch('task_management.api_views.create_task', side_effect=RuntimeError('private failure details')),
+            self.assertLogs('common.error_response', level='ERROR') as logs,
+        ):
             failed = self.client.post(reverse('task_management_api:list'), {}, content_type='application/json')
         self.assertEqual(failed.status_code, 500)
         self.assertEqual(failed.json(), {
             'code': 'internal_error', 'message': 'Something went wrong. Please try again.',
         })
+        self.assertIn('POST /tasks/api/', logs.output[0])
+
+    def test_unauthenticated_json_finance_reports_and_leave_conflict_codes(self):
+        for route in ('accounting:balance-sheet', 'accounting:daybook'):
+            response = self.client.get(reverse(route))
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()['code'], 'not_authenticated')
+
+        from hrm.api_views import LeaveReviewConflict
+        conflict = drf_exception_handler(LeaveReviewConflict(), {})
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.data['code'], 'leave_review_conflict')

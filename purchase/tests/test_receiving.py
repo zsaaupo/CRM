@@ -107,7 +107,7 @@ class PurchaseReceivingTests(TestCase):
         self.order.payment_account = empty_account
         self.order.save(update_fields=['payment_account'])
         response = self.receive(status=400)
-        self.assertIn('amount', response.data)
+        self.assertIn('amount', response.data['errors'])
         self.order.refresh_from_db()
         self.assertFalse(self.order.is_received)
         self.assertFalse(Stock.objects.exists())
@@ -190,7 +190,7 @@ class PurchaseReceivingTests(TestCase):
         self.order.payment_account = None
         self.order.save(update_fields=['payment_account'])
         response = self.receive(status=400)
-        self.assertIn('payment_account', response.data)
+        self.assertIn('payment_account', response.data['errors'])
         self.order.payment_account = self.payment_account
         self.order.save(update_fields=['payment_account'])
         self.order.warehouse = None

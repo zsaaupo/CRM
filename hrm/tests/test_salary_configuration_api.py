@@ -104,7 +104,7 @@ class SalaryConfigurationAPITests(TestCase):
         first_pk = response.data['employee_compensation']['id']
         response = self.client.post(url, self.compensation_payload(effective_from='2026-11-15'), format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('effective_from', response.data)
+        self.assertIn('effective_from', response.data['errors'])
         response = self.client.post(url, self.compensation_payload(effective_from='2026-11-16'), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         response = self.client.get(url, {'employee': self.employee.pk, 'from_date': '2026-11-16'})
@@ -137,12 +137,12 @@ class SalaryConfigurationAPITests(TestCase):
 
         response = self.client.patch(component_url, {'type': 'deduction'}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('type', response.data)
+        self.assertIn('type', response.data['errors'])
         self.assertEqual(self.client.patch(structure_url, {'currency': other_currency.code}, format='json').status_code, 409)
         self.assertEqual(self.client.patch(line_url, {'calculation_method': 'fixed', 'fixed_amount': '100'},
                                            format='json').status_code, 409)
         response = self.client.patch(fixed_line_url, {'salary_structure': other_structure.pk}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('fixed_amount', response.data)
+        self.assertIn('fixed_amount', response.data['errors'])
         for url in (line_url, component_url, structure_url):
             self.assertEqual(self.client.delete(url).status_code, 409)
