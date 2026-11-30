@@ -12,7 +12,7 @@ from rest_framework.generics import GenericAPIView
 from accounting.models import PurchasePayment
 from accounting.services import available_payment_accounts, payment_account_options
 from common.models import TradeStatus
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
 from inventory.models import Currency, Product
 from people.models import Party
 from warehouse.models import WareHouse

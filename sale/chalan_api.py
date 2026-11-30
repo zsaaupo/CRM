@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from account.permissions import has_role_permissions
 from accounting.models import base_currency
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
 from people.models import Party
 from warehouse.models import WareHouse
 from warehouse.scope import WarehouseScopeAPIMixin, scoped_queryset, warehouse_scope_options

@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 from accounting.services import available_payment_accounts, payment_account_options
 from common.models import TradeStatus
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
 from inventory.models import Currency
 from people.models import Party
 from warehouse.models import WareHouse

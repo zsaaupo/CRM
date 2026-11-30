@@ -9,7 +9,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
 from account.permissions import has_role_permissions
-from common.view import BaseAPIMixin
+from common.views import BaseAPIMixin
 from .models import StockCount
 from .scope import WarehouseScopeAPIMixin
 from .stock_count_files import CountEntry, decimal_text, parse_count_file, count_sheet

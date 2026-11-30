@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit_log.service import record_activity
-from common.view import BaseAPIMixin, BaseListCreateAPIView
+from common.views import BaseAPIMixin, BaseListCreateAPIView
 
 from .models import Department, Employee, Notice
 from .permissions import (NOTICE_BOARD_PERMISSIONS, NOTICE_PUBLISH_PERMISSIONS, NOTICE_REMOVE_PERMISSIONS,

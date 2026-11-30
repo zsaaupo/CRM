@@ -1,7 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django.conf import settings
-from common.view import (
+from common.views import (
     BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView,
     BaseUpdateAPIView,
 )

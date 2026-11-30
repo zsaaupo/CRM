@@ -248,17 +248,19 @@ class RoleWarehouseAccessSerializer(CatalogSerializer):
             raise serializers.ValidationError({'user': 'Warehouse access belongs to a role. Supply the role field.'})
         return super().validate(attrs)
 
+    def get_actor(self):
+        return self.context.get('actor') or self.context['request'].user
+
     @transaction.atomic
     def create(self, validated_data):
-        actor = self.context['request'].user
-        scope, _ = lock_assignment_write(actor, validated_data['role'].pk)
+        scope, _ = lock_assignment_write(self.get_actor(), validated_data['role'].pk)
         warehouse = validated_data.get('warehouse')
         check_assignment_scope(scope, warehouse.pk if warehouse else None, validated_data.get('all_warehouses', False))
         return super().create(validated_data)
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        scope, current = lock_assignment_write(self.context['request'].user, instance.role_id, instance.pk)
+        scope, current = lock_assignment_write(self.get_actor(), instance.role_id, instance.pk)
         self.instance = current
         validated_data = self.validate(validated_data)
         warehouse = validated_data.get('warehouse', current.warehouse)

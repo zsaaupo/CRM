@@ -7,7 +7,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView
 from warehouse.scope import WarehouseScopeAPIMixin, lock_warehouse_scope, scoped_queryset
 
 from .delivery import assign_delivery, transition_delivery, update_delivery

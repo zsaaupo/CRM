@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.error_response import error_response
-from common.view import BaseAPIMixin, BaseListAPIView
+from common.views import BaseAPIMixin, BaseListAPIView
 from inventory.models import Currency
 from .models import PayrollEvent, PayrollRun, Payslip, PayslipLine, SalaryPayment
 from .payroll import FINALIZED, RECALCULABLE, PayrollBlocked, PayrollConflict, money, preview_payroll, save_payroll

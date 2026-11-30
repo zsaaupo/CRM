@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from audit_log.service import record_activity
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
 from inventory.models import Product
 from .adjustments import AdjustmentBusy, complete_adjustment, lock_editable_adjustment
 from .models import StockAdjustment, StockAdjustmentItem, StockCount, WareHouse

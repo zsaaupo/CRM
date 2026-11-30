@@ -4,7 +4,7 @@ The inventory app follows the account app's `serializers.py`, `api_views.py` and
 `api_urls.py` structure. All URLs below begin with `/inventory/api/`.
 
 Model views inherit `BaseListCreateAPIView`, `BaseListAPIView`,
-`BaseDetailAPIView`, and `BaseUpdateAPIView` from `common/view.py`. Shared model
+`BaseDetailAPIView`, and `BaseUpdateAPIView` from `../common/views.py`. Shared model
 validation and audit field definitions live in `common/serializers.py`.
 
 Products use `common.models.ProductStatus`. Purchases and sales use the independent

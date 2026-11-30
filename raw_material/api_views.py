@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from account.permissions import has_role_permissions
 from common.models import ProductStatus
 from common.reorder import with_on_hand
-from common.view import (
+from common.views import (
     BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse,
 )
 from inventory.models import RAW_MATERIAL_TYPE, Currency, Product, ProductCategory, UnitOfMeasure

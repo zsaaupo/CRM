@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
-from common.view import BasePagination
+from common.views import BasePagination
 
 from .forms import StatusSettingsForm, TaskForm, TaskStatusForm, assignee_name
 from .models import Task, TaskStatus

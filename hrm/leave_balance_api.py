@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from common.view import BaseAPIMixin, BaseListAPIView
+from common.views import BaseAPIMixin, BaseListAPIView
 
 from .leave_balances import ANNUAL, CARRY, BalancePlan, prepare_leave_balances
 from .models import LeaveBalance

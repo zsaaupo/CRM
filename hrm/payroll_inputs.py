@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
 from inventory.models import Currency
 from .models import (
     Employee, EmployeeLoan, LoanInstallment, PayrollAdjustment, PayrollDeductionRule, PayrollPeriod, PayrollRun,

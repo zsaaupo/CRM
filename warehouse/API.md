@@ -1,6 +1,6 @@
 # Warehouse APIs
 
-Warehouse APIs reuse the generic views in `common/view.py` and the shared
+Warehouse APIs reuse the generic views in `../common/views.py` and the shared
 serializer validation in `common/serializers.py`.
 All endpoints require SessionAuthentication, IsAuthenticated, and
 HasRequiredPermissions. Writes require the current X-CSRFToken header.

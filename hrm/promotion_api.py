@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.error_response import error_response
-from common.view import BaseAPIMixin, BaseListCreateAPIView
+from common.views import BaseAPIMixin, BaseListCreateAPIView
 
 from .models import Designation, EmployeeDesignationChange
 from .permissions import CORRECT_PROMOTIONS, RECORD_PROMOTIONS, VIEW_PROMOTIONS

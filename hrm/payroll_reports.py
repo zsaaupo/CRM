@@ -15,7 +15,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from common.view import BaseAPIMixin
+from common.views import BaseAPIMixin
 from report.rendering import render_pdf
 from report.services import money as formatted_money
 from report.views import PDFRenderer

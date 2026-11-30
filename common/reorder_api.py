@@ -23,7 +23,7 @@ from warehouse.scope import (
 
 from .models import ProductReorderLevel
 from .reorder import alert_rows
-from .view import BaseAPIMixin, BasePagination
+from .views import BaseAPIMixin, BasePagination
 
 
 PRODUCT_ALERT_PERMISSIONS = ('inventory.view_product', 'warehouse.view_stock')

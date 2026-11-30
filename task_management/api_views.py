@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.error_response import error_response
-from common.view import BaseDetailAPIView, BaseListCreateAPIView, BasePagination
+from common.views import BaseDetailAPIView, BaseListCreateAPIView, BasePagination
 
 from .forms import assignee_name
 from .models import TaskStatus

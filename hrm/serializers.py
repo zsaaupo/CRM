@@ -4,7 +4,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.view import RecordInUse
+from common.views import RecordInUse
 from inventory.models import Currency
 from .models import (
     Attendance, AttendancePolicy, Department, Designation, Employee, EmployeeAttendanceStatus, EmployeeScheduleAssignment,

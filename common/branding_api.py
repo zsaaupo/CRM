@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from .branding import (CHANGE_LOGO, VIEW_LOGO, current_logo_revision, logo_png, logo_url, normalize_logo, set_logo,
                        sidebar_logo_png)
-from .view import BaseAPIMixin
+from .views import BaseAPIMixin
 
 
 class LogoUploadSerializer(serializers.Serializer):

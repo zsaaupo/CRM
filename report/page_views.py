@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
 from common.error_response import error_response
-from common.view import BasePagination
+from common.views import BasePagination
 
 from .analytics import ReportData
 from .analytics_access import ReportAccess

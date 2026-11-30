@@ -159,7 +159,7 @@ class AddUserAPIViewTests(APITestCase):
         self.assertIsNone(user.account.otp)
 
     def test_account_save_failure_rolls_back_user_creation(self):
-        with patch('account.api_views.Account.objects.create', side_effect=IntegrityError('failure')):
+        with patch('account.services.services.Account.objects.create', side_effect=IntegrityError('failure')):
             with self.assertRaises(IntegrityError):
                 self.client.post(self.url, self.data, format='json')
         self.assertEqual(User.objects.count(), 1)

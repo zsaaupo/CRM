@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from account.page_views import ProtectedAccountPageView
-from common.view import BaseAPIMixin
+from common.views import BaseAPIMixin
 from report.rendering import render_pdf
 from report.views import PDFRenderer
 from .barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout, print_document, retail_barcode

@@ -6,7 +6,7 @@ from django.views.decorators.cache import never_cache
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.views import APIView
 
-from common.view import BaseAPIMixin
+from common.views import BaseAPIMixin
 from .catalog import REPORTS
 from .rendering import render_pdf
 from .services import snapshot
