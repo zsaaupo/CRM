@@ -296,7 +296,7 @@ class ManufacturingFlowTests(APITestCase):
             self.assertContains(page, 'Raw materials')
 
         # OperationalError maps to 409 production_busy
-        with patch('raw_material.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
+        with patch('raw_material.services.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
             busy = self.client.post(reverse('raw_material:production-complete'), {
                 'production_order_id': mo_id, 'is_completed': True,
             }, format='json')

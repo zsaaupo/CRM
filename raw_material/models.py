@@ -1,7 +1,6 @@
 import uuid
-from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP, localcontext
+from decimal import Decimal
 
-from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -34,12 +33,8 @@ class RawMaterial(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self.warehouse_id is None:
-            raise ValidationError({'warehouse': 'Choose an active warehouse.'})
-        warehouses = self._meta.get_field('warehouse').related_model.objects
-        if (not warehouses.filter(pk=self.warehouse_id, is_active=True).exists()
-                and not type(self).objects.filter(pk=self.pk, warehouse_id=self.warehouse_id).exists()):
-            raise ValidationError({'warehouse': 'Choose an active warehouse.'})
+        from .services.services import validate_raw_material
+        validate_raw_material(self)
 
     @property
     def sku(self):
@@ -92,28 +87,8 @@ class BillOfMaterials(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        errors = {}
-        for field in ('bom_code', 'name'):
-            value = getattr(self, field)
-            if isinstance(value, str):
-                setattr(self, field, value.strip())
-                if not value.strip():
-                    errors[field] = 'This field cannot be blank.'
-        if self.finished_product_id:
-            try:
-                product = self.finished_product
-            except self._meta.get_field('finished_product').related_model.DoesNotExist:
-                product = None
-            if product is None:
-                errors['finished_product'] = 'Choose an existing finished product.'
-            elif product.product_type_id == RAW_MATERIAL_TYPE:
-                errors['finished_product'] = 'Raw materials cannot be used as a finished product.'
-            elif not product.is_in_house_production:
-                errors['finished_product'] = 'Enable in-house production on this product or variant first.'
-            elif product.variants.exists():
-                errors['finished_product'] = 'Choose a specific variant or standalone product without child variants.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_bom
+        validate_bom(self)
 
     def __str__(self):
         return f'{self.bom_code} — {self.name}'
@@ -169,39 +144,13 @@ class BOMComponent(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        errors = {}
-        if self.quantity_basis == self.QuantityBasis.GROSS and self.wastage_percent >= Decimal('100'):
-            errors['wastage_percent'] = 'Wastage percentage must be below 100% for Gross basis.'
-        if self.raw_material_id:
-            try:
-                material = self.raw_material
-            except self._meta.get_field('raw_material').related_model.DoesNotExist:
-                material = None
-            if material is None or material.product_type_id != RAW_MATERIAL_TYPE:
-                errors['raw_material'] = 'Choose a valid raw material item.'
-            elif self.unit_id and not self.unit.is_compatible_with(material.unit):
-                errors['unit'] = f'Choose {material.unit.code} or a unit compatible with {material.unit.code}.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_bom_component
+        validate_bom_component(self)
 
     def required_quantity(self, output_qty, *, base_output_qty=None):
         """Return (issued_in_component_unit, issued_in_stock_unit) for output_qty."""
-        base = Decimal(base_output_qty if base_output_qty is not None else self.bom.base_output_qty)
-        with localcontext() as context:
-            context.prec = 50
-            scaled = Decimal(self.qty_per_base_output) * Decimal(output_qty) / base
-            wastage = Decimal(self.wastage_percent)
-            if self.quantity_basis == self.QuantityBasis.GROSS:
-                total = scaled / (Decimal('1') - wastage / Decimal('100'))
-            else:
-                total = scaled * (Decimal('1') + wastage / Decimal('100'))
-            multiple = Decimal(self.issue_multiple)
-            if multiple > 0:
-                batches = (total / multiple).to_integral_value(rounding=ROUND_CEILING)
-                total = batches * multiple
-            issued = total.quantize(QUANTITY_PRECISION, rounding=ROUND_HALF_UP)
-        stock_qty = self.unit.convert_to(issued, self.raw_material.unit)
-        return issued, stock_qty
+        from .services.services import calculate_bom_component_quantity
+        return calculate_bom_component_quantity(self, output_qty, base_output_qty=base_output_qty)
 
     def __str__(self):
         return f'{self.bom.bom_code} / {self.line_number}'
@@ -239,24 +188,8 @@ class ProductionOrder(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        errors = {}
-        if self.bom_id:
-            if self.finished_product_id and self.finished_product_id != self.bom.finished_product_id:
-                errors['finished_product'] = 'Finished product must match the selected BOM.'
-            else:
-                self.finished_product_id = self.bom.finished_product_id
-            if not self.bom.is_active and (self._state.adding or not ProductionOrder.objects.filter(
-                pk=self.pk, bom_id=self.bom_id,
-            ).exists()):
-                errors['bom'] = 'Choose an active Bill of Materials.'
-        if self.warehouse_id:
-            warehouses = self._meta.get_field('warehouse').related_model.objects
-            if not warehouses.filter(pk=self.warehouse_id, is_active=True).exists() and (
-                self._state.adding or not ProductionOrder.objects.filter(pk=self.pk, warehouse_id=self.warehouse_id).exists()
-            ):
-                errors['warehouse'] = 'Choose an active warehouse.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_production_order
+        validate_production_order(self)
 
     def __str__(self):
         return self.order_number
@@ -294,14 +227,8 @@ class ProductionMaterialLine(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        errors = {}
-        if self.raw_material_id:
-            if self.raw_material.product_type_id != RAW_MATERIAL_TYPE:
-                errors['raw_material'] = 'Choose a valid raw material item.'
-            elif self.unit_id and not self.unit.is_compatible_with(self.raw_material.unit):
-                errors['unit'] = f'Choose {self.raw_material.unit.code} or a compatible unit.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_production_material_line
+        validate_production_material_line(self)
 
     def __str__(self):
         return f'{self.production_order.order_number} / {self.line_number}'

@@ -1,18 +1,280 @@
-from collections import defaultdict
-from decimal import Decimal, InvalidOperation, localcontext
+"""Raw material, BOM, and production order validation, options, and execution services."""
 
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP, localcontext
+
+from django.conf import settings
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import F, Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
 from audit_log.services.services import record_activity
-from inventory.models import Product
+from common.models import ProductStatus
+from inventory.models import RAW_MATERIAL_TYPE, Currency, Product, ProductCategory, UnitOfMeasure
+from people.models import Party
 from warehouse.models import Stock, WareHouse
-from warehouse.scope import lock_warehouse_scope, scoped_queryset
+from warehouse.scope import check_warehouse, lock_warehouse_scope, scoped_queryset, warehouse_scope, warehouse_scope_options
 from warehouse.services import deduct_stock, restock
 
-from .models import ProductionOrder, RawMaterial
+from ..models import (
+    QUANTITY_PRECISION, BillOfMaterials, BOMComponent, ProductionOrder, RawMaterial,
+)
+
+
+def _require_active_warehouse(record, *, allow_existing=True):
+    if record.warehouse_id is None:
+        return 'Choose an active warehouse.'
+    active = WareHouse.objects.filter(pk=record.warehouse_id, is_active=True).exists()
+    if active:
+        return None
+    if allow_existing and record.pk is not None and type(record).objects.filter(
+        pk=record.pk, warehouse_id=record.warehouse_id,
+    ).exists():
+        return None
+    return 'Choose an active warehouse.'
+
+
+def _validate_material_and_unit(material, unit, *, unit_message_template):
+    errors = {}
+    if material is None or material.product_type_id != RAW_MATERIAL_TYPE:
+        errors['raw_material'] = 'Choose a valid raw material item.'
+    elif unit is not None and not unit.is_compatible_with(material.unit):
+        errors['unit'] = unit_message_template.format(code=material.unit.code)
+    return errors
+
+
+def validate_raw_material(material):
+    """Ensure raw materials point to an active warehouse (preserving historical links on edit)."""
+    error = _require_active_warehouse(material, allow_existing=True)
+    if error:
+        raise ModelValidationError({'warehouse': error})
+
+
+def validate_bom(bom):
+    """Normalize BOM text fields and verify the finished product supports in-house production."""
+    errors = {}
+    for field in ('bom_code', 'name'):
+        value = getattr(bom, field)
+        if isinstance(value, str):
+            setattr(bom, field, value.strip())
+            if not value.strip():
+                errors[field] = 'This field cannot be blank.'
+    if bom.finished_product_id:
+        try:
+            product = bom.finished_product
+        except Product.DoesNotExist:
+            product = None
+        if product is None:
+            errors['finished_product'] = 'Choose an existing finished product.'
+        elif product.product_type_id == RAW_MATERIAL_TYPE:
+            errors['finished_product'] = 'Raw materials cannot be used as a finished product.'
+        elif not product.is_in_house_production:
+            errors['finished_product'] = 'Enable in-house production on this product or variant first.'
+        elif product.variants.exists():
+            errors['finished_product'] = 'Choose a specific variant or standalone product without child variants.'
+    if errors:
+        raise ModelValidationError(errors)
+
+
+def validate_bom_component(component):
+    """Validate BOM wastage bounds, raw material type, and unit compatibility."""
+    errors = {}
+    if component.quantity_basis == BOMComponent.QuantityBasis.GROSS and component.wastage_percent >= Decimal('100'):
+        errors['wastage_percent'] = 'Wastage percentage must be below 100% for Gross basis.'
+    if component.raw_material_id:
+        try:
+            material = component.raw_material
+        except Product.DoesNotExist:
+            material = None
+        errors.update(_validate_material_and_unit(
+            material, component.unit if component.unit_id else None,
+            unit_message_template='Choose {code} or a unit compatible with {code}.',
+        ))
+    if errors:
+        raise ModelValidationError(errors)
+
+
+def calculate_bom_component_quantity(component, output_qty, *, base_output_qty=None):
+    """Return (issued_in_component_unit, issued_in_stock_unit) for output_qty."""
+    base = Decimal(base_output_qty if base_output_qty is not None else component.bom.base_output_qty)
+    with localcontext() as context:
+        context.prec = 50
+        scaled = Decimal(component.qty_per_base_output) * Decimal(output_qty) / base
+        wastage = Decimal(component.wastage_percent)
+        if component.quantity_basis == BOMComponent.QuantityBasis.GROSS:
+            total = scaled / (Decimal('1') - wastage / Decimal('100'))
+        else:
+            total = scaled * (Decimal('1') + wastage / Decimal('100'))
+        multiple = Decimal(component.issue_multiple)
+        if multiple > 0:
+            batches = (total / multiple).to_integral_value(rounding=ROUND_CEILING)
+            total = batches * multiple
+        issued = total.quantize(QUANTITY_PRECISION, rounding=ROUND_HALF_UP)
+    stock_qty = component.unit.convert_to(issued, component.raw_material.unit)
+    return issued, stock_qty
+
+
+def validate_production_order(order):
+    """Validate BOM/finished-product match, active BOM, and active warehouse."""
+    errors = {}
+    if order.bom_id:
+        if order.finished_product_id and order.finished_product_id != order.bom.finished_product_id:
+            errors['finished_product'] = 'Finished product must match the selected BOM.'
+        else:
+            order.finished_product_id = order.bom.finished_product_id
+        if not order.bom.is_active and (order._state.adding or not ProductionOrder.objects.filter(
+            pk=order.pk, bom_id=order.bom_id,
+        ).exists()):
+            errors['bom'] = 'Choose an active Bill of Materials.'
+    if order.warehouse_id:
+        warehouse_error = _require_active_warehouse(order, allow_existing=not order._state.adding)
+        if warehouse_error:
+            errors['warehouse'] = warehouse_error
+    if errors:
+        raise ModelValidationError(errors)
+
+
+def validate_production_material_line(line):
+    """Validate that the line's raw material is valid and uses a compatible unit."""
+    if not line.raw_material_id:
+        return
+    errors = _validate_material_and_unit(
+        line.raw_material, line.unit if line.unit_id else None,
+        unit_message_template='Choose {code} or a compatible unit.',
+    )
+    if errors:
+        raise ModelValidationError(errors)
+
+
+def _option_choices(queryset, *, use_code=False, show_code=False):
+    if use_code or show_code:
+        rows = queryset.order_by('name', 'pk').values('id', 'name', 'code')
+    else:
+        rows = queryset.order_by('name', 'pk').values('id', 'name')
+    return [
+        {
+            'value': row['code'] if use_code else row['id'],
+            'label': f"{row['name']} ({row['code']})" if show_code and row['code'] else row['name'],
+        }
+        for row in rows
+    ]
+
+
+def raw_material_form_options(user, scope, *, pk=None):
+    """Build dropdown options for creating or editing a raw material."""
+    warehouses = WareHouse.objects.filter(is_active=True)
+    if pk is None:
+        suppliers = Party.objects.filter(is_supplier=True)
+    else:
+        material = get_object_or_404(scoped_queryset(RawMaterial.objects.select_related('product'), scope), pk=pk)
+        warehouses = WareHouse.objects.filter(Q(is_active=True) | Q(pk=material.warehouse_id))
+        suppliers = Party.all_objects.filter(Q(is_deleted=False, is_supplier=True) | Q(pk=material.product.supplier_id))
+    return {
+        'warehouse': _option_choices(scoped_queryset(warehouses, scope, 'pk'), show_code=True),
+        'warehouse_scope': warehouse_scope_options(user),
+        'status': _option_choices(ProductStatus.objects.all(), use_code=True),
+        'category': _option_choices(ProductCategory.objects.all()),
+        'unit': _option_choices(UnitOfMeasure.objects.all(), show_code=True),
+        'currency': _option_choices(Currency.objects.all(), use_code=True, show_code=True),
+        'supplier': _option_choices(suppliers, show_code=True),
+        'base_currency': settings.INVENTORY_BASE_CURRENCY,
+    }
+
+
+def eligible_finished_products():
+    return Product.objects.regular_products().filter(
+        is_in_house_production=True, variants__isnull=True,
+    ).select_related('unit').order_by('name', 'pk')
+
+
+def raw_material_catalog_options():
+    materials = list(
+        Product.objects.filter(product_type_id=RAW_MATERIAL_TYPE)
+        .select_related('unit', 'unit__base_unit')
+        .order_by('name', 'pk')
+    )
+    units = list(UnitOfMeasure.objects.filter(is_active=True).select_related('base_unit').order_by('name', 'pk'))
+    result = []
+    for material in materials:
+        compatible = [
+            {'value': unit.pk, 'label': f'{unit.name} ({unit.code})', 'code': unit.code,
+             'factor': str(unit.conversion_factor), 'root_id': unit.root_unit_id}
+            for unit in units if unit.is_compatible_with(material.unit)
+        ]
+        result.append({
+            'value': material.pk,
+            'label': f'{material.sku} — {material.name}',
+            'sku': material.sku,
+            'name': material.name,
+            'unit': material.unit_id,
+            'unit_label': f'{material.unit.name} ({material.unit.code})',
+            'unit_code': material.unit.code,
+            'compatible_units': compatible,
+        })
+    return result
+
+
+def bom_form_options():
+    """Build dropdown options for BOM creation and editing."""
+    return {
+        'finished_product': [
+            {
+                'value': row.pk,
+                'label': f'{row.sku} — {row.name}',
+                'unit_code': row.unit.code,
+            }
+            for row in eligible_finished_products()
+        ],
+        'raw_material': raw_material_catalog_options(),
+        'quantity_basis': [
+            {'value': value, 'label': label}
+            for value, label in BOMComponent.QuantityBasis.choices
+        ],
+    }
+
+
+def preview_bom_requirements(user, bom, output_qty, *, warehouse_id=None):
+    """Validate warehouse scope when supplied and compute BOM requirements."""
+    if warehouse_id is not None:
+        check_warehouse(warehouse_scope(user), warehouse_id)
+    return calculate_bom_requirements(bom, output_qty, warehouse_id=warehouse_id)
+
+
+def production_order_form_options(user, scope):
+    """Build dropdown options and warehouse stock map for production order forms."""
+    warehouses = list(scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk').order_by('name', 'pk'))
+    boms = list(
+        BillOfMaterials.objects.filter(is_active=True)
+        .select_related('finished_product', 'finished_product__unit')
+        .prefetch_related('components__raw_material__unit', 'components__unit')
+        .order_by('name', 'pk')
+    )
+    stock_rows = list(
+        Stock.objects.filter(warehouse_id__in=[wh.pk for wh in warehouses])
+        .values('warehouse_id', 'product_id', 'quantity')
+    )
+    stock_map = {f'{row["warehouse_id"]}:{row["product_id"]}': str(row['quantity']) for row in stock_rows}
+    return {
+        'warehouse_scope': warehouse_scope_options(user),
+        'warehouse': [{'value': wh.pk, 'label': str(wh)} for wh in warehouses],
+        'bom': [
+            {
+                'value': bom.pk,
+                'label': f'{bom.bom_code} — {bom.name} ({bom.finished_product.sku} · {bom.finished_product.name})',
+                'finished_product': bom.finished_product_id,
+                'finished_product_label': f'{bom.finished_product.sku} — {bom.finished_product.name}',
+                'finished_product_unit': bom.finished_product.unit.code,
+                'base_output_qty': str(bom.base_output_qty),
+            }
+            for bom in boms
+        ],
+        'raw_material': raw_material_catalog_options(),
+        'stock_map': stock_map,
+    }
 
 
 def lock_raw_material(pk, actor):
