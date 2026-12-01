@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import (
+from .page_views import (
     ArchiveTaskPage, StatusDetailPage, StatusFormPage, StatusListPage, TaskDetailPage, TaskFormPage,
     TaskGroupsPage, TaskListPage,
 )

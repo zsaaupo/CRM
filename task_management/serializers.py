@@ -3,8 +3,25 @@ from rest_framework import serializers
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 
+from .forms import assignee_name
 from .models import TaskStatus, available_status_code, next_status_position
 from .services import update_status_settings
+
+
+def task_data(task):
+    return {
+        'id': task.pk,
+        'title': task.title,
+        'description': task.description,
+        'assigned_to': task.assigned_to_id,
+        'assigned_to_name': assignee_name(task.assigned_to),
+        'status': task.status_id,
+        'status_name': task.status.name,
+        'status_position': task.status.position,
+        'is_complete': task.status.is_complete,
+        'is_subtask': task.parent_id is not None,
+        'group': task.group,
+    }
 
 
 class ActiveTaskStatusSerializer(serializers.ModelSerializer):

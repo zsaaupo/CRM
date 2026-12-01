@@ -2,7 +2,6 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.db.models import OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -11,14 +10,14 @@ from account.page_views import ProtectedAccountPageView
 from common.views import BasePagination
 
 from .forms import StatusSettingsForm, TaskForm, TaskStatusForm, assignee_name
-from .models import Task, TaskStatus
+from .models import TaskStatus
 from .permissions import (
     ADD_STATUS, ADD_TASK, ARCHIVE_TASK, CHANGE_STATUS, CHANGE_TASK, DELETE_STATUS, VIEW_STATUSES, can_add_subtask,
     can_change_status, can_list_tasks, can_manage_task, visible_tasks,
 )
 from .services import (
-    InvalidTaskForm, OpenSubtasks, archive_task, create_task, subtask_progress, task_groups, task_list,
-    update_status_settings, update_task,
+    InvalidTaskForm, OpenSubtasks, archive_task, create_status_settings, create_task, task_board,
+    task_detail_summary, task_groups, task_list, update_status_settings, update_task,
 )
 
 
@@ -50,55 +49,14 @@ class TaskListPage(TaskPage):
 
     def get(self, request, **kwargs):
         heading = 'Responsibility list' if self.responsibility else 'Tasks'
-        tasks = task_list(request.user, request.GET, responsibility=self.responsibility)
-        user = request.user
-        child_positions = Task.objects.filter(
-            parent_id=OuterRef('pk'), archived_at__isnull=True,
-        ).order_by('status__position').values('status__position')[:1]
-        page = self.page(tasks.select_related('parent__status').annotate(last_allowed_position=Subquery(child_positions)))
-        columns = self.board_columns(user, page)
+        page, columns = task_board(
+            request.user, request.GET, BasePagination.page_size, request.GET.get('page'),
+            responsibility=self.responsibility,
+        )
         return self.render_page(
-            heading, page=page, columns=columns, can_add=user.has_perm(ADD_TASK),
+            heading, page=page, columns=columns, can_add=request.user.has_perm(ADD_TASK),
             board_heading=heading if self.responsibility else 'Task board',
         )
-
-    def board_columns(self, user, tasks):
-        tasks = list(tasks)
-        current_status_ids = {task.status_id for task in tasks}
-        statuses = list(TaskStatus.objects.filter(Q(is_active=True) | Q(pk__in=current_status_ids)))
-        columns = {status.pk: {'status': status, 'cards': []} for status in statuses}
-        visible_parent_ids = set(visible_tasks(user).filter(
-            pk__in={task.parent_id for task in tasks if task.parent_id},
-        ).values_list('pk', flat=True))
-        for task in tasks:
-            first_position = task.parent.status.position if task.parent_id else 1
-            last_position = task.last_allowed_position
-            username = task.assigned_to.get_username()
-            assignee = assignee_name(task.assigned_to).strip() or username
-            options = [
-                {
-                    'status': status,
-                    'selected': status.pk == task.status_id,
-                    'disabled': status.pk != task.status_id and (
-                        status.position < first_position
-                        or (last_position is not None and status.position > last_position)
-                    ),
-                }
-                for status in statuses if status.is_active or status.pk == task.status_id
-            ]
-            columns[task.status_id]['cards'].append({
-                'task': task,
-                'show_parent': task.parent_id in visible_parent_ids,
-                'assignee': assignee,
-                'assignee_username': username,
-                'assignee_initials': ''.join(word[0] for word in assignee.split()[:2]).upper(),
-                'options': options,
-                'limited': any(option['disabled'] for option in options),
-                'can_change_status': can_change_status(user, task),
-                'can_edit': can_manage_task(user, task, CHANGE_TASK),
-                'can_archive': can_manage_task(user, task, ARCHIVE_TASK),
-            })
-        return list(columns.values())
 
 
 class TaskGroupsPage(TaskPage):
@@ -117,13 +75,11 @@ class TaskDetailPage(TaskPage):
     def get(self, request, **kwargs):
         user = request.user
         task = self.task()
-        visible = visible_tasks(user)
-        subtasks = visible.filter(parent=task)
-        progress = subtask_progress(subtasks)
+        subtasks, show_parent, progress = task_detail_summary(user, task)
         return self.render_page(
             task.title, task=task, assignee=assignee_name(task.assigned_to), progress=progress,
             page=self.page(subtasks.select_related('status', 'assigned_to__account')),
-            show_parent=task.parent_id is not None and visible.filter(pk=task.parent_id).exists(),
+            show_parent=show_parent,
             can_add_subtask=can_add_subtask(user, task),
             can_edit=can_manage_task(user, task, CHANGE_TASK),
             can_archive=can_manage_task(user, task, ARCHIVE_TASK),
@@ -284,9 +240,7 @@ class StatusFormPage(TaskPage):
                     changes = {field: form.cleaned_data[field] for field in ('name', 'description', 'position', 'is_active')}
                     update_status_settings(form.instance, {**changes, 'modified_by': actor})
                 else:
-                    task_status = form.save(commit=False)
-                    task_status.create_by = task_status.modified_by = actor
-                    task_status.save()
+                    create_status_settings(form.save(commit=False), actor)
             except ValidationError as exc:
                 form.add_error(None, exc)
             except IntegrityError:

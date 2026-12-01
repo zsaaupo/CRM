@@ -13,30 +13,13 @@ from rest_framework.views import APIView
 from common.error_response import error_response
 from common.views import BaseDetailAPIView, BaseListCreateAPIView, BasePagination
 
-from .forms import assignee_name
 from .models import TaskStatus
 from .permissions import ADD_STATUS, CHANGE_STATUS, DELETE_STATUS, VIEW_STATUSES, can_list_tasks, visible_tasks
-from .serializers import ActiveTaskStatusSerializer, TaskStatusSerializer
+from .serializers import ActiveTaskStatusSerializer, TaskStatusSerializer, task_data
 from .services import (
-    InvalidTaskForm, OpenSubtasks, archive_task, create_task, subtask_progress, task_groups, task_list,
+    InvalidTaskForm, OpenSubtasks, archive_task, create_task, task_detail_summary, task_groups, task_list,
     update_task,
 )
-
-
-def task_data(task):
-    return {
-        'id': task.pk,
-        'title': task.title,
-        'description': task.description,
-        'assigned_to': task.assigned_to_id,
-        'assigned_to_name': assignee_name(task.assigned_to),
-        'status': task.status_id,
-        'status_name': task.status.name,
-        'status_position': task.status.position,
-        'is_complete': task.status.is_complete,
-        'is_subtask': task.parent_id is not None,
-        'group': task.group,
-    }
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -140,9 +123,8 @@ class TaskStatusDetailAPIView(BaseDetailAPIView):
 class TaskDetailAPIView(TaskAPIView):
     def get(self, request, pk):
         task = self.task()
-        visible = self.tasks()
-        parent_id = task.parent_id if task.parent_id and visible.filter(pk=task.parent_id).exists() else None
-        progress = subtask_progress(visible.filter(parent=task))
+        _, show_parent, progress = task_detail_summary(request.user, task)
+        parent_id = task.parent_id if show_parent else None
         return Response({**task_data(task), 'parent': parent_id, 'subtask_progress': progress})
 
     def patch(self, request, pk):

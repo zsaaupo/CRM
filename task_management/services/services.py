@@ -1,15 +1,16 @@
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Min, Q, Value
+from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from audit_log.services.services import record_activity
 
-from .forms import TaskForm, TaskStatusForm
-from .models import Task, TaskStatus
-from .permissions import (
+from ..forms import TaskForm, TaskStatusForm, assignee_name
+from ..models import Task, TaskStatus
+from ..permissions import (
     ADD_TASK, ARCHIVE_TASK, CHANGE_TASK, can_add_subtask, can_change_status, can_manage_task, visible_tasks,
 )
 
@@ -44,9 +45,69 @@ def subtask_progress(tasks):
     return tasks.aggregate(total=Count('pk'), completed=Count('pk', filter=Q(status__is_complete=True)))
 
 
+def task_detail_summary(user, task):
+    visible = visible_tasks(user)
+    subtasks = visible.filter(parent=task)
+    show_parent = task.parent_id is not None and visible.filter(pk=task.parent_id).exists()
+    return subtasks, show_parent, subtask_progress(subtasks)
+
+
+def task_board(user, params, page_size, page_number, *, responsibility=False):
+    tasks = task_list(user, params, responsibility=responsibility)
+    child_positions = Task.objects.filter(
+        parent_id=OuterRef('pk'), archived_at__isnull=True,
+    ).order_by('status__position').values('status__position')[:1]
+    page = Paginator(
+        tasks.select_related('parent__status').annotate(last_allowed_position=Subquery(child_positions)),
+        page_size,
+    ).get_page(page_number)
+    board_tasks = list(page)
+    current_status_ids = {task.status_id for task in board_tasks}
+    statuses = list(TaskStatus.objects.filter(Q(is_active=True) | Q(pk__in=current_status_ids)))
+    columns = {status.pk: {'status': status, 'cards': []} for status in statuses}
+    visible_parent_ids = set(visible_tasks(user).filter(
+        pk__in={task.parent_id for task in board_tasks if task.parent_id},
+    ).values_list('pk', flat=True))
+    for task in board_tasks:
+        first_position = task.parent.status.position if task.parent_id else 1
+        last_position = task.last_allowed_position
+        username = task.assigned_to.get_username()
+        assignee = assignee_name(task.assigned_to).strip() or username
+        options = [
+            {
+                'status': status,
+                'selected': status.pk == task.status_id,
+                'disabled': status.pk != task.status_id and (
+                    status.position < first_position
+                    or (last_position is not None and status.position > last_position)
+                ),
+            }
+            for status in statuses if status.is_active or status.pk == task.status_id
+        ]
+        columns[task.status_id]['cards'].append({
+            'task': task,
+            'show_parent': task.parent_id in visible_parent_ids,
+            'assignee': assignee,
+            'assignee_username': username,
+            'assignee_initials': ''.join(word[0] for word in assignee.split()[:2]).upper(),
+            'options': options,
+            'limited': any(option['disabled'] for option in options),
+            'can_change_status': can_change_status(user, task),
+            'can_edit': can_manage_task(user, task, CHANGE_TASK),
+            'can_archive': can_manage_task(user, task, ARCHIVE_TASK),
+        })
+    return page, list(columns.values())
+
+
 def lock_status_order():
     # Serialize task moves and workflow edits before reading positions, including on SQLite.
     TaskStatus.objects.all().update(updated_at=F('updated_at'))
+
+
+def create_status_settings(task_status, actor):
+    task_status.create_by = task_status.modified_by = actor
+    task_status.save()
+    return task_status
 
 
 @transaction.atomic
