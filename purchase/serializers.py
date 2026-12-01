@@ -6,16 +6,22 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from account.permissions import has_role_permissions
+from accounting.models import ZERO, base_currency
 from accounting.serializers import PaymentAccountField
+from audit_log.services.services import bulk_create_with_audit, record_activities, record_activity
 from common.models import TradeStatus
-from audit_log.services.services import record_activity
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from inventory.models import Currency
+from inventory.services.order_csv import order_csv_items
 from people.models import Party
-from warehouse.scope import WarehouseScopedSerializerMixin
-from account.permissions import has_role_permissions
-from .models import PurchaseOrder, PurchaseOrderItem
-from .services import PurchaseBusy, lock_editable_purchase
+from warehouse.scope import WarehouseScopedSerializerMixin, lock_warehouse_scope, warehouse_scope
+from .models import PurchaseOrder, PurchaseOrderItem, PurchaseReturn, PurchaseReturnItem
+from .services.returns import (
+    RETURN_WRITE, SOURCE_PERMISSIONS, ReturnCompleted, lock_return, received_orders, require_permissions,
+    validate_items,
+)
+from .services.services import PurchaseBusy, lock_editable_purchase
 
 
 class PurchaseOrderSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
@@ -215,3 +221,186 @@ class PurchaseOrderCreateSerializer(PurchaseOrderSerializer):
                 else:
                     PurchaseOrderItem.objects.create(purchase_order=order, create_by=actor, modified_by=actor, **values)
         return super().update(order, validated_data)
+
+
+# ==============================================================================
+# Purchase Order CSV Import (merged from imports.py)
+# ==============================================================================
+
+class PurchaseOrderCSVImportSerializer(PurchaseOrderCreateSerializer):
+    items = None
+    file = serializers.FileField(write_only=True)
+
+    class Meta(PurchaseOrderCreateSerializer.Meta):
+        fields = [*PurchaseOrderSerializer.Meta.fields, 'file']
+
+    def validate(self, attrs):
+        upload = attrs.pop('file', None)
+        attrs = super().validate(attrs)
+        if upload is not None:
+            attrs['items'] = order_csv_items(upload, attrs['currency'].code, document='purchase',
+                                             line_serializer=PurchaseOrderLineSerializer(), price_field='cost_price')
+        return attrs
+
+
+# ==============================================================================
+# Purchase Returns (merged from return_api.py / api_views.py)
+# ==============================================================================
+
+class PurchaseReturnSerializer(CatalogSerializer):
+    purchase_order_number = serializers.CharField(source='purchase_order.order_number', read_only=True)
+    warehouse_name = serializers.CharField(source='purchase_order.warehouse.name', read_only=True, default=None)
+    supplier_name = serializers.CharField(source='purchase_order.supplier.name', read_only=True, default=None)
+
+    class Meta:
+        model = PurchaseReturn
+        fields = ['id', 'return_number', 'purchase_order', 'purchase_order_number', 'warehouse_name', 'supplier_name',
+                  'return_date', 'notes', 'is_completed', 'completed_at', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'return_number', 'is_completed', 'completed_at']
+
+
+class PurchaseReturnLineSerializer(serializers.ModelSerializer):
+    line_number = serializers.IntegerField(source='purchase_order_item.line_number')
+    product_name = serializers.CharField(source='purchase_order_item.product.name')
+    product_sku = serializers.CharField(source='purchase_order_item.product.sku')
+    unit_code = serializers.CharField(source='purchase_order_item.unit.code')
+
+    class Meta:
+        model = PurchaseReturnItem
+        fields = ['id', 'purchase_order_item', 'line_number', 'product_name', 'product_sku', 'unit_code', 'quantity']
+
+
+class PurchaseReturnDetailSerializer(PurchaseReturnSerializer):
+    items = PurchaseReturnLineSerializer(many=True, read_only=True)
+    refund_amount = serializers.SerializerMethodField()
+    currency = serializers.SerializerMethodField()
+
+    class Meta(PurchaseReturnSerializer.Meta):
+        fields = [*PurchaseReturnSerializer.Meta.fields, 'items', 'refund_amount', 'currency']
+
+    def get_refund_amount(self, record):
+        if not record.is_completed:
+            return None
+        payment = getattr(record, 'refund_payment', None)
+        return format(payment.amount if payment else ZERO, '.4f')
+
+    def get_currency(self, record):
+        return base_currency()
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not has_role_permissions(self.context['request'].user, ('purchase.view_purchasereturnitem',)):
+            fields.pop('items')
+        return fields
+
+
+class ReturnItemInputSerializer(serializers.Serializer):
+    purchase_order_item = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+
+
+class PurchaseReturnWriteSerializer(PurchaseReturnSerializer):
+    items = ReturnItemInputSerializer(many=True, required=False, allow_empty=False, write_only=True)
+
+    class Meta(PurchaseReturnSerializer.Meta):
+        fields = [*PurchaseReturnSerializer.Meta.fields, 'items']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        user = self.context['request'].user
+        orders = received_orders(warehouse_scope(user))
+        fields['purchase_order'].queryset = orders.filter(pk=self.instance.purchase_order_id) if self.instance else orders
+        return fields
+
+    def validate(self, attrs):
+        if self.instance and self.instance.is_completed:
+            raise ReturnCompleted()
+        items = attrs.pop('items', None)
+        user = self.context['request'].user
+        order = attrs.get('purchase_order', self.instance.purchase_order if self.instance else None)
+        if self.instance is None or items is not None:
+            require_permissions(user, *SOURCE_PERMISSIONS)
+        attrs = super().validate(attrs)
+        if order and not order.warehouse.is_active:
+            raise serializers.ValidationError({'purchase_order': 'Choose a received purchase from an active warehouse.'})
+        if self.instance is None and items is None:
+            raise serializers.ValidationError({'items': 'Add at least one return quantity.'})
+        if items is not None:
+            quantities = {line['purchase_order_item']: line['quantity'] for line in items}
+            if len(quantities) != len(items):
+                raise serializers.ValidationError({'items': 'Each original purchase line may appear once per return.'})
+            validate_items(order, quantities)
+            attrs['items'] = items
+        return attrs
+
+    @staticmethod
+    def check_stored_quantities(record, expected):
+        if dict(record.items.values_list('purchase_order_item_id', 'quantity')) != expected:
+            raise serializers.ValidationError({'items': 'The database could not store the entered return quantities exactly.'})
+
+    @transaction.atomic
+    def create(self, validated_data):
+        user = self.context['request'].user
+        scope = lock_warehouse_scope(user)
+        require_permissions(user, *RETURN_WRITE)
+        order = received_orders(scope).filter(pk=validated_data['purchase_order'].pk).first()
+        if order is None:
+            raise serializers.ValidationError({'purchase_order': 'Choose a received purchase in your warehouse scope.'})
+        validated_data['purchase_order'] = order
+        values = self.validate(validated_data)
+        items = values.pop('items')
+        record = super().create(values)
+        bulk_create_with_audit(PurchaseReturnItem.objects, [
+            PurchaseReturnItem(purchase_return=record, purchase_order_item_id=item['purchase_order_item'], quantity=item['quantity'],
+                               create_by=record.create_by, modified_by=record.modified_by) for item in items
+        ])
+        self.check_stored_quantities(record, {item['purchase_order_item']: item['quantity'] for item in items})
+        return record
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        user = self.context['request'].user
+        self.instance = current = lock_return(instance.pk, user)
+        values = self.validate(validated_data)
+        items = values.pop('items', None)
+        if items is not None:
+            expected = {row['purchase_order_item']: row['quantity'] for row in items}
+            existing = {row.purchase_order_item_id: row for row in current.items.all()}
+            added = expected.keys() - existing.keys()
+            removed = existing.keys() - expected.keys()
+            changed = {key for key in expected.keys() & existing.keys() if expected[key] != existing[key].quantity}
+            permissions = tuple(f'purchase.{action}_purchasereturnitem' for action, rows in (
+                ('add', added), ('change', changed), ('delete', removed),
+            ) if rows)
+            if permissions:
+                require_permissions(user, *permissions)
+            actor = user.get_username()
+            if removed:
+                current.items.filter(purchase_order_item_id__in=removed).delete()
+            if added:
+                bulk_create_with_audit(PurchaseReturnItem.objects, [
+                    PurchaseReturnItem(purchase_return=current, purchase_order_item_id=key, quantity=expected[key],
+                                       create_by=actor, modified_by=actor) for key in added
+                ])
+            if changed:
+                now = timezone.now()
+                for key in changed:
+                    line = existing[key]
+                    line.quantity = expected[key]
+                    line.modified_by = actor
+                    line.updated_at = now
+                changed_lines = [existing[key] for key in changed]
+                PurchaseReturnItem.objects.bulk_update(changed_lines, ['quantity', 'modified_by', 'updated_at'])
+                record_activities(changed_lines, 'updated', actor=user, using=current._state.db)
+            self.check_stored_quantities(current, expected)
+        return super().update(current, values)
+
+
+class ReturnCompleteSerializer(serializers.Serializer):
+    return_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    is_completed = serializers.BooleanField()
+
+    def validate_is_completed(self, value):
+        if not value:
+            raise serializers.ValidationError('This field must be true to complete the return.')
+        return value

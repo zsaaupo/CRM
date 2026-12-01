@@ -18,8 +18,8 @@ from accounting.services import post_transfer
 from common.models import ProductStatus, TradeStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from purchase.models import PurchaseOrder, PurchaseReturn
-from purchase.returns import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return
-from purchase.services import receive_purchase
+from purchase.services.returns import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return
+from purchase.services.services import receive_purchase
 from warehouse.models import Stock, WareHouse
 from warehouse.tests.helpers import assign_warehouse_role
 

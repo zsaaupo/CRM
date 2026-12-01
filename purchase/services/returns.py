@@ -15,7 +15,7 @@ from inventory.models import Product
 from warehouse.models import Stock, WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 
-from .models import PurchaseOrder, PurchaseReturn, PurchaseReturnItem
+from ..models import PurchaseOrder, PurchaseReturn, PurchaseReturnItem
 
 
 SOURCE_PERMISSIONS = ('purchase.view_purchaseorder', 'purchase.view_purchaseorderitem')

@@ -1,12 +1,10 @@
 from django.urls import path
 
 from .api_views import (
-    PurchaseOrderDetailAPIView, PurchaseOrderImportAPIView, PurchaseOrderItemDetailAPIView, PurchaseOrderItemListAPIView,
+    PurchaseEditOptionsAPIView, PurchaseImportOptionsAPIView, PurchaseOptionsAPIView, PurchaseOrderDetailAPIView,
+    PurchaseOrderImportAPIView, PurchaseOrderItemDetailAPIView, PurchaseOrderItemListAPIView,
     PurchaseOrderItemListCreateAPIView, PurchaseOrderItemUpdateAPIView, PurchaseOrderListAPIView,
-    PurchaseOptionsAPIView, PurchaseEditOptionsAPIView, PurchaseImportOptionsAPIView,
     PurchaseOrderListCreateAPIView, PurchaseOrderUpdateAPIView, PurchaseReceiveAPIView,
-)
-from .return_api import (
     PurchaseReturnCompleteAPIView, PurchaseReturnDetailAPIView, PurchaseReturnListAPIView,
     PurchaseReturnListCreateAPIView, PurchaseReturnOptionsAPIView, PurchaseReturnUpdateAPIView,
 )

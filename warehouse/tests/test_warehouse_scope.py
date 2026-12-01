@@ -305,7 +305,7 @@ class WarehouseScopeTests(TestCase):
         def change_role_before_lock(actor):
             actor.groups.set([restricted_role])
             return lock_warehouse_scope(actor)
-        for module, service, order in [('purchase.services', receive_purchase, self.purchases[0]),
+        for module, service, order in [('purchase.services.services', receive_purchase, self.purchases[0]),
                                        ('sale.services', complete_sale, self.sales[0])]:
             self.user.groups.set([self.role])
             with patch(module + '.lock_warehouse_scope', side_effect=change_role_before_lock):

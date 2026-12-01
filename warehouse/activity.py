@@ -4,8 +4,7 @@ from rest_framework import serializers
 
 from accounting.api_views import AccountTransferListCreateAPIView, ExpenseListCreateAPIView, IncomeListCreateAPIView
 from accounting.services import TRANSFER_VIEW
-from purchase.api_views import PurchaseOrderListAPIView
-from purchase.return_api import PurchaseReturnListAPIView
+from purchase.api_views import PurchaseOrderListAPIView, PurchaseReturnListAPIView
 from sale.api_views import QuotationListCreateAPIView, SalesOrderListAPIView
 from sale.return_api import SalesReturnListAPIView
 

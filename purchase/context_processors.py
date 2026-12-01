@@ -1,7 +1,7 @@
 from account.permissions import has_role_permissions
 from warehouse.scope import has_warehouse_scope
 from .page_views import PURCHASE_CREATE_PERMISSIONS
-from .returns import RETURN_VIEW
+from .services.returns import RETURN_VIEW
 
 
 def purchase_navigation(request):

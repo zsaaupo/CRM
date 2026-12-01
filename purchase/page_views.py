@@ -9,7 +9,7 @@ from common.csv_files import MAX_PRODUCT_CSV_ROWS
 from warehouse.scope import WarehouseScopePageMixin, warehouse_scope
 
 from .models import PurchaseReturn
-from .returns import RETURN_CREATE, RETURN_EDIT, RETURN_VIEW, scoped_returns
+from .services.returns import RETURN_CREATE, RETURN_EDIT, RETURN_VIEW, scoped_returns
 
 
 PURCHASE_CREATE_PERMISSIONS = (

@@ -231,7 +231,7 @@ class PurchaseReceivingTests(TestCase):
         self.assertFalse(self.order.is_received)
         self.assertFalse(Stock.objects.filter(product=self.product).exists())
         self.assertEqual(self.order.modified_by, 'original')
-        with patch('purchase.services.Stock.objects.get_or_create', side_effect=RuntimeError('Stock write failed')):
+        with patch('purchase.services.services.Stock.objects.get_or_create', side_effect=RuntimeError('Stock write failed')):
             with self.assertRaises(RuntimeError):
                 self.client.post(self.url, {'purchase_id': self.order.pk, 'is_received': True}, format='json')
         self.order.refresh_from_db()
@@ -244,7 +244,7 @@ class PurchaseReceivingTests(TestCase):
         self.receive(status=400)
         self.order.refresh_from_db()
         self.assertFalse(self.order.is_received)
-        with patch('purchase.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
+        with patch('purchase.services.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
             self.receive(status=409)
         self.grant('change_purchaseorderitem')
         with patch('purchase.serializers.PurchaseOrderItemSerializer.is_valid', side_effect=OperationalError('database table is locked')):
