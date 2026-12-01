@@ -1,8 +1,7 @@
 from account.permissions import has_role_permissions
 from rest_framework.exceptions import PermissionDenied
-from .activity import available_reports
 from .scope import all_warehouse_access, warehouse_scope
-from .stock_counts import VIEW_COUNT
+from .services import VIEW_COUNT, available_reports
 
 
 def warehouse_navigation(request):

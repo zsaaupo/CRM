@@ -8,11 +8,16 @@ import re
 from xml.etree.ElementTree import Element, SubElement, tostring
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from django.conf import settings
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from common.csv_files import csv_response
+from report.rendering import render_pdf
+
+from ..models import StockCount
 
 COUNT_HEADERS = ('Product Name', 'Product Code', 'IMEI or Serial Numbers', 'Expected', 'Counted')
 MAX_COUNT_FILE = 5 * 1024 * 1024
@@ -156,3 +161,27 @@ def xlsx_response(filename, headers, rows, *, sheet_name='Stock counts'):
     return HttpResponse(output.getvalue(),
                         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition': f'attachment; filename="{filename}"'})
+
+
+def export_stock_counts(file_type, rows, columns):
+    columns = [column for column in columns if column['visible'] and column['key'] != 'actions']
+    headers = [column['label'] for column in columns]
+    values = []
+    for count in rows:
+        data = {
+            'created_at': timezone.localtime(count.created_at).strftime('%d-%m-%Y %H:%M:%S'),
+            'reference_no': count.reference_no, 'warehouse': count.warehouse_name, 'category': count.category_name,
+            'brand': count.brand_name, 'count_type': count.get_count_type_display(),
+            'initial_file': count.total_items,
+            'final_file': count.total_items if count.status == StockCount.Status.FINALIZED else '',
+        }
+        values.append([data[column['key']] for column in columns])
+    if file_type == 'csv':
+        return csv_response('stock-counts.csv', headers, ([csv_text(str(value)) for value in row] for row in values))
+    if file_type == 'xlsx':
+        return xlsx_response('stock-counts.xlsx', headers, values)
+    company = {'name': 'eManager', 'logo_path': '', **getattr(settings, 'REPORT_COMPANY', {})}
+    content = render_pdf({'company': company, 'headers': headers, 'rows': values,
+                          'generated_at': timezone.localtime()}, 'warehouse/stock_count_list_pdf.html')
+    return HttpResponse(content, content_type='application/pdf',
+                        headers={'Content-Disposition': 'attachment; filename="stock-counts.pdf"'})

@@ -7,7 +7,7 @@ from django.urls import reverse
 from accounting.models import AccountTransfer, Expense, ExpenseCategory, FinancialAccount, Income, IncomeCategory
 from purchase.models import PurchaseOrder, PurchaseReturn
 from sale.models import SalesOrder, SalesReturn
-from warehouse.activity import REPORTS
+from warehouse.api_views import REPORTS
 from warehouse.models import WareHouse, WarehouseTransfer
 from warehouse.tests.helpers import assign_warehouse_role
 

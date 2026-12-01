@@ -20,7 +20,7 @@ from accounting.models import GiftCardLiabilityEntry
 from common.csv_files import csv_response
 from common.services.code import FORMATS, generate_code
 from report.rendering import render_pdf
-from warehouse.stock_count_files import csv_text, xlsx_response
+from warehouse.services import csv_text, xlsx_response
 
 from ..models import Coupon, CouponRedemption, GiftCard, GiftCardTransaction
 

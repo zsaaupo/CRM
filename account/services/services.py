@@ -17,7 +17,7 @@ from account.permissions import (
 )
 from account.serializers import EditUserSerializer, GroupPermissionsSerializer
 from account.utils import generate_otp, otp_matches
-from warehouse.access import check_user_role_assignment, lock_assignment_write
+from warehouse.services import check_user_role_assignment, lock_assignment_write
 from warehouse.models import RoleWarehouseAccess
 from warehouse.serializers import RoleWarehouseAccessSerializer
 

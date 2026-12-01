@@ -8,8 +8,9 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from account.permissions import has_role_permissions
 from audit_log.services.services import record_activity
 from inventory.models import Product
-from .models import Stock, StockAdjustment, StockAdjustmentItem, WareHouse
-from .scope import lock_warehouse_scope, scoped_queryset
+
+from ..models import Stock, StockAdjustment, StockAdjustmentItem, StockCount, WareHouse
+from ..scope import is_lock_or_deadlock, lock_warehouse_scope, scoped_queryset
 from .services import MAX_STOCK_QUANTITY
 from .stock_counts import validate_count_adjustment
 
@@ -73,6 +74,69 @@ def apply_stock_change(warehouse, product, change, username, now):
         raise ValidationError({'quantity': f'The database cannot store the resulting stock for {product.sku} accurately.'})
 
 
+def save_adjustment_items(record, items, username):
+    existing = {item.pk: item for item in record.items.all()}
+    retained = {item['id'] for item in items if 'id' in item}
+    if not retained.issubset(existing):
+        raise ValidationError({'items': 'Every line ID must belong to this adjustment.'})
+    record.items.filter(pk__in=existing.keys() - retained).delete()
+    occupied = {item.line_number for item in existing.values()}
+    temporary_number = len(items)
+    # Stage moved lines before assigning their final positions so swaps keep their IDs and audit history.
+    for number, item in enumerate(items, start=1):
+        line = existing.get(item.get('id'))
+        if line and line.line_number != number:
+            temporary_number += 1
+            while temporary_number in occupied:
+                temporary_number += 1
+            record.items.filter(pk=line.pk).update(line_number=temporary_number)
+    for number, item in enumerate(items, start=1):
+        product = item['product']
+        values = {'line_number': number, 'product_id': product.pk, 'unit_id': product.unit_id,
+                  'operation': item['operation'], 'quantity': item['quantity']}
+        line = existing.get(item.get('id'))
+        if line is None:
+            record.items.create(**values, create_by=username, modified_by=username)
+        elif any(getattr(line, name) != value for name, value in values.items()):
+            for name, value in values.items():
+                setattr(line, name, value)
+            line.modified_by = username
+            line.save(update_fields=[*values, 'modified_by', 'updated_at'])
+
+
+def saved_adjustment_record(record_queryset, record_pk, items):
+    message = 'The database cannot store one or more adjustment quantities accurately.'
+    try:
+        saved = record_queryset.get(pk=record_pk)
+    except InvalidOperation as exc:
+        raise ValidationError({'items': message}) from exc
+    if items is not None and any(line.quantity != item['quantity'] for line, item in zip(saved.items.all(), items, strict=True)):
+        raise ValidationError({'items': message})
+    return saved
+
+
+@transaction.atomic
+def delete_stock_adjustment(pk, actor, check_permissions_fn):
+    scope = lock_warehouse_scope(actor)
+    check_permissions_fn()
+    adjustment = lock_editable_adjustment(pk, scope)
+    linked = StockCount.objects.filter(adjustment=adjustment)
+    count = linked.first()
+    if count:
+        linked.update(adjustment=None, modified_by=actor.get_username(), updated_at=timezone.now())
+        record_activity(count, 'adjustment_discarded', actor=actor)
+    adjustment.delete()
+
+
+def adjustment_form_options(scope):
+    warehouses = scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk')
+    products = Product.objects.select_related('unit').order_by('name', 'pk')
+    return {
+        'warehouse': [{'value': row.pk, 'label': str(row)} for row in warehouses.order_by('name', 'pk')],
+        'product': [{'value': row.pk, 'label': str(row), 'unit_label': str(row.unit)} for row in products],
+    }
+
+
 def complete_adjustment(actor, adjustment_id):
     permission = ('warehouse.change_stockadjustment',)
     if not has_role_permissions(actor, permission):
@@ -108,7 +172,7 @@ def complete_adjustment(actor, adjustment_id):
             record_activity(record, 'completed', actor=actor)
             return record, True
     except OperationalError as exc:
-        if 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
+        if is_lock_or_deadlock(exc):
             raise AdjustmentBusy() from exc
         raise
     except IntegrityError as exc:

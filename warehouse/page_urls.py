@@ -2,14 +2,10 @@ from django.urls import path
 
 from .page_views import (
     AdjustmentAddPageView, AdjustmentDetailPageView, AdjustmentEditPageView, AdjustmentListPageView,
-    StockChartPageView, StockDetailPageView, StockListPageView, WarehouseReportPageView,
-    WareHouseAddPageView, WareHouseEditPageView, WareHouseListPageView,
-    TransferListPageView, TransferAddPageView, TransferEditPageView, TransferDetailPageView, TransferImportPageView,
-)
-
-
-from .stock_count_pages import (
-    StockCountCreatePageView, StockCountFinalizePageView, StockCountListPageView, StockCountReportPageView,
+    StockChartPageView, StockCountCreatePageView, StockCountFinalizePageView, StockCountListPageView,
+    StockCountReportPageView, StockDetailPageView, StockListPageView, TransferAddPageView, TransferDetailPageView,
+    TransferEditPageView, TransferImportPageView, TransferListPageView, WareHouseAddPageView, WareHouseEditPageView,
+    WareHouseListPageView, WarehouseReportPageView,
 )
 
 

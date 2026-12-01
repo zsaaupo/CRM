@@ -3,6 +3,7 @@ from collections import defaultdict
 from decimal import Decimal, localcontext
 from uuid import uuid4
 
+from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.db.models import CharField, F, OuterRef, Q, Subquery
 from django.db.models.functions import Cast
@@ -13,8 +14,10 @@ from account.permissions import has_role_permissions
 from audit_log.models import AuditLog
 from audit_log.services.services import bulk_create_with_audit, record_activity
 from inventory.models import Brand, ProductCategory
-from .models import Stock, StockAdjustment, StockAdjustmentItem, StockCount, StockCountItem, WareHouse
-from .scope import check_warehouse, lock_warehouse_scope, scoped_queryset
+
+from ..models import Stock, StockAdjustment, StockAdjustmentItem, StockCount, StockCountItem, WareHouse
+from ..scope import check_warehouse, is_lock_or_deadlock, lock_warehouse_scope, scoped_queryset
+from .stock_count_files import decimal_text
 
 
 VIEW_COUNT = ('warehouse.view_stockcount',)
@@ -47,11 +50,29 @@ def count_records(scope, *, query='', ordering='-created_at'):
     return records.order_by(sort, '-pk')
 
 
+def count_page(scope, params):
+    records = count_records(scope, query=params.get('q', '').strip(), ordering=params.get('ordering', '-created_at'))
+    size = params.get('page_size', '10')
+    if size == 'all':
+        rows = list(records)
+        return Paginator(rows, max(len(rows), 1)).page(1), size
+    if size not in ('10', '25', '50'):
+        size = '10'
+    return Paginator(records, int(size)).get_page(params.get('page', 1)), size
+
+
 def count_options(scope):
     return {
         'warehouses': scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk').order_by('name', 'pk'),
         'categories': ProductCategory.objects.filter(is_active=True),
         'brands': Brand.objects.filter(is_active=True),
+    }
+
+
+def stock_count_options_payload(scope):
+    return {
+        name: [{'value': row.pk, 'label': str(row)} for row in rows]
+        for name, rows in count_options(scope).items()
     }
 
 
@@ -137,7 +158,7 @@ def create_stock_count(actor, *, warehouse_id, count_type, category_id=None, bra
             ])
             return count
     except OperationalError as exc:
-        if 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
+        if is_lock_or_deadlock(exc):
             raise CountConflict() from exc
         raise
 
@@ -266,7 +287,7 @@ def finalize_stock_count(actor, count_id, entries, *, create_adjustment=False):
                 record_activity(count, 'adjustment_drafted', actor=actor)
             return count, True
     except OperationalError as exc:
-        if 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
+        if is_lock_or_deadlock(exc):
             raise CountConflict() from exc
         raise
 
@@ -294,7 +315,7 @@ def create_finalized_count_adjustment(actor, count_id):
             record_activity(count, 'adjustment_drafted', actor=actor)
             return True
     except OperationalError as exc:
-        if 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
+        if is_lock_or_deadlock(exc):
             raise CountConflict() from exc
         raise
 
@@ -322,3 +343,30 @@ def summarize_count(items):
         'quantities': [{'unit': unit, **totals} for unit, totals in sorted(quantity.items())],
         'values': [{'currency': currency, 'variance': total} for currency, total in sorted(value.items())],
     }
+
+
+def stock_count_detail_payload(count, serialized_header):
+    complete = count.status == StockCount.Status.FINALIZED
+    items = list(count.items.all())
+    rows = []
+    for item in items:
+        row = {
+            'sku': item.sku, 'product_name': item.product_name, 'unit': item.unit_code,
+            'expected_qty': None if count.blind_count and not complete else decimal_text(item.expected_qty),
+        }
+        if complete:
+            row.update(
+                counted_qty=decimal_text(item.counted_qty), variance_qty=decimal_text(item.variance_qty),
+                unit_cost=decimal_text(item.unit_cost), currency=item.currency_code,
+                variance_value=decimal_text(item.variance_value), stock_moved=item.stock_moved,
+            )
+        rows.append(row)
+    data = {**serialized_header, 'items': rows}
+    if complete:
+        summary = summarize_count(items)
+        for totals in (*summary['quantities'], *summary['values']):
+            for name, value in totals.items():
+                if name not in ('unit', 'currency'):
+                    totals[name] = decimal_text(value)
+        data['summary'] = summary
+    return data

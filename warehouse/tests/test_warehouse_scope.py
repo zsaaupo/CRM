@@ -173,7 +173,10 @@ class WarehouseScopeTests(TestCase):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 403)
             with self.assertRaises(PermissionDenied):
                 receive_purchase(self.user, self.purchases[0].pk)
-            self.assertNotContains(self.client.get(reverse('dashboard')), 'data-sales-toggle')
+            dashboard = self.client.get(reverse('dashboard'))
+            self.assertNotContains(dashboard, 'data-warehouses-toggle')
+            self.assertNotContains(dashboard, 'data-purchases-toggle')
+            self.assertNotContains(dashboard, reverse('sale_pages:sale-list'))
 
     def test_all_warehouses_and_superuser_bypass_scope_but_not_model_permissions(self):
         self.scope.warehouse = None
@@ -306,7 +309,7 @@ class WarehouseScopeTests(TestCase):
             actor.groups.set([restricted_role])
             return lock_warehouse_scope(actor)
         for module, service, order in [('purchase.services.services', receive_purchase, self.purchases[0]),
-                                       ('sale.services', complete_sale, self.sales[0])]:
+                                       ('sale.services.services', complete_sale, self.sales[0])]:
             self.user.groups.set([self.role])
             with patch(module + '.lock_warehouse_scope', side_effect=change_role_before_lock):
                 with self.assertRaises(PermissionDenied):

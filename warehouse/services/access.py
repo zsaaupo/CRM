@@ -1,20 +1,16 @@
 """Authorization for managing warehouse assignments; business data filtering is separate."""
 from django.contrib.auth.models import Group
 from django.db.models import F, Q
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import NotFound, PermissionDenied
 
-from .models import RoleWarehouseAccess
 from account.permissions import has_role_permissions, lock_user_access
 
-
-class WarehouseAccessBusy(APIException):
-    status_code = 409
-    default_detail = 'Warehouse assignments are being updated. Please retry the request.'
-    default_code = 'warehouse_access_busy'
+from ..models import RoleWarehouseAccess, WareHouse
+from ..scope import WarehouseAccessBusy, all_warehouse_access, scoped_queryset, warehouse_scope
 
 
 def assignment_manager_scope(actor):
-    from .scope import warehouse_scope
     return warehouse_scope(actor)
 
 
@@ -78,3 +74,20 @@ def check_user_role_assignment(actor, target, role):
     scope = assignment_manager_scope(actor)
     for row in effective:
         check_assignment_scope(scope, row.warehouse_id, row.all_warehouses)
+
+
+def role_warehouse_access_options(user, role_id):
+    scope = warehouse_scope(user)
+    role = get_object_or_404(Group, pk=role_id)
+    if not user.is_superuser and (
+        user.groups.filter(pk=role.pk).exists() or role.user_set.filter(is_superuser=True).exists()
+    ):
+        raise PermissionDenied('Only a superuser can manage warehouse access for this role.')
+    assignment = RoleWarehouseAccess.objects.select_related('role', 'warehouse').filter(role=role).first()
+    if assignment:
+        get_object_or_404(managed_assignments(RoleWarehouseAccess.objects.all(), user), pk=assignment.pk)
+    warehouses = [
+        {'value': row.pk, 'label': str(row)}
+        for row in scoped_queryset(WareHouse.objects.all(), scope, 'pk').order_by('name', 'pk')
+    ]
+    return role, assignment, warehouses, all_warehouse_access(scope)

@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from common.models import ProductStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
-from warehouse.adjustments import AdjustmentBusy, complete_adjustment
+from warehouse.services import AdjustmentBusy, complete_adjustment
 from warehouse.models import Stock, StockAdjustment, WareHouse
 from .helpers import assign_warehouse_role
 

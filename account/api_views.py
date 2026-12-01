@@ -211,7 +211,7 @@ class GroupPermissionsAPIView(BaseAPIMixin, GenericAPIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, OperationalError) and ('locked' in str(exc).lower() or 'deadlock' in str(exc).lower()):
-            from warehouse.access import WarehouseAccessBusy
+            from warehouse.services import WarehouseAccessBusy
             exc = WarehouseAccessBusy()
         elif isinstance(exc, IntegrityError):
             exc = ValidationError({'non_field_errors': ['Could not save role settings. Refresh and try again.']})

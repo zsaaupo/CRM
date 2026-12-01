@@ -3,7 +3,7 @@ from django.urls import reverse
 from account.permissions import has_role_permissions
 from accounting.services import STATEMENT_VIEW
 from hrm.permissions import PAYROLL_DETAIL
-from warehouse.activity import available_reports
+from warehouse.services import available_reports
 from warehouse.scope import has_warehouse_scope
 from .analytics_access import ReportAccess
 from .analytics_catalog import ANALYTICS_REPORTS, SECTIONS

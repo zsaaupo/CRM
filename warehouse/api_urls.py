@@ -1,24 +1,16 @@
 from django.urls import path
-from .activity import REPORTS
-from .adjustment_api import (
-    AdjustmentCompleteAPIView, AdjustmentEditOptionsAPIView, AdjustmentOptionsAPIView, StockAdjustmentDetailAPIView,
-    StockAdjustmentListAPIView, StockAdjustmentListCreateAPIView, StockAdjustmentUpdateAPIView,
-)
-from .stock_count_api import (
-    StockCountDetailAPIView, StockCountFileAPIView, StockCountFinalizeAPIView, StockCountListAPIView,
-    StockCountOptionsAPIView, StockCountReportAPIView,
-)
 
 from .api_views import (
-    StockChartAPIView, StockDetailAPIView, StockListAPIView,
-    RoleWarehouseAccessDetailAPIView, RoleWarehouseAccessListAPIView,
-    RoleWarehouseAccessListCreateAPIView, RoleWarehouseAccessUpdateAPIView,
-    RoleWarehouseAccessOptionsAPIView,
-    WareHouseDetailAPIView, WareHouseListAPIView, WareHouseListCreateAPIView,
-    WareHouseUpdateAPIView,
-    WarehouseTransferDetailAPIView, WarehouseTransferImportAPIView, WarehouseTransferListAPIView,
-    WarehouseTransferListCreateAPIView, WarehouseTransferUpdateAPIView,
-    TransferCompleteAPIView, TransferOptionsAPIView, TransferEditOptionsAPIView,
+    AdjustmentCompleteAPIView, AdjustmentEditOptionsAPIView, AdjustmentOptionsAPIView, REPORTS,
+    RoleWarehouseAccessDetailAPIView, RoleWarehouseAccessListAPIView, RoleWarehouseAccessListCreateAPIView,
+    RoleWarehouseAccessOptionsAPIView, RoleWarehouseAccessUpdateAPIView, StockAdjustmentDetailAPIView,
+    StockAdjustmentListAPIView, StockAdjustmentListCreateAPIView, StockAdjustmentUpdateAPIView, StockChartAPIView,
+    StockCountDetailAPIView, StockCountFileAPIView, StockCountFinalizeAPIView, StockCountListAPIView,
+    StockCountOptionsAPIView, StockCountReportAPIView, StockDetailAPIView, StockListAPIView,
+    TransferCompleteAPIView, TransferEditOptionsAPIView, TransferOptionsAPIView, WareHouseDetailAPIView,
+    WareHouseListAPIView, WareHouseListCreateAPIView, WareHouseUpdateAPIView, WarehouseTransferDetailAPIView,
+    WarehouseTransferImportAPIView, WarehouseTransferListAPIView, WarehouseTransferListCreateAPIView,
+    WarehouseTransferUpdateAPIView,
 )
 
 

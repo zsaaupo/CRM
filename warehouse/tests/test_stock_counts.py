@@ -20,8 +20,7 @@ from audit_log.models import AuditLog
 from common.models import ProductStatus
 from inventory.models import Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from warehouse.models import Stock, StockAdjustment, StockCount, WareHouse
-from warehouse.stock_count_files import CountEntry
-from warehouse.stock_counts import CountConflict, create_stock_count, finalize_stock_count
+from warehouse.services import CountConflict, CountEntry, create_stock_count, finalize_stock_count
 from .helpers import assign_warehouse_role
 
 
@@ -169,13 +168,13 @@ class StockCountTests(TestCase):
         count = StockCount.objects.get(pk=count_id)
         finalized_at = count.finalized_at
         url = reverse('warehouse_pages:stock-count-report', args=[count_id])
-        self.assertContains(self.client.get(url), 'Create Draft Adjustment')
+        self.assertContains(self.client.get(url), 'Create Adjustment')
         self.assertFalse(StockAdjustment.objects.exists())
 
         response = self.client.post(url, follow=True)
         self.assertContains(response, 'Draft stock adjustment created.')
         self.assertContains(response, 'Draft adjustment')
-        self.assertNotContains(response, 'Create Draft Adjustment')
+        self.assertNotContains(response, 'Create Adjustment')
         count.refresh_from_db()
         adjustment = count.adjustment
         self.assertFalse(adjustment.is_completed)
@@ -199,7 +198,7 @@ class StockCountTests(TestCase):
         count_id = self.create_count()
         self.assertEqual(self.finalize(count_id, rice='10', oil='2').status_code, 200)
         url = reverse('warehouse_pages:stock-count-report', args=[count_id])
-        self.assertNotContains(self.client.get(url), 'Create Draft Adjustment')
+        self.assertNotContains(self.client.get(url), 'Create Adjustment')
         self.assertContains(self.client.post(url), 'quantities match for every SKU', status_code=400)
         self.assertFalse(StockAdjustment.objects.exists())
 
@@ -231,12 +230,12 @@ class StockCountTests(TestCase):
         role.permissions.add(permissions.get(codename='view_stockcount'))
         self.client.force_login(user)
         url = reverse('warehouse_pages:stock-count-report', args=[count_id])
-        self.assertNotContains(self.client.get(url), 'Create Draft Adjustment')
+        self.assertNotContains(self.client.get(url), 'Create Adjustment')
         self.assertEqual(self.client.post(url).status_code, 403)
         role.permissions.add(permissions.get(codename='add_stockadjustment'))
         hidden = reverse('warehouse_pages:stock-count-report', args=[hidden_id])
         self.assertEqual(self.client.post(hidden).status_code, 404)
-        self.assertContains(self.client.get(url), 'Create Draft Adjustment')
+        self.assertContains(self.client.get(url), 'Create Adjustment')
         self.assertRedirects(self.client.post(url), url)
         self.assertEqual(StockAdjustment.objects.count(), 1)
 
@@ -251,11 +250,11 @@ class StockCountTests(TestCase):
         self.assertEqual(changed.status_code, 400, changed.data)
         self.assertEqual(self.client.delete(detail_url).status_code, 204)
         self.assertIsNone(StockCount.objects.get(pk=count_id).adjustment_id)
-        self.assertContains(self.client.get(report_url), 'Create Draft Adjustment')
+        self.assertContains(self.client.get(report_url), 'Create Adjustment')
 
     def test_adjustment_failure_rolls_back_all_stock_count_changes(self):
         count_id = self.create_count()
-        with patch('warehouse.stock_counts.create_variance_adjustment', side_effect=ValidationError('Draft failed.')):
+        with patch('warehouse.services.stock_counts.create_variance_adjustment', side_effect=ValidationError('Draft failed.')):
             result = self.finalize(count_id, create_adjustment=True)
         self.assertEqual(result.status_code, 400, result.data)
         count = StockCount.objects.get(pk=count_id)
@@ -314,7 +313,7 @@ class StockCountTests(TestCase):
         with ZipFile(BytesIO(xlsx.content)) as workbook:
             sheet = workbook.read('xl/worksheets/sheet1.xml')
             self.assertIn(count.reference_no.encode(), sheet)
-        with patch('warehouse.stock_count_pages.render_pdf', return_value=b'%PDF-1.7') as render:
+        with patch('warehouse.services.stock_count_files.render_pdf', return_value=b'%PDF-1.7') as render:
             self.assertEqual(self.client.get(list_url, {'export': 'pdf'}).content, b'%PDF-1.7')
             self.assertIn(count.reference_no, render.call_args.args[0]['rows'][0])
 

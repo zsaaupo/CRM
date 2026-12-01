@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from inventory.models import Product, UnitOfMeasure
 from warehouse.models import Stock, WareHouse, WarehouseTransfer, WarehouseTransferItem
-from warehouse.transfer_files import MAX_TRANSFER_CSV_BYTES, MAX_TRANSFER_CSV_ROWS
+from warehouse.services import MAX_TRANSFER_CSV_BYTES, MAX_TRANSFER_CSV_ROWS
 from .helpers import assign_warehouse_role
 
 
