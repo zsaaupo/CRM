@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -101,8 +101,13 @@ def pos_quote(cart, scope):
 
 
 def ticket_info(ticket):
+    from common.services.payment_checkout import active_ticket_payment
+
+    attempt = active_ticket_payment(ticket)
     return dict(key=str(ticket.key), revision=ticket.revision, warehouse=ticket.warehouse_id,
-                status='completed' if ticket.order_id else 'cancelled' if ticket.cancelled else 'draft',
+                status='completed' if ticket.order_id else 'cancelled' if ticket.cancelled else
+                'payment_pending' if attempt else 'draft',
+                payment=str(attempt.pk) if attempt else None,
                 order=ticket.order_id, number=ticket.receipt.get('number'), updated=ticket.updated_at)
 
 
@@ -115,11 +120,14 @@ def pos_history(scope, user, warehouse_id, *, page_number=None):
 
 @transaction.atomic
 def cancel_pos_ticket(user, key, revision):
+    from common.services.payment_checkout import BLOCKING
+
     scope = lock_warehouse_scope(user)
     if not has_role_permissions(user, POS_PERMS):
         raise PermissionDenied()
     rows = POSTicket.objects.filter(cashier=user)
-    if not scoped_queryset(rows, scope).filter(key=key, order__isnull=True, revision=revision).update(cancelled=True):
+    if not scoped_queryset(rows, scope).filter(key=key, order__isnull=True, revision=revision).exclude(
+            gateway_attempts__status__in=BLOCKING).update(cancelled=True):
         raise SaleBusy('Draft changed. Reload recent transactions.')
 
 
@@ -232,16 +240,21 @@ def settle_tenders(order, scope, actor, tenders, total):
 
 
 @transaction.atomic
-def save_ticket(actor, data, *, checkout=False):
+def save_ticket(actor, data, *, checkout=False, gateway_attempt=None):
+    from common.services.payment_checkout import active_ticket_payment, post_gateway_tender
+
     scope = lock_warehouse_scope(actor)
     if not has_role_permissions(actor, POS_PERMS):
         raise PermissionDenied()
     cart = data['cart']
     warehouse = warehouse_for(scope, cart['warehouse'])
+    POSTicket.objects.filter(pk=data['key']).update(revision=F('revision'))
     ticket, _ = POSTicket.objects.select_for_update().get_or_create(
         key=data['key'], defaults={'cashier': actor, 'warehouse': warehouse})
     if ticket.cashier_id != actor.pk or ticket.warehouse_id != warehouse.pk:
         raise NotFound('Ticket not found.')
+    if active_ticket_payment(ticket, gateway_attempt.pk if gateway_attempt else None):
+        raise SaleBusy('An online payment is still being resolved for this ticket.')
     signature = digest(data)
     if not ticket.cancelled and ticket.request_digest == signature:
         return ticket
@@ -264,7 +277,9 @@ def save_ticket(actor, data, *, checkout=False):
             consume_coupon(cart['coupon'], order, Decimal(summary['subtotal']) - Decimal(summary['discount']))
 
         def settle(sale, locked_scope, user):
-            ticket.receipt = dict(summary, tenders=settle_tenders(sale, locked_scope, user, data['tenders'], sale.grand_total),
+            tenders = (post_gateway_tender(gateway_attempt, sale, locked_scope, user) if gateway_attempt else
+                       settle_tenders(sale, locked_scope, user, data['tenders'], sale.grand_total))
+            ticket.receipt = dict(summary, tenders=tenders,
                                   number=sale.order_number, warehouse=warehouse.name, customer=customer.name if customer else 'Walk-in',
                                   cashier=actor.get_username(), date=cart['date'].isoformat(), coupon_code=cart['coupon'])
 

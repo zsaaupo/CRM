@@ -6,6 +6,8 @@ const base = new URL("../", new URL(root.dataset.base, location.origin));
 const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
 const currency = root.dataset.currency;
 const recovery = "pos-last-checkout-" + root.dataset.cashier;
+const gatewayRecovery = "pos-online-payment-" + root.dataset.cashier;
+const gatewayURL = root.dataset.gateway;
 const get = (route, params = {}) => getJSON(new URL(route, base) + "?" + new URLSearchParams(params));
 const post = (route, payload) => postJSON(new URL(route, base), payload, csrf);
 const money = value => currency + " " + value;
@@ -317,8 +319,189 @@ $("pay").onclick = () => {
     $("tenders").replaceChildren();
     $("amount-due").textContent = "Grand total " + money(quote.total);
     modal("payment");
+    loadGateways();
     if (cents(quote.total) > 0n) addTender(cents(quote.total));
     updateDue();
+};
+
+let gatewayAttempt = null;
+let gatewayPoll;
+let gatewayOptionsVersion = 0;
+
+function showPaymentCollection() {
+    const online = $("payment-collection").value === "online";
+    $("counter-payment").hidden = online;
+    $("complete").hidden = online;
+    $("gateway-start").hidden = !online;
+    message();
+}
+$("payment-collection").onchange = showPaymentCollection;
+
+async function loadGateways() {
+    const version = ++gatewayOptionsVersion;
+    const onlineOption = $("payment-online-option");
+    const availability = $("gateway-availability");
+    onlineOption.disabled = true;
+    availability.hidden = false;
+    $("payment-collection").value = "counter";
+    $("gateway-start").reset();
+    showPaymentCollection();
+    if (cents(quote.total) <= 0n) {
+        availability.textContent = "Online payment requires a positive sale total.";
+        return;
+    }
+    availability.textContent = "Checking online payment availability…";
+    const warehouse = $("warehouse").value;
+    try {
+        const {gateways, unavailable_reason: reason} = await getJSON(
+            gatewayURL + "?" + new URLSearchParams({warehouse, include_readiness: "1"}));
+        if (version !== gatewayOptionsVersion || !$("payment").open || $("warehouse").value !== warehouse) return;
+        if (!gateways.length) {
+            availability.textContent = reason;
+            return;
+        }
+        const select = $("gateway-provider");
+        select.replaceChildren();
+        for (const gateway of gateways) {
+            const option = new Option(gateway.name + (gateway.mode === "sandbox" ? " (sandbox)" : ""), gateway.provider);
+            option.dataset.mode = gateway.mode;
+            select.add(option);
+        }
+        select.onchange = () => {
+            const live = select.selectedOptions[0]?.dataset.mode === "live";
+            $("gateway-customer").hidden = $("gateway-customer").disabled = !live;
+            $("gateway-sandbox-note").hidden = live;
+        };
+        select.onchange();
+        availability.hidden = true;
+        availability.textContent = "";
+        onlineOption.disabled = false;
+    } catch (error) {
+        if (version === gatewayOptionsVersion && $("payment").open) {
+            availability.textContent = "Online payment availability could not be checked. Reopen Payment to retry.";
+        }
+    }
+}
+
+function showGatewayLink() {
+    const url = $("gateway-method").value;
+    const link = $("gateway-link");
+    link.hidden = $("gateway-copy").hidden = !url;
+    if (url) link.href = url;
+    else link.removeAttribute("href");
+}
+$("gateway-method").onchange = showGatewayLink;
+
+function displayGatewayMethods(attempt) {
+    const select = $("gateway-method");
+    const methods = attempt.checkout_methods || [];
+    $("gateway-method-field").hidden = !attempt.checkout_url || methods.length === 0;
+    // Status polling should preserve the cashier's selection and keyboard focus.
+    const methodsVersion = JSON.stringify([attempt.checkout_url, methods]);
+    if (select.dataset.methods === methodsVersion) return;
+    const selected = select.value;
+    const options = [];
+    if (attempt.checkout_url) {
+        options.push(new Option("All available methods", attempt.checkout_url));
+        const groups = new Map();
+        for (const method of methods) {
+            if (!groups.has(method.group)) {
+                const group = document.createElement("optgroup");
+                group.label = method.group;
+                groups.set(method.group, group);
+            }
+            groups.get(method.group).append(new Option(method.name, method.url));
+        }
+        options.push(...groups.values());
+    }
+    select.replaceChildren(...options);
+    select.dataset.methods = methodsVersion;
+    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    showGatewayLink();
+}
+
+function displayGateway(attempt) {
+    if (attempt.id !== gatewayAttempt) return;
+    const dialog = $("gateway-status");
+    const states = {
+        starting: "Waiting for the provider. Verify the payment before retrying.",
+        pending: attempt.checkout_url ? "Choose a method and open checkout. The sale completes after payment is verified."
+            : "Waiting for provider confirmation.",
+        review: "The payment needs finance review. Open Recent transactions to check again.",
+        failed: "The provider rejected the payment. Reopen the draft to try again.",
+        cancelled: "The payment was cancelled. Reopen the draft to try again.",
+        refunded: "The provider refund has been verified."
+    };
+    if (attempt.status === "completed") {
+        sessionStorage.removeItem(gatewayRecovery);
+        clearInterval(gatewayPoll);
+        gatewayAttempt = null;
+        dialog.close();
+        if (key === attempt.ticket) reset();
+        receipt(attempt.receipt);
+        return;
+    }
+    $("gateway-state").textContent = states[attempt.status];
+    displayGatewayMethods(attempt);
+    if (["failed", "cancelled", "refunded"].includes(attempt.status)) {
+        sessionStorage.removeItem(gatewayRecovery);
+        clearInterval(gatewayPoll);
+    }
+}
+
+async function openGateway(id, verify = false, result = null) {
+    gatewayAttempt = id;
+    sessionStorage.setItem(gatewayRecovery, id);
+    const dialog = $("gateway-status");
+    if (!dialog.open) {
+        $("payment").close();
+        $("history").close();
+        displayGatewayMethods({checkout_url: "", checkout_methods: []});
+        $("gateway-state").textContent = "Loading payment status…";
+        modal("gateway-status");
+    }
+    clearInterval(gatewayPoll);
+    const request = gatewayURL + id + "/";
+    gatewayPoll = setInterval(() => {
+        if (!dialog.open) clearInterval(gatewayPoll);
+        else getJSON(request).then(displayGateway).catch(() => {});
+    }, 4000);
+    try {
+        displayGateway(result || await (verify ? postJSON(request, {}, csrf) : getJSON(request)));
+    } catch (error) {
+        if (error.status === 404) sessionStorage.removeItem(gatewayRecovery);
+        $("gateway-state").textContent = error.message;
+    }
+}
+
+$("gateway-refresh").onclick = async () => {
+    const control = $("gateway-refresh");
+    control.disabled = true;
+    try { await openGateway(gatewayAttempt, true); }
+    finally { control.disabled = false; }
+};
+$("gateway-copy").onclick = async () => {
+    try {
+        await navigator.clipboard.writeText($("gateway-link").href);
+        message("Checkout link copied.", true);
+    } catch (error) { fail(error); }
+};
+$("gateway-start").onsubmit = event => {
+    event.preventDefault();
+    if ($("payment-collection").value !== "online") return;
+    savingOnce(async () => {
+        const details = Object.fromEntries(new FormData(event.currentTarget || $("gateway-start")));
+        const payload = {key, revision, cart: cart(), quote: quote.quote,
+            provider: $("gateway-provider").value, customer_details: details};
+        try {
+            const result = await postJSON(gatewayURL, payload, csrf);
+            await openGateway(result.id, false, result);
+        } catch (error) {
+            const ticket = await get("tickets/" + key + "/").catch(() => null);
+            if (ticket?.payment) await openGateway(ticket.payment);
+            else throw error;
+        }
+    });
 };
 $("split").onclick = () => { try { const n = due(); addTender(n > 0n ? n : 0n); } catch(error) { fail(error); } };
 function tenderData(row) {
@@ -335,7 +518,8 @@ function tenderData(row) {
     return tender;
 }
 function receipt(data) {
-    const body = $("receipt-body"); body.replaceChildren(node("h2","Sales receipt","section-title"),node("p",data.number,"pos-muted"));
+    const title = data.tenders.some(tender => tender.mode === "sandbox") ? "Sandbox sales receipt" : "Sales receipt";
+    const body = $("receipt-body"); body.replaceChildren(node("h2",title,"section-title"),node("p",data.number,"pos-muted"));
     function pair(label, value) { const line = node("div",undefined,"pos-receipt-line"); line.append(node("span",label),node("strong",value)); body.append(line); }
     pair(data.warehouse,data.date); pair(data.customer,data.cashier);
     for (const i of data.items) pair(i.name + " · " + i.quantity + " × " + i.unit_price, i.subtotal);
@@ -368,6 +552,7 @@ $("print-receipt").onclick = () => window.print();
 async function openTicket(id) {
     const item = await get("tickets/" + id + "/");
     if (item.status === "completed") { $("history").close(); receipt(item.receipt); return; }
+    if (item.payment) { await openGateway(item.payment); return; }
     if (item.status !== "draft") throw Error("This cart has been cancelled.");
     if (lines.length && !confirm("Replace the current cart with this draft?")) return;
     const c = item.cart;
@@ -394,7 +579,7 @@ async function history(page) {
         const list = $("history-rows"); list.replaceChildren();
         if (!items.length) list.textContent = "No recent transactions for this till operator.";
         for (const item of items) {
-            const button = node("button",(item.number || "Parked cart") + " · " + new Date(item.updated).toLocaleString());
+            const button = node("button",(item.number || (item.payment ? "Online payment" : "Parked cart")) + " · " + new Date(item.updated).toLocaleString());
             button.onclick = () => openTicket(item.key).catch(fail); list.append(button);
         }
         if (!$("history").open) modal("history");
@@ -405,6 +590,10 @@ $("history-prev").onclick = () => history(historyPage - 1);
 $("history-next").onclick = () => history(historyPage + 1);
 renderCart(); catalog();
 const previous = sessionStorage.getItem(recovery);
-if (previous) get("tickets/" + previous + "/").then(ticket => {
+const returned = new URLSearchParams(location.search).get("payment");
+const online = returned || sessionStorage.getItem(gatewayRecovery);
+if (returned) window.history.replaceState(null, "", location.pathname);
+if (online && /^[0-9a-f-]{36}$/i.test(online)) openGateway(online, Boolean(returned)).catch(fail);
+else if (previous) get("tickets/" + previous + "/").then(ticket => {
     if (ticket.status === "completed") { receipt(ticket.receipt); sessionStorage.removeItem(recovery); }
 }).catch(error => { if (error.status === 404) sessionStorage.removeItem(recovery); else fail(error); });

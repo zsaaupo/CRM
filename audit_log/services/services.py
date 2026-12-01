@@ -48,7 +48,7 @@ DOMAIN_LABELS = {
     # System — authentication, roles, global configuration
     **dict.fromkeys([
         'auth.user', 'auth.group', 'auth.group_permissions', 'auth.user_permissions',
-        'common.productstatus', 'common.tradestatus', 'common.erpbranding',
+        'common.productstatus', 'common.tradestatus', 'common.erpbranding', 'common.paymentgateway', 'common.paymentscope',
     ], 'System'),
     'task_management.task': 'Tasks',
     'task_management.taskstatus': 'Tasks',
@@ -80,6 +80,8 @@ POLICIES.update(dict.fromkeys('''
     accounting.expense accounting.income accounting.financialaccount
 '''.split(), Visibility(('warehouse_id',))))
 POLICIES.update({
+    'common.paymentgateway': Visibility(permissions=('common.view_paymentgateway',)),
+    'common.paymentscope': Visibility(permissions=('common.view_paymentscope',)),
     'account.account': Visibility(permissions=ACCESS_RULES['view_users']),
     'auth.group_permissions': Visibility(permissions=ACCESS_RULES['manage_role_permissions']),
     'auth.user_permissions': Visibility(permissions=ACCESS_RULES['manage_role_permissions'] + ACCESS_RULES['view_users']),
@@ -395,7 +397,8 @@ def memberships_changed(sender, instance, action, reverse, model, pk_set, using,
 
 def connect_signals():
     for resource in POLICIES:
-        if resource in {'auth.user_permissions', 'auth.group_permissions', 'task_management.task'}:
+        if resource in {'auth.user_permissions', 'auth.group_permissions', 'task_management.task',
+                        'common.paymentgateway', 'common.paymentscope'}:
             continue
         model = apps.get_model(resource)
         post_save.connect(saved, sender=model, dispatch_uid=f'audit_log.save.{resource}')

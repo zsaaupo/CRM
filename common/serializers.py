@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import TradeStatus
+from .services.payment_gateways import MODE_PROVIDERS, PROVIDERS
 
 
 AUDIT_FIELDS = ['id', 'created_at', 'updated_at', 'create_by', 'modified_by']
@@ -48,3 +49,79 @@ class ReorderLevelSerializer(serializers.Serializer):
     reorder_level = serializers.DecimalField(
         max_digits=18, decimal_places=6, min_value=Decimal('0'), allow_null=True,
     )
+
+
+class PaymentScopeInput(serializers.Serializer):
+    code = serializers.RegexField(
+        r'^[a-z0-9]+(?:-[a-z0-9]+)*$', max_length=32,
+        error_messages={'invalid': 'Use lowercase letters, digits, and single hyphens between words.'},
+    )
+    name = serializers.CharField(max_length=100)
+    is_active = serializers.BooleanField(default=True)
+
+
+class GatewaySettingsInput(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=PROVIDERS)
+    mode = serializers.ChoiceField(choices=('sandbox', 'live'), default='sandbox')
+    scopes = serializers.ListField(child=serializers.SlugField(max_length=32), max_length=32)
+    credentials = serializers.DictField(
+        child=serializers.CharField(max_length=4096, allow_blank=True, trim_whitespace=False), default=dict)
+    clearing_account = serializers.IntegerField(min_value=1, allow_null=True, default=None)
+
+    def validate(self, attrs):
+        if attrs['mode'] == 'live' and attrs['provider'] not in MODE_PROVIDERS:
+            raise serializers.ValidationError({'mode': 'This provider has no environment selector.'})
+        return attrs
+
+
+class GatewayBatchInput(serializers.Serializer):
+    gateways = GatewaySettingsInput(many=True, allow_empty=False, max_length=len(PROVIDERS))
+
+    def validate_gateways(self, entries):
+        if len({entry['provider'] for entry in entries}) != len(entries):
+            raise serializers.ValidationError('Enter each provider once.')
+        return entries
+
+
+class GatewayCustomerInput(serializers.Serializer):
+    name = serializers.CharField(max_length=50, required=False)
+    email = serializers.EmailField(max_length=50, required=False)
+    phone = serializers.CharField(max_length=20, required=False)
+    address = serializers.CharField(max_length=50, required=False)
+    city = serializers.CharField(max_length=50, required=False)
+    postcode = serializers.CharField(max_length=30, required=False)
+    country = serializers.CharField(max_length=50, required=False)
+
+
+class GatewayStartInput(serializers.Serializer):
+    key = serializers.UUIDField()
+    revision = serializers.IntegerField(min_value=0)
+    quote = serializers.RegexField(r'^[a-f0-9]{64}$')
+    provider = serializers.ChoiceField(choices=PROVIDERS)
+    cart = serializers.DictField()
+    customer_details = GatewayCustomerInput(default=dict)
+
+    def validate_cart(self, value):
+        from sale.serializers import CartInput
+
+        cart = CartInput(data=value)
+        cart.is_valid(raise_exception=True)
+        return cart.validated_data
+
+
+class GatewayRefundInput(serializers.Serializer):
+    reference = serializers.RegexField(r'^[a-zA-Z0-9_-]{1,100}$')
+    sales_return = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    statement_amount = serializers.DecimalField(13, 2, min_value=Decimal('0.01'), required=False)
+
+
+class GatewayPayoutInput(serializers.Serializer):
+    attempts = serializers.ListField(child=serializers.UUIDField(), allow_empty=False, max_length=200)
+    reference = serializers.CharField(max_length=150)
+    transfer = serializers.IntegerField(min_value=1)
+    fee_transaction = serializers.IntegerField(min_value=1, allow_null=True, default=None)
+
+    def validate_attempts(self, values):
+        if len(values) != len(set(values)):
+            raise serializers.ValidationError('Select each payment once.')
+        return values

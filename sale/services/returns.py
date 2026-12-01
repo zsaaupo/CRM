@@ -194,6 +194,8 @@ def sales_return_options(scope, queryset, *, pk=None, order_id=None):
 
 
 def complete_return(user, pk):
+    from common.services.payment_checkout import require_confirmed_gateway_refund
+
     require_return_permissions(user, 'sale.change_salesreturn')
     try:
         with transaction.atomic(), localcontext() as context:
@@ -231,9 +233,10 @@ def complete_return(user, pk):
             stock_quantities = defaultdict(Decimal)
             for line_id, quantity in quantities.items():
                 stock_quantities[sold[line_id].product_id] += quantity
+            refund_amount = return_refund_amount(order, quantities, previous)
+            require_confirmed_gateway_refund(record, refund_amount)
             restock(warehouse, stock_quantities, user, now)
-            post_sales_return_refund(record, scope, user, date=timezone.localdate(now),
-                                     amount=return_refund_amount(order, quantities, previous))
+            post_sales_return_refund(record, scope, user, date=timezone.localdate(now), amount=refund_amount)
             record_activity(record, 'completed', actor=user)
             return record, True
     except OperationalError as exc:

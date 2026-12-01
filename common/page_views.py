@@ -2,6 +2,8 @@ from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
 from .services.branding import CHANGE_LOGO, VIEW_LOGO
+from .services.payment_checkout import POS_PAYMENT_CHANGE, POS_PAYMENT_VIEW
+from .services.payment_gateways import ADD_SCOPE, CHANGE_GATEWAYS, CHANGE_SCOPE, VIEW_GATEWAYS, VIEW_SCOPES
 
 
 class LogoSettingsPageView(ProtectedAccountPageView):
@@ -12,6 +14,53 @@ class LogoSettingsPageView(ProtectedAccountPageView):
         return super().get_context_data(
             page_section='settings', settings_key='logo', page_label='Logo',
             logo_api_url=reverse('common:logo-settings'), can_change_logo=self.request.user.has_perms(CHANGE_LOGO),
+            **kwargs,
+        )
+
+
+class PaymentSettingsPageView(ProtectedAccountPageView):
+    template_name = 'common/payment_settings.html'
+    settings_key = ''
+    heading = ''
+    api_name = ''
+    change_permissions = ()
+
+    def get_context_data(self, **kwargs):
+        user = self.request.user
+        return super().get_context_data(
+            page_section='settings', settings_key=self.settings_key, page_label=self.heading,
+            payment_api_url=reverse(self.api_name), can_change=user.has_perms(self.change_permissions),
+            can_add_scope=user.has_perms(ADD_SCOPE), **kwargs,
+        )
+
+
+class PaymentGatewaysPageView(PaymentSettingsPageView):
+    settings_key = 'payment-gateways'
+    heading = 'Payment gateways'
+    api_name = 'common:payment-gateways'
+    permission_required = VIEW_GATEWAYS
+    change_permissions = CHANGE_GATEWAYS
+
+
+class PaymentScopesPageView(PaymentSettingsPageView):
+    settings_key = 'payment-scopes'
+    heading = 'Payment scopes'
+    api_name = 'common:payment-scopes'
+    permission_required = VIEW_SCOPES
+    change_permissions = CHANGE_SCOPE
+
+
+class PaymentReviewPageView(PaymentSettingsPageView):
+    settings_key = 'payment-review'
+    heading = 'Payment review'
+    api_name = 'common:payment-review'
+    permission_required = (POS_PAYMENT_VIEW,)
+    change_permissions = (POS_PAYMENT_VIEW, POS_PAYMENT_CHANGE)
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            can_match_payout=self.request.user.has_perms(
+                (*self.change_permissions, 'accounting.view_accounttransfer', 'accounting.view_accounttransaction')),
             **kwargs,
         )
 

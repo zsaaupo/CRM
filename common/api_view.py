@@ -1,11 +1,14 @@
 from io import BytesIO
 
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods, require_safe
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 from rest_framework.generics import ListAPIView
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -14,7 +17,10 @@ from rest_framework.views import APIView
 
 from warehouse.scope import WarehouseScopeAPIMixin
 
-from .serializers import ReorderLevelSerializer
+from .models import PaymentAttempt, PaymentScope
+from .serializers import (
+    GatewayBatchInput, GatewayPayoutInput, GatewayRefundInput, GatewayStartInput, PaymentScopeInput, ReorderLevelSerializer,
+)
 from .services.branding import (
     CHANGE_LOGO, VIEW_LOGO, current_logo_revision, logo_png, logo_url, normalize_logo, set_logo, sidebar_logo_png,
 )
@@ -22,6 +28,15 @@ from .services.reorder import (
     PRODUCT_ALERT_PERMISSIONS, PRODUCT_REORDER_EDIT_PERMISSIONS, product_reorder_level, reorder_alert_queryset,
     update_product_reorder_level,
 )
+from .services.payment_gateways import (
+    ADD_SCOPE, CHANGE_GATEWAYS, CHANGE_SCOPE, PROVIDERS, SUPPORTED_SCOPES, VIEW_GATEWAYS, VIEW_SCOPES,
+    gateway_settings, pos_gateway_options, save_gateways, save_scope,
+)
+from .services.payment_checkout import (
+    POS_PAYMENT_CHANGE, POS_PAYMENT_VIEW, cashier_attempts, finance_attempts, record_verified_refund,
+    refresh_attempt, require_pos, start_attempt,
+)
+from .services.payment_payouts import reconcile_payout
 from .views import BaseAPIMixin, BasePagination
 
 
@@ -67,6 +82,185 @@ def logo_image(request, revision, sidebar=False):
     return FileResponse(BytesIO(image), content_type='image/png', headers={
         'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
     })
+
+
+@method_decorator(never_cache, name='dispatch')
+class PaymentGatewaySettingsAPIView(BaseAPIMixin, APIView):
+    required_permissions = {'GET': VIEW_GATEWAYS, 'PUT': CHANGE_GATEWAYS}
+    http_method_names = ['get', 'head', 'options', 'put']
+
+    def get(self, request):
+        return Response(gateway_settings())
+
+    def put(self, request):
+        serializer = GatewayBatchInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_gateways(request.user, serializer.validated_data['gateways'])
+        return self.get(request)
+
+
+@method_decorator(never_cache, name='dispatch')
+class PaymentScopeAPIView(BaseAPIMixin, APIView):
+    required_permissions = {'GET': VIEW_SCOPES, 'POST': ADD_SCOPE, 'PATCH': CHANGE_SCOPE}
+    http_method_names = ['get', 'head', 'options', 'post', 'patch']
+
+    def get(self, request):
+        return Response({'scopes': list(PaymentScope.objects.values('code', 'name', 'is_active')),
+                         'supported': SUPPORTED_SCOPES})
+
+    def post(self, request):
+        serializer = PaymentScopeInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_scope(request.user, serializer.validated_data)
+        return self.get(request)
+
+    def patch(self, request, code):
+        get_object_or_404(PaymentScope, pk=code)
+        serializer = PaymentScopeInput(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        changes = serializer.validated_data
+        if 'code' in changes or not changes:
+            raise serializers.ValidationError('Send a display name or enabled status.')
+        save_scope(request.user, changes, code=code)
+        return self.get(request)
+
+
+def attempt_data(attempt):
+    return {
+        'id': attempt.pk, 'ticket': attempt.ticket_id, 'status': attempt.status, 'mode': attempt.mode,
+        'amount': str(attempt.amount), 'currency': attempt.currency,
+        'provider': PROVIDERS[attempt.gateway_id][0],
+        'checkout_url': attempt.checkout_url if attempt.status == PaymentAttempt.Status.PENDING else '',
+        'checkout_methods': attempt.checkout_methods if attempt.status == PaymentAttempt.Status.PENDING else [],
+        'receipt': attempt.ticket.receipt if attempt.status == PaymentAttempt.Status.COMPLETED else None,
+    }
+
+
+@method_decorator(never_cache, name='dispatch')
+class POSGatewayAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'post']
+
+    def get(self, request):
+        from sale.services.pos import warehouse_for
+
+        scope = require_pos(request.user)
+        warehouse_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('warehouse'))
+        warehouse = warehouse_for(scope, warehouse_id)
+        available, reason = pos_gateway_options(warehouse.pk, scope)
+        gateways = [{'provider': gateway.pk, 'name': PROVIDERS[gateway.pk][0], 'mode': gateway.mode}
+                    for gateway in available]
+        if request.query_params.get('include_readiness') == '1':
+            return Response({'gateways': gateways, 'unavailable_reason': reason})
+        return Response(gateways)
+
+    def post(self, request):
+        serializer = GatewayStartInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(attempt_data(start_attempt(request.user, serializer.validated_data)))
+
+
+@method_decorator(never_cache, name='dispatch')
+class POSGatewayAttemptAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'post']
+
+    def get(self, request, pk):
+        return Response(attempt_data(get_object_or_404(cashier_attempts(request.user), pk=pk)))
+
+    def post(self, request, pk):
+        attempt = get_object_or_404(cashier_attempts(request.user), pk=pk)
+        return Response(attempt_data(refresh_attempt(attempt)))
+
+
+@method_decorator(never_cache, name='dispatch')
+class PaymentReviewAPIView(BaseAPIMixin, APIView):
+    required_permissions = {
+        'GET': (POS_PAYMENT_VIEW,), 'POST': (POS_PAYMENT_VIEW, POS_PAYMENT_CHANGE),
+    }
+    http_method_names = ['get', 'post']
+
+    def get(self, request):
+        rows = finance_attempts(request.user).select_related('ticket', 'payout').order_by('-created_at')
+        state = serializers.ChoiceField(choices=PaymentAttempt.Status.choices, allow_blank=True).run_validation(
+            request.query_params.get('status', ''))
+        if state:
+            rows = rows.filter(status=state)
+        pager = BasePagination()
+        page = pager.paginate_queryset(rows, request, view=self)
+        return pager.get_paginated_response([{
+            'id': attempt.pk, 'provider': PROVIDERS[attempt.gateway_id][0], 'status': attempt.status,
+            'mode': attempt.mode, 'amount': str(attempt.amount), 'currency': attempt.currency,
+            'provider_net_amount': attempt.provider_net_amount, 'provider_gross_amount': attempt.provider_gross_amount,
+            'merchant_reference': attempt.merchant_reference,
+            'provider_reference': attempt.provider_reference, 'provider_method': attempt.provider_method,
+            'review_reason': attempt.review_reason,
+            'sale': attempt.ticket.order_id, 'warehouse': attempt.ticket.warehouse_id, 'created_at': attempt.created_at,
+            'payout': attempt.payout.reference if attempt.payout_id else None,
+            'clearing_account': attempt.clearing_account_id,
+        } for attempt in page])
+
+    def post(self, request, pk, action):
+        attempt = get_object_or_404(finance_attempts(request.user), pk=pk)
+        if action == 'refresh':
+            return Response({'status': refresh_attempt(attempt, retry_review=True).status})
+        serializer = GatewayRefundInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        refund = record_verified_refund(
+            request.user, attempt, values['reference'], values.get('sales_return'), values.get('statement_amount'))
+        return Response({'reference': refund.reference, 'amount': str(refund.amount)})
+
+
+@method_decorator(never_cache, name='dispatch')
+class PaymentPayoutAPIView(BaseAPIMixin, APIView):
+    required_permissions = (POS_PAYMENT_VIEW, POS_PAYMENT_CHANGE, 'accounting.view_accounttransfer',
+                            'accounting.view_accounttransaction')
+    http_method_names = ['post']
+
+    def post(self, request):
+        serializer = GatewayPayoutInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payout = reconcile_payout(request.user, serializer.validated_data)
+        return Response({'id': payout.pk, 'reference': payout.reference})
+
+
+@csrf_exempt
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def gateway_return(request, pk):
+    if request.method == 'POST':
+        try:
+            process_gateway_notice(request, pk)
+        except APIException:
+            pass  # The cashier can recheck the authoritative status after returning to POS.
+        destination = reverse('common:gateway-return', args=[pk])
+    elif request.user.is_authenticated:
+        destination = reverse('sale_pages:pos') + f'?payment={pk}'
+    else:
+        return render(request, 'common/gateway_return.html')
+    redirect = HttpResponseRedirect(destination)
+    redirect.status_code = 303
+    return redirect
+
+
+@csrf_exempt
+@never_cache
+@require_http_methods(['POST'])
+def gateway_ipn(request, pk):
+    try:
+        process_gateway_notice(request, pk)
+    except APIException:
+        return HttpResponse(status=503)
+    return HttpResponse(status=204)
+
+
+def process_gateway_notice(request, pk):
+    attempt = get_object_or_404(PaymentAttempt, pk=pk, gateway_id='sslcommerz')
+    reference = request.POST.get('tran_id', '')
+    validation_id = request.POST.get('val_id', '')
+    if reference == attempt.merchant_reference and len(validation_id) <= 100:
+        refresh_attempt(attempt, validation_id=validation_id)
 
 
 # Reorder APIs

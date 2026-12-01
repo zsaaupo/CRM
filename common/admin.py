@@ -1,7 +1,10 @@
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 
-from .models import ERPBranding, ProductReorderLevel, ProductStatus, TradeStatus
+from .models import (
+    ERPBranding, GatewayPayout, GatewayRefund, PaymentAttempt, PaymentGateway, PaymentScope, ProductReorderLevel,
+    ProductStatus, TradeStatus,
+)
 
 
 class AuditedAdmin(admin.ModelAdmin):
@@ -81,3 +84,52 @@ class ProductReorderLevelAdmin(admin.ModelAdmin):
         if db_field.name == 'product':
             kwargs['queryset'] = db_field.remote_field.model.objects.regular_products()
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class ReadOnlyPaymentAdmin(admin.ModelAdmin):
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PaymentScope)
+class PaymentScopeAdmin(ReadOnlyPaymentAdmin):
+    fields = list_display = ('code', 'name', 'is_active')
+
+
+@admin.register(PaymentGateway)
+class PaymentGatewayAdmin(ReadOnlyPaymentAdmin):
+    fields = ('provider', 'mode', 'clearing_account', 'scopes')
+    list_display = ('provider', 'mode', 'clearing_account')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer('credentials')
+
+
+@admin.register(PaymentAttempt)
+class PaymentAttemptAdmin(ReadOnlyPaymentAdmin):
+    list_display = ('merchant_reference', 'gateway', 'mode', 'status', 'currency', 'amount', 'created_at')
+    fields = (*list_display, 'provider_reference', 'provider_method', 'provider_gross_amount', 'provider_net_amount',
+              'ticket', 'scope', 'clearing_account', 'payout', 'review_reason')
+    search_fields = ('merchant_reference', 'provider_reference')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer('credential_snapshot', 'checkout_url', 'checkout_methods')
+
+
+@admin.register(GatewayRefund)
+class GatewayRefundAdmin(ReadOnlyPaymentAdmin):
+    fields = list_display = ('reference', 'attempt', 'sales_return', 'amount', 'confirmed_by', 'recorded_at')
+
+
+@admin.register(GatewayPayout)
+class GatewayPayoutAdmin(ReadOnlyPaymentAdmin):
+    fields = list_display = ('reference', 'transfer', 'fee_transaction', 'recorded_by', 'recorded_at')

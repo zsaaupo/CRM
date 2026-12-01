@@ -23,6 +23,11 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+PAYMENT_GATEWAY_KEYS = tuple(key.strip() for key in os.getenv('PAYMENT_GATEWAY_KEYS', '').split(',') if key.strip())
+PAYMENT_CALLBACK_ORIGIN = os.getenv('PAYMENT_CALLBACK_ORIGIN', '').strip().rstrip('/')
+PAYMENT_SANDBOX_ENABLED = os.getenv('PAYMENT_SANDBOX_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
+PAYMENT_LIVE_WAREHOUSE = os.getenv('PAYMENT_LIVE_WAREHOUSE', '').strip()
+
 
 # Application definition
 
@@ -116,7 +121,7 @@ LOGOUT_REDIRECT_URL = 'account_pages:login'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.getenv('CRM_SQLITE_PATH') or BASE_DIR / 'db.sqlite3',
     }
 }
 

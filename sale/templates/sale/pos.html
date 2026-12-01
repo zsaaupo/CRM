@@ -4,7 +4,8 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'sale/pos.css' %}">{% endblock %}
 {% block content %}
 <div class="workspace-content" id="pos" data-base="{% url 'sale:pos-catalog' %}" data-people="{% url 'people:party-list' %}"
-     data-card="{% url 'sale:gift-card-validate' %}" data-currency="{{ currency }}" data-cashier="{{ request.user.pk }}">
+     data-card="{% url 'sale:gift-card-validate' %}" data-currency="{{ currency }}" data-cashier="{{ request.user.pk }}"
+     data-gateway="{% url 'common:gateway-pos' %}">
     {% csrf_token %}
     <header class="page-heading"><div><p class="page-eyebrow">Sales</p><h1 class="page-title">Point of sale<span class="text-emerald-600">.</span></h1></div>
         <button type="button" class="secondary-button" id="recent">Recent transactions</button>
@@ -51,10 +52,52 @@
         </section>
     </div>
     <dialog id="payment" class="role-dialog pos-dialog"><h2 class="section-title">Payment</h2>
-        <p class="section-description" id="amount-due"></p><div id="tenders"></div>
-        <button type="button" class="text-button" id="split">+ Add another payment</button>
-        <p id="remaining" class="section-description"></p>
+        <p class="section-description" id="amount-due"></p>
+        <div class="mb-4">
+            <label for="payment-collection" class="form-label">Collect payment</label>
+            <select id="payment-collection" class="form-input" aria-describedby="gateway-availability">
+                <option value="counter">At the counter</option><option id="payment-online-option" value="online" disabled>Online</option>
+            </select>
+            <p id="gateway-availability" class="section-description mt-2" role="status" hidden></p>
+        </div>
+        <div id="counter-payment">
+            <div id="tenders"></div>
+            <button type="button" class="text-button" id="split">+ Add another payment</button>
+            <p id="remaining" class="section-description"></p>
+        </div>
+        <form id="gateway-start" hidden>
+            <label for="gateway-provider" class="form-label">Gateway</label>
+            <select class="form-input" id="gateway-provider"></select>
+            <p id="gateway-sandbox-note" class="section-description mt-2" hidden>Sandbox payments update this POS inventory and ledger.</p>
+            <fieldset class="pos-fields" id="gateway-customer" hidden disabled>
+                <legend>Customer billing details</legend>
+                <label>Name<input class="form-input" name="name" maxlength="50" required></label>
+                <label>Email<input class="form-input" name="email" type="email" maxlength="50" required></label>
+                <label>Phone<input class="form-input" name="phone" type="tel" maxlength="20" required></label>
+                <label>Address<input class="form-input" name="address" maxlength="50" required></label>
+                <label>City<input class="form-input" name="city" maxlength="50" required></label>
+                <label>Postcode<input class="form-input" name="postcode" maxlength="30" required></label>
+                <label>Country<input class="form-input" name="country" maxlength="50" value="Bangladesh" required></label>
+            </fieldset>
+            <button type="submit" class="primary-button compact-primary mt-3" id="gateway-submit">Choose online method</button>
+        </form>
         <div class="user-form-actions"><button class="secondary-button" data-close>Back to cart</button><button class="primary-button compact-primary" id="complete">Complete sale</button></div>
+    </dialog>
+    <dialog id="gateway-status" class="role-dialog pos-dialog">
+        <h2 class="section-title">Online payment</h2>
+        <p id="gateway-state" class="section-description" role="status"></p>
+        <div id="gateway-method-field" class="mb-4" hidden>
+            <label for="gateway-method" class="form-label">Payment method</label>
+            <select id="gateway-method" class="form-input"></select>
+        </div>
+        <div class="pos-row">
+            <a id="gateway-link" class="secondary-button" target="_blank" rel="noopener noreferrer" hidden>Open checkout</a>
+            <button type="button" class="secondary-button" id="gateway-copy" hidden>Copy checkout link</button>
+        </div>
+        <div class="user-form-actions">
+            <button type="button" class="secondary-button" data-close>Close</button>
+            <button type="button" class="primary-button compact-primary" id="gateway-refresh">Verify payment</button>
+        </div>
     </dialog>
     <template id="tender-template"><fieldset class="pos-fields pos-tender">
         <label>Method<select class="form-input" name="method"><option value="cash">Cash</option><option value="card">Card</option><option value="cheque">Cheque</option><option value="gift_card">Gift card</option><option value="deposit">Customer deposit</option></select></label>

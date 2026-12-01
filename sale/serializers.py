@@ -723,7 +723,7 @@ class ReturnCompleteSerializer(serializers.Serializer):
 class LineInput(serializers.Serializer):
     product = serializers.IntegerField(min_value=1)
     quantity = serializers.DecimalField(14, 6, min_value=Decimal('.000001'))
-    unit_discount = serializers.DecimalField(12, 4, min_value=POS_ZERO, default=POS_ZERO)
+    unit_discount = serializers.DecimalField(12, 4, min_value=POS_ZERO, default=Decimal('0.0000'))
 
 
 class CartInput(serializers.Serializer):
