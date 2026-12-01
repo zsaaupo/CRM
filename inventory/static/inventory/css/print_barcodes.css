@@ -26,10 +26,10 @@
     inset: calc(100% + .25rem) 0 auto;
     max-height: 16rem;
     overflow: auto;
-    background: #fff;
+    background: var(--erp-elevated);
     border: 1px solid var(--erp-border);
     border-radius: .65rem;
-    box-shadow: 0 8px 24px #1c191719;
+    box-shadow: var(--erp-elevated-shadow);
 }
 
 .barcode-results [role="option"] {
@@ -67,7 +67,7 @@
 .barcode-empty {
     margin-top: 1rem;
     padding: 1rem;
-    border: 1px dashed #d6d3d1;
+    border: 1px dashed var(--erp-stone-300);
     border-radius: .75rem;
     color: var(--erp-text);
 }
@@ -121,6 +121,6 @@
     width: 100%;
     height: min(70vh, 58rem);
     margin-top: 1rem;
-    border: 1px solid #d6d3d1;
+    border: 1px solid var(--erp-border);
     border-radius: .65rem;
 }

@@ -25,7 +25,7 @@
 .report-chart-bar.is-negative { background: #db8259; }
 .report-chart-donut-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
 .report-chart-donut { position: relative; width: 148px; height: 148px; flex: 0 0 auto; border-radius: 50%; }
-.report-chart-donut::after { content: ''; position: absolute; inset: 33px; border-radius: 50%; background: white; }
+.report-chart-donut::after { content: ''; position: absolute; inset: 33px; border-radius: 50%; background: var(--erp-surface); }
 .report-chart-legend { display: grid; gap: 5px; }
 .report-chart-legend li { display: flex; gap: 8px; align-items: center; font-size: .875rem; }
 .report-chart-legend span { width: 10px; height: 10px; flex: 0 0 auto; border-radius: 50%; }

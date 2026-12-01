@@ -24,8 +24,8 @@
 .pos-dialog {width:min(95vw,40rem);max-height:88vh;overflow:auto}
 .pos-tender {border:1px solid var(--erp-border);border-radius:.75rem;padding:1rem;margin:.6rem 0}
 .pos-history {display:grid;gap:.5rem;margin-top:1rem}
-.pos-history button,.pos-customer-choice {text-align:left;padding:.55rem;border-bottom:1px solid #eee;width:100%}
-.pos-receipt-line {padding:.48rem 0;border-bottom:1px solid #eee;font-size:.85rem}
+.pos-history button,.pos-customer-choice {text-align:left;padding:.55rem;border-bottom:1px solid var(--erp-line);width:100%}
+.pos-receipt-line {padding:.48rem 0;border-bottom:1px solid var(--erp-line);font-size:.85rem}
 @media(max-width:1000px){.pos-layout{grid-template-columns:1fr}}
 @media(max-width:520px){.pos-fields{grid-template-columns:1fr}.pos-row{flex-wrap:wrap}.pos-pad{padding:1rem}}
 @media print {body:has(#receipt[open]) *{visibility:hidden} #receipt[open],#receipt[open] #receipt-body,#receipt[open] #receipt-body *{visibility:visible} #receipt[open]{position:absolute;inset:0 auto auto 0;max-height:none;height:auto;width:100%;box-shadow:none;border:0;overflow:visible} #receipt::backdrop{background:white} #receipt .user-form-actions{display:none}}

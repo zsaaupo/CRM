@@ -76,7 +76,7 @@ if (page) {
             const path = svgElement("path", {
                 d: `M 160 160 L ${x1} ${y1} A 145 145 0 ${nextAngle - angle > Math.PI ? 1 : 0} 1 ${x2} ${y2} Z`,
                 fill: slice.color,
-                stroke: "#ffffff",
+                stroke: "var(--erp-surface, #ffffff)",
                 "stroke-width": "1",
             });
             const title = svgElement("title", {});

@@ -29,11 +29,11 @@
     display: grid;
     gap: 0.5rem;
     padding: 0.75rem;
-    background: white;
+    background: var(--erp-elevated);
     border: 1px solid var(--erp-border);
     border-radius: 0.5rem;
     font-size: 0.875rem;
-    box-shadow: var(--erp-shadow);
+    box-shadow: var(--erp-elevated-shadow);
 }
 
 .stock-count-sort {

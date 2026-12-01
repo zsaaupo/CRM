@@ -1,5 +1,5 @@
 #instruments .instrument-actions { flex-wrap: wrap; padding-block: 12px; }
-#instruments .users-table tfoot { background: #fafaf9; font-weight: 600; font-variant-numeric: tabular-nums; }
+#instruments .users-table tfoot { background: var(--erp-surface-alt); font-weight: 600; font-variant-numeric: tabular-nums; }
 #instruments th[aria-sort="ascending"] button::after { content: " ↑"; }
 #instruments th[aria-sort="descending"] button::after { content: " ↓"; }
 
