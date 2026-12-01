@@ -56,6 +56,38 @@ class ERPBranding(TimeStampedModel):
         return 'ERP logo'
 
 
+class MailSetting(TimeStampedModel):
+    class Driver(models.TextChoices):
+        SMTP = 'smtp', 'SMTP'
+        SENDMAIL = 'sendmail', 'Sendmail'
+        MAILGUN = 'mailgun', 'Mailgun'
+        SES = 'ses', 'Amazon SES'
+
+    class Encryption(models.TextChoices):
+        TLS = 'tls', 'TLS'
+        SSL = 'ssl', 'SSL'
+        NONE = 'null', 'None'
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    mail_driver = models.CharField(max_length=16, choices=Driver.choices, default=Driver.SMTP)
+    mail_host = models.CharField(max_length=255)
+    mail_port = models.PositiveIntegerField()
+    mail_address = models.EmailField(max_length=254)
+    mail_from_name = models.CharField(max_length=150)
+    username = models.CharField(max_length=255)
+    password = models.TextField(editable=False)
+    encryption = models.CharField(max_length=10, choices=Encryption.choices, default=Encryption.TLS)
+
+    class Meta:
+        verbose_name = 'mail setting'
+        verbose_name_plural = 'mail settings'
+        default_permissions = ('view', 'change')
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='common_mailsetting_singleton')]
+
+    def __str__(self):
+        return f'{self.mail_driver}: {self.mail_address}' if self.mail_address else 'Mail settings'
+
+
 class ProductReorderLevel(models.Model):
     product = models.ForeignKey('inventory.Product', on_delete=models.CASCADE, related_name='reorder_levels')
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.CASCADE,

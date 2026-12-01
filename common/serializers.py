@@ -4,7 +4,8 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import TradeStatus
+from .models import MailSetting, TradeStatus
+from .services.mail_settings import is_valid_mail_host
 from .services.payment_gateways import MODE_PROVIDERS, PROVIDERS
 
 
@@ -125,3 +126,47 @@ class GatewayPayoutInput(serializers.Serializer):
         if len(values) != len(set(values)):
             raise serializers.ValidationError('Select each payment once.')
         return values
+
+
+class MailSettingInput(serializers.Serializer):
+    mail_driver = serializers.ChoiceField(choices=MailSetting.Driver.choices)
+    mail_host = serializers.CharField(max_length=255)
+    mail_port = serializers.IntegerField(min_value=1, max_value=65535)
+    mail_address = serializers.EmailField(max_length=254)
+    mail_from_name = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=255)
+    password = serializers.CharField(
+        max_length=512, required=False, allow_blank=True, trim_whitespace=False, write_only=True,
+    )
+    encryption = serializers.ChoiceField(choices=MailSetting.Encryption.choices)
+
+    def validate_mail_host(self, value):
+        host = value.strip()
+        if not is_valid_mail_host(host):
+            raise serializers.ValidationError('Enter a valid hostname or IP address.')
+        return host
+
+    def validate_mail_from_name(self, value):
+        name = value.strip()
+        if not name or any(char in name for char in ('\r', '\n')):
+            raise serializers.ValidationError('Enter a valid sender display name.')
+        return name
+
+    def validate_username(self, value):
+        username = value.strip()
+        if not username or any(char in username for char in ('\r', '\n')):
+            raise serializers.ValidationError('Enter a valid username.')
+        return username
+
+    def validate_password(self, value):
+        if value and not value.strip():
+            raise serializers.ValidationError('Enter a valid password.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        existing = self.context.get('existing')
+        has_saved_password = bool(existing and existing.password)
+        if not attrs.get('password') and not has_saved_password:
+            raise serializers.ValidationError({'password': ['This field is required.']})
+        return attrs

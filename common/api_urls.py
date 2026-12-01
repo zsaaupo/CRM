@@ -1,8 +1,9 @@
 from django.urls import path
 
 from .api_view import (
-    LogoSettingsAPIView, PaymentGatewaySettingsAPIView, PaymentPayoutAPIView, PaymentReviewAPIView, PaymentScopeAPIView,
-    POSGatewayAPIView, POSGatewayAttemptAPIView, ReorderAlertListAPIView, gateway_ipn, gateway_return, logo_image,
+    LogoSettingsAPIView, MailSettingsAPIView, PaymentGatewaySettingsAPIView, PaymentPayoutAPIView,
+    PaymentReviewAPIView, PaymentScopeAPIView, POSGatewayAPIView, POSGatewayAttemptAPIView, ReorderAlertListAPIView,
+    gateway_ipn, gateway_return, logo_image,
 )
 from .api_views import (
     TradeStatusDetailAPIView, TradeStatusListAPIView, TradeStatusListCreateAPIView, TradeStatusUpdateAPIView,
@@ -29,6 +30,7 @@ urlpatterns = [
     path('gateway-payments/review/<uuid:pk>/refund/', PaymentReviewAPIView.as_view(http_method_names=['post']),
          {'action': 'refund'}, name='payment-review-refund'),
     path('logo/', LogoSettingsAPIView.as_view(), name='logo-settings'),
+    path('mail-settings/', MailSettingsAPIView.as_view(), name='mail-settings'),
     path('logo/image/<uuid:revision>/', logo_image, name='logo-image'),
     path('logo/image/<uuid:revision>/sidebar/', logo_image, {'sidebar': True}, name='sidebar-logo-image'),
     path('codes/generate/', generate_code_api, name='generate-code'),

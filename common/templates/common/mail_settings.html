@@ -1,0 +1,100 @@
+{% extends 'layouts/dashboard.html' %}
+{% load static %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content" data-mail-settings data-api-url="{{ mail_api_url }}" data-can-change="{{ can_change_mail|yesno:'yes,no' }}">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">Settings</p>
+            <h1 class="page-title">{{ page_label }}<span class="text-emerald-600">.</span></h1>
+            <p class="page-description">Configure outbound mail server credentials stored encrypted in the database.</p>
+        </div>
+    </div>
+    <div class="user-form-layout">
+        <form method="post" action="{{ mail_api_url }}" class="user-form-card" data-mail-form novalidate>
+            {% csrf_token %}
+            <div class="form-status mb-6" data-mail-status role="status" aria-live="polite" tabindex="-1" hidden></div>
+            <button type="button" class="text-button mb-5" data-mail-retry hidden>Try loading again</button>
+            <fieldset data-mail-fields disabled>
+                <legend class="section-title">SMTP &amp; mailer configuration</legend>
+                <p class="section-description" data-mail-summary>Loading configuration state…</p>
+                <div class="user-form-grid">
+                    <div>
+                        <label for="mail-driver" class="form-label">Mail Driver <span aria-hidden="true">*</span></label>
+                        <select id="mail-driver" name="mail_driver" class="form-input" aria-describedby="mail-driver-error" required>
+                            {% for value, label in mail_drivers %}
+                            <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <p id="mail-driver-error" data-error-for="mail_driver" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-encryption" class="form-label">Encryption <span aria-hidden="true">*</span></label>
+                        <select id="mail-encryption" name="encryption" class="form-input" aria-describedby="mail-encryption-error" required>
+                            {% for value, label in mail_encryptions %}
+                            <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <p id="mail-encryption-error" data-error-for="encryption" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-host" class="form-label">Mail Host <span aria-hidden="true">*</span></label>
+                        <input id="mail-host" name="mail_host" type="text" class="form-input" maxlength="255" placeholder="smtp.gmail.com" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mail-host-error" required>
+                        <p id="mail-host-error" data-error-for="mail_host" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-port" class="form-label">Mail Port <span aria-hidden="true">*</span></label>
+                        <input id="mail-port" name="mail_port" type="number" class="form-input" min="1" max="65535" step="1" placeholder="587" inputmode="numeric" aria-describedby="mail-port-error" required>
+                        <p id="mail-port-error" data-error-for="mail_port" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-address" class="form-label">Mail Address <span aria-hidden="true">*</span></label>
+                        <input id="mail-address" name="mail_address" type="email" class="form-input" maxlength="254" placeholder="noreply@yourdomain.com" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mail-address-error" required>
+                        <p id="mail-address-error" data-error-for="mail_address" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-from-name" class="form-label">Mail From Name <span aria-hidden="true">*</span></label>
+                        <input id="mail-from-name" name="mail_from_name" type="text" class="form-input" maxlength="150" placeholder="eManager ERP" autocomplete="off" aria-describedby="mail-from-name-error" required>
+                        <p id="mail-from-name-error" data-error-for="mail_from_name" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-username" class="form-label">UserName <span aria-hidden="true">*</span></label>
+                        <input id="mail-username" name="username" type="text" class="form-input" maxlength="255" placeholder="noreply@yourdomain.com" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mail-username-error" required>
+                        <p id="mail-username-error" data-error-for="username" class="form-error" hidden></p>
+                    </div>
+                    <div>
+                        <label for="mail-password" class="form-label">Password <span aria-hidden="true">*</span></label>
+                        <div class="relative">
+                            <input id="mail-password" name="password" type="password" class="form-input password-input" maxlength="512" placeholder="••••••••••••" autocomplete="new-password" aria-describedby="mail-password-hint mail-password-error" required>
+                            <button type="button" class="password-toggle" data-password-toggle="mail-password" aria-controls="mail-password" aria-pressed="false" aria-label="Show password">Show</button>
+                        </div>
+                        <p id="mail-password-hint" class="section-description mt-2 mb-0" data-mail-password-hint hidden>Password is saved and encrypted. Leave blank to keep the existing password.</p>
+                        <p id="mail-password-error" data-error-for="password" class="form-error" hidden></p>
+                    </div>
+                </div>
+            </fieldset>
+            {% if can_change_mail %}
+            <div class="user-form-actions">
+                <button type="submit" class="primary-button compact-primary" data-mail-submit data-loading-label="Saving…" disabled>
+                    <span data-button-label>Save mail settings</span>
+                    <span class="button-spinner" data-button-spinner hidden aria-hidden="true"></span>
+                </button>
+            </div>
+            {% endif %}
+            <noscript><p class="form-error">Enable JavaScript to manage email settings.</p></noscript>
+        </form>
+        <aside class="user-form-aside">
+            <span class="user-aside-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="3" y="5" width="18" height="14" rx="2"/>
+                    <path d="m3 7 9 6 9-6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+            <h2>Database mail delivery</h2>
+            <p>Saved credentials are encrypted at rest and used immediately for verification emails and notifications without restarting the server.</p>
+            <p class="mt-5">Use port <strong>587</strong> with <strong>TLS</strong> or port <strong>465</strong> with <strong>SSL</strong> for most SMTP providers.</p>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'common/js/mail_settings.js' %}"></script>{% endblock %}

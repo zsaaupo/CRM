@@ -1,7 +1,9 @@
 from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
+from .models import MailSetting
 from .services.branding import CHANGE_LOGO, VIEW_LOGO
+from .services.mail_settings import CHANGE_MAIL_SETTINGS, VIEW_MAIL_SETTINGS
 from .services.payment_checkout import POS_PAYMENT_CHANGE, POS_PAYMENT_VIEW
 from .services.payment_gateways import ADD_SCOPE, CHANGE_GATEWAYS, CHANGE_SCOPE, VIEW_GATEWAYS, VIEW_SCOPES
 
@@ -14,6 +16,23 @@ class LogoSettingsPageView(ProtectedAccountPageView):
         return super().get_context_data(
             page_section='settings', settings_key='logo', page_label='Logo',
             logo_api_url=reverse('common:logo-settings'), can_change_logo=self.request.user.has_perms(CHANGE_LOGO),
+            **kwargs,
+        )
+
+
+class MailSettingsPageView(ProtectedAccountPageView):
+    template_name = 'common/mail_settings.html'
+    permission_required = VIEW_MAIL_SETTINGS
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            page_section='settings',
+            settings_key='mail-settings',
+            page_label='Email settings',
+            mail_api_url=reverse('common:mail-settings'),
+            can_change_mail=self.request.user.has_perms(CHANGE_MAIL_SETTINGS),
+            mail_drivers=MailSetting.Driver.choices,
+            mail_encryptions=MailSetting.Encryption.choices,
             **kwargs,
         )
 

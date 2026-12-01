@@ -48,7 +48,8 @@ DOMAIN_LABELS = {
     # System — authentication, roles, global configuration
     **dict.fromkeys([
         'auth.user', 'auth.group', 'auth.group_permissions', 'auth.user_permissions',
-        'common.productstatus', 'common.tradestatus', 'common.erpbranding', 'common.paymentgateway', 'common.paymentscope',
+        'common.productstatus', 'common.tradestatus', 'common.erpbranding', 'common.mailsetting',
+        'common.paymentgateway', 'common.paymentscope',
     ], 'System'),
     'task_management.task': 'Tasks',
     'task_management.taskstatus': 'Tasks',
@@ -80,6 +81,7 @@ POLICIES.update(dict.fromkeys('''
     accounting.expense accounting.income accounting.financialaccount
 '''.split(), Visibility(('warehouse_id',))))
 POLICIES.update({
+    'common.mailsetting': Visibility(permissions=('common.view_mailsetting',)),
     'common.paymentgateway': Visibility(permissions=('common.view_paymentgateway',)),
     'common.paymentscope': Visibility(permissions=('common.view_paymentscope',)),
     'account.account': Visibility(permissions=ACCESS_RULES['view_users']),
@@ -276,6 +278,8 @@ def audit_entry(instance, action, actor, resource=None):
         subject = instance.employee_id
     elif resource == 'common.erpbranding':
         reference = 'ERP logo'
+    elif resource == 'common.mailsetting':
+        reference = instance.mail_address or 'Mail settings'
     elif resource == 'hrm.employeedesignationchange':
         subject = instance.employee_id
         old = instance.recorded_previous_designation_name or 'Unassigned'
@@ -398,7 +402,7 @@ def memberships_changed(sender, instance, action, reverse, model, pk_set, using,
 def connect_signals():
     for resource in POLICIES:
         if resource in {'auth.user_permissions', 'auth.group_permissions', 'task_management.task',
-                        'common.paymentgateway', 'common.paymentscope'}:
+                        'common.mailsetting', 'common.paymentgateway', 'common.paymentscope'}:
             continue
         model = apps.get_model(resource)
         post_save.connect(saved, sender=model, dispatch_uid=f'audit_log.save.{resource}')

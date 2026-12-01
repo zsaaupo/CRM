@@ -175,6 +175,8 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# Outbound mail uses database settings (common.MailSetting) when configured,
+# and falls back to .env / console configuration below when no DB record exists.
 
 MAILERS = {
     'default': {
@@ -199,6 +201,7 @@ if os.environ.get('EMAIL_HOST_USER') and os.environ.get('EMAIL_HOST_PASSWORD'):
         },
     }
 
+MAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
 DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')
     or os.environ.get('EMAIL_HOST_USER')

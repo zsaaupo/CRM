@@ -1,28 +1,15 @@
 import logging
 from threading import Thread
 
-from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
-from django.utils.html import escape
+from common.services.mail_settings import send_mail as common_send_mail
 
 
 logger = logging.getLogger(__name__)
 
 
 def send_mail(to, subject, body):
-    """Send plain-text and escaped HTML content through Django's mail backend."""
-    message = EmailMultiAlternatives(
-        subject=subject,
-        body=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to=[to],
-    )
-    normalized_body = body.replace('\r\n', '\n').replace('\r', '\n')
-    html_body = '<html><body>{}</body></html>'.format(
-        escape(normalized_body).replace('\n', '<br>\n'),
-    )
-    message.attach_alternative(html_body, 'text/html')
-    return message.send(fail_silently=False)
+    """Send plain-text and escaped HTML content through common's mail configuration."""
+    return common_send_mail(to, subject, body)
 
 
 def _send_mail_in_background(to, subject, body):

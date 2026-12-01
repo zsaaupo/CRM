@@ -17,12 +17,16 @@ from rest_framework.views import APIView
 
 from warehouse.scope import WarehouseScopeAPIMixin
 
-from .models import PaymentAttempt, PaymentScope
+from .models import MailSetting, PaymentAttempt, PaymentScope
 from .serializers import (
-    GatewayBatchInput, GatewayPayoutInput, GatewayRefundInput, GatewayStartInput, PaymentScopeInput, ReorderLevelSerializer,
+    GatewayBatchInput, GatewayPayoutInput, GatewayRefundInput, GatewayStartInput, MailSettingInput, PaymentScopeInput,
+    ReorderLevelSerializer,
 )
 from .services.branding import (
     CHANGE_LOGO, VIEW_LOGO, current_logo_revision, logo_png, logo_url, normalize_logo, set_logo, sidebar_logo_png,
+)
+from .services.mail_settings import (
+    CHANGE_MAIL_SETTINGS, VIEW_MAIL_SETTINGS, get_mail_settings, mail_settings_payload, save_mail_setting,
 )
 from .services.reorder import (
     PRODUCT_ALERT_PERMISSIONS, PRODUCT_REORDER_EDIT_PERMISSIONS, product_reorder_level, reorder_alert_queryset,
@@ -82,6 +86,45 @@ def logo_image(request, revision, sidebar=False):
     return FileResponse(BytesIO(image), content_type='image/png', headers={
         'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
     })
+
+
+@method_decorator(never_cache, name='dispatch')
+class MailSettingsAPIView(BaseAPIMixin, APIView):
+    required_permissions = {
+        'GET': VIEW_MAIL_SETTINGS,
+        'POST': CHANGE_MAIL_SETTINGS,
+        'PUT': CHANGE_MAIL_SETTINGS,
+        'PATCH': CHANGE_MAIL_SETTINGS,
+    }
+    http_method_names = ['get', 'head', 'options', 'post', 'put', 'patch']
+
+    def get(self, request):
+        return Response(get_mail_settings())
+
+    def _save(self, request, *, partial=False):
+        existing = MailSetting.objects.filter(pk=1).first()
+        serializer = MailSettingInput(
+            data=request.data,
+            partial=partial and existing is not None,
+            context={'existing': existing},
+        )
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        if partial and existing is not None:
+            for field in ('mail_driver', 'mail_host', 'mail_port', 'mail_address',
+                          'mail_from_name', 'username', 'encryption'):
+                data.setdefault(field, getattr(existing, field))
+        record = save_mail_setting(request.user, data)
+        return Response({'message': 'Mail settings saved successfully.', **mail_settings_payload(record)})
+
+    def post(self, request):
+        return self._save(request)
+
+    def put(self, request):
+        return self._save(request)
+
+    def patch(self, request):
+        return self._save(request, partial=True)
 
 
 @method_decorator(never_cache, name='dispatch')

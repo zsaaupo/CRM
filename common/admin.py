@@ -2,8 +2,8 @@ from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 
 from .models import (
-    ERPBranding, GatewayPayout, GatewayRefund, PaymentAttempt, PaymentGateway, PaymentScope, ProductReorderLevel,
-    ProductStatus, TradeStatus,
+    ERPBranding, GatewayPayout, GatewayRefund, MailSetting, PaymentAttempt, PaymentGateway, PaymentScope,
+    ProductReorderLevel, ProductStatus, TradeStatus,
 )
 
 
@@ -62,6 +62,33 @@ class ERPBrandingAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).defer('logo')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(MailSetting)
+class MailSettingAdmin(admin.ModelAdmin):
+    fields = ('mail_driver', 'mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username',
+              'encryption', 'has_password', 'updated_at', 'modified_by')
+    list_display = ('mail_driver', 'mail_host', 'mail_port', 'mail_address', 'encryption', 'updated_at', 'modified_by')
+    readonly_fields = fields
+
+    @admin.display(boolean=True, description='Password configured')
+    def has_password(self, obj):
+        return bool(obj.password)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer('password')
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
 
     def has_add_permission(self, request):
         return False
