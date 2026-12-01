@@ -12,16 +12,17 @@ from .models import Lead, Party
 from .serializers import LeadSerializer, PartyFilterSerializer, PartySerializer
 
 
-class LeadListCreateAPIView(BaseListCreateAPIView):
+class LeadResource:
     serializer_class = LeadSerializer
     queryset = Lead.objects.select_related('assigned_to')
+
+
+class LeadListCreateAPIView(LeadResource, BaseListCreateAPIView):
     search_fields = ['name', 'company', 'job_title', 'email', 'phone', 'source', 'assigned_to__username']
     response_key = 'lead'
 
 
-class LeadDetailAPIView(BaseDetailAPIView):
-    serializer_class = LeadSerializer
-    queryset = Lead.objects.select_related('assigned_to')
+class LeadDetailAPIView(LeadResource, BaseDetailAPIView):
     http_method_names = ['get', 'put', 'patch', 'head', 'options']
 
 
@@ -60,25 +61,23 @@ class PartyQuerysetMixin:
         return queryset.filter(**filters.validated_data)
 
 
-class PartyListCreateAPIView(PartyQuerysetMixin, BaseListCreateAPIView):
+class PartyResource(PartyQuerysetMixin):
     serializer_class = PartySerializer
     queryset = Party.objects.all()
+
+
+class PartyListCreateAPIView(PartyResource, BaseListCreateAPIView):
     response_key = 'party'
 
 
-class PartyListAPIView(PartyQuerysetMixin, BaseListAPIView):
-    serializer_class = PartySerializer
-    queryset = Party.objects.all()
+class PartyListAPIView(PartyResource, BaseListAPIView):
+    pass
 
 
-class PartyDetailAPIView(PartyQuerysetMixin, BaseDetailAPIView):
-    serializer_class = PartySerializer
-    queryset = Party.objects.all()
-
+class PartyDetailAPIView(PartyResource, BaseDetailAPIView):
     def perform_destroy(self, instance):
         instance.delete(actor=self.request.user.get_username())
 
 
-class PartyUpdateAPIView(PartyQuerysetMixin, BaseUpdateAPIView):
-    serializer_class = PartySerializer
-    queryset = Party.objects.all()
+class PartyUpdateAPIView(PartyResource, BaseUpdateAPIView):
+    pass
