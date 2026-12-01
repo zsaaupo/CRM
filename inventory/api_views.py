@@ -1,19 +1,29 @@
+from io import BytesIO
+
 from common.models import ProductStatus
+from django.http import FileResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from account.permissions import HasRequiredPermissions
-from common.views import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from report.rendering import render_pdf
+from report.views import PDFRenderer
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .serializers import (
-    BrandSerializer, CurrencySerializer, ProductCategorySerializer, ProductCreateSerializer,
+    BrandSerializer, CurrencySerializer, PrintBarcodesSerializer, ProductCategorySerializer, ProductCreateSerializer,
     ProductDetailSerializer, ProductSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
 )
-from .services.services import product_edit_form_options, product_form_options, unit_of_measure_base_options
+from .services.services import (
+    prepare_barcode_print_document, product_edit_form_options, product_form_options, search_products_for_barcode,
+    unit_of_measure_base_options,
+)
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -213,3 +223,37 @@ class StatusUpdateAPIView(BaseUpdateAPIView):
 class CurrencyUpdateAPIView(BaseUpdateAPIView):
     serializer_class = CurrencySerializer
     queryset = CurrencyDetailAPIView.queryset
+
+
+# ==============================================================================
+# Barcode Search & Printing (merged from barcode_views.py)
+# ==============================================================================
+
+@method_decorator(never_cache, name='dispatch')
+class BarcodeSearchAPIView(BaseAPIMixin, APIView):
+    required_permissions = ('inventory.view_product',)
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request):
+        return Response(search_products_for_barcode(
+            request.query_params.get('q', ''),
+            exact=request.query_params.get('exact') == '1',
+        ))
+
+
+@method_decorator(never_cache, name='dispatch')
+class PrintBarcodesAPIView(BaseAPIMixin, APIView):
+    required_permissions = ('inventory.view_product',)
+    http_method_names = ['post', 'options']
+    parser_classes = [JSONParser]
+    renderer_classes = [JSONRenderer, PDFRenderer]
+
+    def post(self, request):
+        serializer = PrintBarcodesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        document = prepare_barcode_print_document(serializer.validated_data)
+        pdf = render_pdf(document, 'inventory/barcode_pdf.html', stylesheet=None)
+        response = FileResponse(BytesIO(pdf), filename='barcode-labels.pdf', content_type='application/pdf')
+        response['Cache-Control'] = 'private, no-store, max-age=0'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response

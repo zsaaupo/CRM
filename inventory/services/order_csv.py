@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from common.csv_files import MAX_PRODUCT_CSV_ERRORS, csv_response, read_product_csv
 
-from .models import Product
+from ..models import Product
 
 
 REQUIRED_COLUMNS = ('sku', 'quantity')

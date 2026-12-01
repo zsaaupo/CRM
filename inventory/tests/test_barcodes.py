@@ -8,7 +8,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from ..barcodes import PRESETS, encode
+from ..services.barcodes import PRESETS, encode
 from ..models import Product, UnitOfMeasure
 
 
@@ -125,12 +125,12 @@ class BarcodePrintTests(TestCase):
         results = self.reader.get(self.search, {'q': '012345678905', 'exact': 1}).json()
         self.assertEqual({item['id'] for item in results}, {self.product.pk, self.second.pk})
 
-    @patch('inventory.barcode_views.render_pdf', return_value=b'%PDF-test')
+    @patch('inventory.api_views.render_pdf', return_value=b'%PDF-test')
     def test_print_document_paginates_queue_order_and_uses_current_label_prices(self, render):
         self.grant_access()
         job = self.job(quantity=30)
         job['items'].append({'product_id': self.second.pk, 'quantity': 2})
-        with patch('inventory.barcodes.timezone.localdate', return_value=date(2026, 11, 26)):
+        with patch('inventory.services.barcodes.timezone.localdate', return_value=date(2026, 11, 26)):
             response = self.reader.post(self.print_url, job, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertIn('no-store', response.headers['Cache-Control'])
@@ -151,7 +151,7 @@ class BarcodePrintTests(TestCase):
     def test_real_pdf_generation(self):
         self.grant_access()
         job = self.job(preset='continuous_31_25', price_size=10, promo_price_size=10)
-        with patch('inventory.barcodes.timezone.localdate', return_value=date(2026, 11, 26)):
+        with patch('inventory.services.barcodes.timezone.localdate', return_value=date(2026, 11, 26)):
             response = self.reader.post(self.print_url, job, format='json')
         self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
         self.assertEqual(response.headers['Content-Type'], 'application/pdf')

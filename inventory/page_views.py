@@ -10,6 +10,7 @@ from common.services.reorder import (
 )
 from warehouse.models import WareHouse
 from warehouse.scope import scoped_queryset, warehouse_scope
+from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS
 from .catalog import RESOURCE_MAP
 
 
@@ -156,3 +157,26 @@ class InventoryEditPageView(InventoryAddPageView):
         elif self.resource_key == 'unit':
             context['options_api_url'] = reverse('inventory:unit-edit-options', args=[self.kwargs['pk']])
         return context
+
+
+# ==============================================================================
+# Barcode Printing Page (merged from barcode_views.py)
+# ==============================================================================
+
+class PrintBarcodesPageView(ProtectedAccountPageView):
+    template_name = 'inventory/print_barcodes.html'
+    permission_required = ('inventory.view_product',)
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            'page_section': 'inventory',
+            'inventory_mode': 'print-barcodes',
+            'page_label': 'Print barcodes',
+            'presets': [(key, name) for key, (name, _) in PRESETS.items()],
+            'label_fields': LABEL_FIELDS,
+            'custom_dimensions': CUSTOM_DIMENSIONS,
+            'max_labels': MAX_LABELS,
+            'search_url': reverse('inventory:barcode-search'),
+            'print_url': reverse('inventory:print-barcodes'),
+        }

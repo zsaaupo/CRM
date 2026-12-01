@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from inventory.order_csv import order_csv_items, order_csv_template
+from inventory.services.order_csv import order_csv_items, order_csv_template
 
 from .serializers import PurchaseOrderCreateSerializer, PurchaseOrderLineSerializer, PurchaseOrderSerializer
 

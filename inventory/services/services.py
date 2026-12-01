@@ -12,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 from common.models import ProductStatus
 from people.models import Party
 
-from ..barcodes import print_document, retail_barcode
+from .barcodes import print_document, retail_barcode
 from ..models import (
     RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure,
 )

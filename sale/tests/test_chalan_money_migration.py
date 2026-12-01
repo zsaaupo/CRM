@@ -18,7 +18,7 @@ class ChalanMoneyMigrationTests(TransactionTestCase):
     @override_settings(INVENTORY_BASE_CURRENCY='EUR')
     def test_existing_chalan_items_and_slip_keep_links_without_catalog_repricing(self):
         self.addCleanup(self.restore)
-        old = self.migrate([('sale', '0010_packing_slip')])
+        old = self.migrate([('sale', '0010_packing_slip'), ('inventory', '0008_product_is_featured')])
         currency, _ = old.get_model('inventory', 'Currency').objects.get_or_create(code='BDT', defaults={'name': 'Taka'})
         old.get_model('inventory', 'ProductType').objects.get_or_create(code='goods', defaults={'name': 'Goods'})
         old.get_model('common', 'ProductStatus').objects.get_or_create(code='draft', defaults={'name': 'Draft'})
@@ -33,7 +33,7 @@ class ChalanMoneyMigrationTests(TransactionTestCase):
             unit=unit, quantity='2.500001')
         slip = old.get_model('sale', 'PackingSlip').objects.create(chalan=chalan, slip_number='PS-MIGRATION')
 
-        new = self.migrate([('sale', '0011_chalan_money')])
+        new = self.migrate([('sale', '0011_chalan_money'), ('inventory', '0008_product_is_featured')])
         migrated = new.get_model('sale', 'Chalan').objects.get(pk=chalan.pk)
         self.assertEqual((migrated.currency_id, migrated.exchange_rate, migrated.shipping_cost),
                          ('EUR', Decimal('1'), Decimal('0')))

@@ -7,6 +7,7 @@ from rest_framework import serializers
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from common.services.reorder import parse_product_reorder_levels, save_product_reorder_levels
 from people.models import Party
+from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 
 
@@ -128,3 +129,67 @@ class ProductDetailSerializer(ProductSerializer):
     class Meta(ProductSerializer.Meta):
         fields = [*ProductSerializer.Meta.fields, 'product_type_name', 'status_name', 'category_name',
                   'brand_name', 'unit_name', 'unit_code', 'supplier_name', 'currency_name', 'variant_of_name', 'variant_of_sku']
+
+
+# ==============================================================================
+# Barcode Printing (merged from barcode_views.py)
+# ==============================================================================
+
+class BarcodeLineSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_LABELS)
+
+
+class LabelConfigSerializer(serializers.Serializer):
+    auto_retail_barcodes = serializers.BooleanField(default=False)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        for key, _ in LABEL_FIELDS:
+            fields[f'show_{key}'] = serializers.BooleanField(default=True)
+            fields[f'{key}_size'] = serializers.IntegerField(min_value=6, max_value=36, default=15)
+        return fields
+
+
+class CustomPaperSerializer(serializers.Serializer):
+    def get_fields(self):
+        return {
+            key: serializers.DecimalField(
+                max_digits=7, decimal_places=3, max_value=Decimal('1000'),
+                min_value=Decimal('0.001') if key.endswith(('width', 'height')) else Decimal(0),
+            )
+            for key, _, _ in CUSTOM_DIMENSIONS
+        }
+
+
+class PaperConfigSerializer(serializers.Serializer):
+    preset = serializers.ChoiceField(choices=[*PRESETS, 'custom'])
+    custom = CustomPaperSerializer(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        dimensions = attrs.get('custom')
+        if attrs['preset'] == 'custom':
+            if dimensions is None:
+                raise serializers.ValidationError({'custom': 'Enter the custom paper dimensions.'})
+            try:
+                attrs['layout'] = custom_layout(dimensions)
+            except ValueError as exc:
+                raise serializers.ValidationError({'custom': str(exc)}) from exc
+        else:
+            if dimensions is not None:
+                raise serializers.ValidationError({'custom': 'Select Custom paper to use these dimensions.'})
+            attrs['layout'] = PRESETS[attrs['preset']][1]
+        return attrs
+
+
+class PrintBarcodesSerializer(serializers.Serializer):
+    items = BarcodeLineSerializer(many=True, allow_empty=False, max_length=MAX_LABELS)
+    label_config = LabelConfigSerializer()
+    paper_config = PaperConfigSerializer()
+
+    def validate_items(self, items):
+        if sum(item['quantity'] for item in items) > MAX_LABELS:
+            raise serializers.ValidationError(f'Print up to {MAX_LABELS} labels per batch.')
+        if len({item['product_id'] for item in items}) != len(items):
+            raise serializers.ValidationError('Use one queue row per product.')
+        return items
