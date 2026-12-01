@@ -1,7 +1,6 @@
 import uuid
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal
 
-from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
@@ -77,30 +76,13 @@ class UnitOfMeasure(TimeStampedModel):
         return other is not None and self.root_unit_id == other.root_unit_id
 
     def convert_to(self, quantity, target_unit):
-        if target_unit is None or not self.is_compatible_with(target_unit):
-            raise ValidationError({'unit': f'Unit {self.code} is not compatible with {target_unit.code if target_unit else "target unit"}.'})
-        if self.pk == target_unit.pk:
-            return Decimal(quantity)
-        with localcontext() as context:
-            context.prec = 50
-            converted = Decimal(quantity) * Decimal(self.conversion_factor) / Decimal(target_unit.conversion_factor)
-            return converted.quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+        from .services.services import convert_unit_quantity
+        return convert_unit_quantity(self, quantity, target_unit)
 
     def clean(self):
         super().clean()
-        errors = {}
-        if self.base_unit_id is None:
-            if self.conversion_factor != Decimal('1'):
-                errors['conversion_factor'] = 'A base unit without a parent must have conversion factor 1.'
-        else:
-            if self.pk and self.base_unit_id == self.pk:
-                errors['base_unit'] = 'A unit cannot reference itself as its base unit.'
-            elif self.base_unit.base_unit_id is not None:
-                errors['base_unit'] = 'Choose a root base unit, not another derived unit.'
-            elif self.pk and self.derived_units.exists():
-                errors['base_unit'] = 'A unit that other units convert into cannot itself have a base unit.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_unit_of_measure
+        validate_unit_of_measure(self)
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -138,9 +120,8 @@ class Currency(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        from django.conf import settings
-        if self.code == settings.INVENTORY_BASE_CURRENCY and self.exchange_rate != Decimal('1'):
-            raise ValidationError({'exchange_rate': 'The base currency exchange rate must be 1.'})
+        from .services.services import validate_currency
+        validate_currency(self)
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -209,45 +190,8 @@ class Product(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        errors = {}
-        for field in ('sku', 'name'):
-            value = getattr(self, field)
-            if isinstance(value, str):
-                setattr(self, field, value.strip())
-                if not value.strip():
-                    errors[field] = 'This field cannot be blank.'
-        if not isinstance(self.attributes, dict):
-            errors['attributes'] = 'Product attributes must be a JSON object.'
-        if self.promo_start_date and self.promo_end_date and self.promo_end_date < self.promo_start_date:
-            errors['promo_end_date'] = 'Choose an end date on or after the start date.'
-        if self.supplier_id:
-            party_model = self._meta.get_field('supplier').related_model
-            eligible = party_model.objects.filter(pk=self.supplier_id, is_supplier=True).exists()
-            if not eligible and (self._state.adding or not Product.objects.filter(
-                pk=self.pk, supplier_id=self.supplier_id,
-            ).exists()):
-                errors['supplier'] = 'Choose a non-deleted party marked as a supplier.'
-        if self.variant_of_id:
-            try:
-                parent = self.variant_of
-            except Product.DoesNotExist:
-                parent = None
-            if self.pk and self.variant_of_id == self.pk:
-                errors['variant_of'] = 'A product cannot be its own parent.'
-            elif parent is None:
-                errors['variant_of'] = 'Choose an existing base product.'
-            elif parent.variant_of_id:
-                errors['variant_of'] = 'Choose a base product, not another variant.'
-            elif self.pk and self.variants.exists():
-                errors['variant_of'] = 'A product with variants cannot itself become a variant.'
-            elif parent.product_type_id != self.product_type_id:
-                errors['variant_of'] = 'A variant must have the same product type as its parent.'
-        if self.pk and self.variants.exclude(product_type_id=self.product_type_id).exists():
-            errors['product_type'] = 'The product type must match its existing variants.'
-        if self.is_in_house_production and self.product_type_id == RAW_MATERIAL_TYPE:
-            errors['is_in_house_production'] = 'Raw materials cannot be marked for in-house production.'
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_product
+        validate_product(self)
 
     def __str__(self):
         return f'{self.sku} — {self.name}'
@@ -257,6 +201,5 @@ class Product(TimeStampedModel):
         return self.barcode if self.barcode.strip() else self.sku
 
     def has_active_promo(self, date):
-        return (self.promo_price is not None and self.promo_price > 0
-                and (self.promo_start_date is None or self.promo_start_date <= date)
-                and (self.promo_end_date is None or date <= self.promo_end_date))
+        from .services.services import product_is_promo_active
+        return product_is_promo_active(self, date)

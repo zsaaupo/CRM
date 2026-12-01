@@ -1,8 +1,6 @@
 from common.models import ProductStatus
-from django.db.models import Q
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.shortcuts import get_object_or_404
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -10,12 +8,12 @@ from rest_framework.response import Response
 
 from account.permissions import HasRequiredPermissions
 from common.views import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
-from people.models import Party
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .serializers import (
     BrandSerializer, CurrencySerializer, ProductCategorySerializer, ProductCreateSerializer,
     ProductDetailSerializer, ProductSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
 )
+from .services.services import product_edit_form_options, product_form_options, unit_of_measure_base_options
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -27,56 +25,15 @@ class ProductOptionsAPIView(APIView):
     required_permissions = ('inventory.add_product',)
     http_method_names = ['get', 'head', 'options']
 
-    def get_base_products(self):
-        return Product.objects.regular_products().filter(variant_of__isnull=True)
-
-    def get_suppliers(self):
-        return Party.objects.filter(is_supplier=True)
-
-    def supplier_choices(self):
-        choices = []
-        for supplier in self.get_suppliers().order_by('name', 'pk'):
-            label = f'{supplier.name} ({supplier.code})'
-            if supplier.is_deleted or not supplier.is_supplier:
-                label += ' (unavailable)'
-            choices.append({'value': supplier.pk, 'label': label})
-        return choices
-
     def get(self, request):
-        def choices(queryset, value_field='pk', include_code=False):
-            fields = [value_field, 'name'] + (['code'] if include_code and value_field != 'code' else [])
-            return [{'value': row[value_field],
-                     'label': f"{row['name']} ({row['code']})" if include_code else row['name']}
-                    for row in queryset.order_by('name', 'pk').values(*fields)]
-
-        return Response({
-            'product_type': choices(ProductType.objects.exclude(code=RAW_MATERIAL_TYPE), 'code'),
-            'status': choices(ProductStatus.objects.all(), 'code'),
-            'category': choices(ProductCategory.objects.all()),
-            'brand': choices(Brand.objects.all()),
-            'unit': choices(UnitOfMeasure.objects.all(), include_code=True),
-            'supplier': self.supplier_choices(),
-            'currency': choices(Currency.objects.all(), 'code', include_code=True),
-            'variant_of': [{'value': row['pk'], 'label': f"{row['sku']} — {row['name']}"}
-                           for row in self.get_base_products()
-                           .order_by('name', 'pk').values('pk', 'sku', 'name')],
-        })
+        return Response(product_form_options())
 
 
 class ProductEditOptionsAPIView(ProductOptionsAPIView):
     required_permissions = ('inventory.view_product', 'inventory.change_product')
 
     def get(self, request, pk):
-        self.product = get_object_or_404(Product.objects.regular_products(), pk=pk)
-        return super().get(request)
-
-    def get_base_products(self):
-        if self.product.variants.exists():
-            return Product.objects.none()
-        return super().get_base_products().exclude(pk=self.product.pk)
-
-    def get_suppliers(self):
-        return Party.all_objects.filter(Q(is_deleted=False, is_supplier=True) | Q(pk=self.product.supplier_id))
+        return Response(product_edit_form_options(pk))
 
 
 class ProductListCreateAPIView(BaseListCreateAPIView):
@@ -141,19 +98,7 @@ class UnitOfMeasureOptionsAPIView(APIView):
     http_method_names = ['get', 'head', 'options']
 
     def get(self, request, pk=None):
-        queryset = UnitOfMeasure.objects.filter(is_active=True, base_unit__isnull=True)
-        if pk is not None:
-            unit = get_object_or_404(UnitOfMeasure, pk=pk)
-            if unit.derived_units.exists():
-                queryset = UnitOfMeasure.objects.none()
-            else:
-                queryset = queryset.exclude(pk=unit.pk)
-        return Response({
-            'base_unit': [
-                {'value': row['pk'], 'label': f"{row['name']} ({row['code']})"}
-                for row in queryset.order_by('name', 'pk').values('pk', 'name', 'code')
-            ],
-        })
+        return Response(unit_of_measure_base_options(pk))
 
 
 class ProductTypeListCreateAPIView(BaseListCreateAPIView):

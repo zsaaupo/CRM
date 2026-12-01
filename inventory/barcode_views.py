@@ -1,10 +1,8 @@
 from decimal import Decimal
 from io import BytesIO
 
-from django.db.models import Case, Q, Value, When
 from django.http import FileResponse
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -17,8 +15,8 @@ from account.page_views import ProtectedAccountPageView
 from common.views import BaseAPIMixin
 from report.rendering import render_pdf
 from report.views import PDFRenderer
-from .barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout, print_document, retail_barcode
-from .models import Product
+from .barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
+from .services.services import prepare_barcode_print_document, search_products_for_barcode
 
 
 class PrintBarcodesPageView(ProtectedAccountPageView):
@@ -106,32 +104,10 @@ class BarcodeSearchAPIView(BaseAPIMixin, APIView):
     http_method_names = ['get', 'head', 'options']
 
     def get(self, request):
-        query = request.query_params.get('q', '').strip()
-        exact = request.query_params.get('exact') == '1'
-        if len(query) < (1 if exact else 2) or len(query) > 255:
-            return Response([])
-        identity = Q(barcode__iexact=query) | Q(sku__iexact=query)
-        products = Product.objects.regular_products()
-        if exact:
-            # Some scanners report UPC-A with the equivalent EAN-13 leading zero.
-            if (len(query) == 12 or query.startswith('0')) and retail_barcode(query) is not None:
-                alternate = '0' + query if len(query) == 12 else query[1:]
-                identity |= Q(barcode=alternate) | Q(sku=alternate)
-            products = products.filter(identity).order_by('name', 'pk')
-        else:
-            products = products.filter(
-                Q(name__icontains=query) | Q(sku__icontains=query) | Q(barcode__icontains=query),
-            ).order_by(Case(When(identity, then=Value(0)), default=Value(1)), 'name', 'pk')
-        today = timezone.localdate()
-        return Response([
-            {
-                'id': product.pk, 'name': product.name, 'sku': product.sku, 'code': product.label_code,
-                'price': str(product.sale_price), 'currency': product.currency_id,
-                'promo_price': str(product.promo_price) if product.promo_price is not None else None,
-                'has_active_promo': product.has_active_promo(today),
-            }
-            for product in products[:20]
-        ])
+        return Response(search_products_for_barcode(
+            request.query_params.get('q', ''),
+            exact=request.query_params.get('exact') == '1',
+        ))
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -144,17 +120,7 @@ class PrintBarcodesAPIView(BaseAPIMixin, APIView):
     def post(self, request):
         serializer = PrintBarcodesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        job = serializer.validated_data
-        items = job['items']
-        products = Product.objects.regular_products().select_related('currency').in_bulk(
-            [item['product_id'] for item in items],
-        )
-        if len(products) != len(items):
-            raise serializers.ValidationError({'items': 'Remove products that are no longer in the catalog.'})
-        try:
-            document = print_document(items, products, job['label_config'], job['paper_config']['layout'])
-        except ValueError as exc:
-            raise serializers.ValidationError({'items': str(exc)}) from exc
+        document = prepare_barcode_print_document(serializer.validated_data)
         pdf = render_pdf(document, 'inventory/barcode_pdf.html', stylesheet=None)
         response = FileResponse(BytesIO(pdf), filename='barcode-labels.pdf', content_type='application/pdf')
         response['Cache-Control'] = 'private, no-store, max-age=0'
