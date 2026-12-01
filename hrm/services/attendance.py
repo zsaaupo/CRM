@@ -1,3 +1,5 @@
+"""Attendance schedule resolution, snapshot classification, and CSV import template helpers."""
+
 from calendar import monthrange
 from collections import defaultdict
 from datetime import datetime, time, timedelta
@@ -6,8 +8,13 @@ from zoneinfo import ZoneInfo
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
-from .models import AttendancePolicy, Employee, EmployeeScheduleAssignment, Holiday, PayrollPeriod
+from common.csv_files import csv_response
+from ..models import AttendancePolicy, Employee, EmployeeScheduleAssignment, Holiday, PayrollPeriod
 
+
+# ==============================================================================
+# Attendance Policy & Classification (merged from attendance_policy.py)
+# ==============================================================================
 
 def dates(start, end):
     return (start + timedelta(days=offset) for offset in range((end - start).days + 1))
@@ -19,6 +26,12 @@ def effective_policy(day):
 
 def period_calendar(month):
     return PayrollPeriod.objects.filter(month=month).values_list('attendance_snapshot', flat=True).first() or {}
+
+
+def _overlapping_assignments(queryset, start, end):
+    return queryset.filter(effective_from__lte=end).filter(
+        Q(effective_to__isnull=True) | Q(effective_to__gte=start),
+    ).select_related('schedule')
 
 
 def shift_for_date(day, policy, assignments, holidays):
@@ -47,8 +60,7 @@ def holiday_dates(start, end):
 
 def calendar_snapshot(month, policy):
     end = month.replace(day=monthrange(month.year, month.month)[1])
-    assignments = EmployeeScheduleAssignment.objects.filter(effective_from__lte=end).filter(
-        Q(effective_to__isnull=True) | Q(effective_to__gte=month)).select_related('schedule')
+    assignments = _overlapping_assignments(EmployeeScheduleAssignment.objects, month, end)
     employees = Employee.all_objects.filter(joining_date__lte=end).filter(
         Q(leaving_date__isnull=True) | Q(leaving_date__gte=month)).filter(
         Q(is_archived=False) | Q(leaving_date__isnull=False)).prefetch_related(
@@ -79,8 +91,7 @@ def calendar_snapshot(month, policy):
 
 
 def live_shift(employee, day, policy):
-    assignments = employee.schedule_assignments.filter(effective_from__lte=day).filter(
-        Q(effective_to__isnull=True) | Q(effective_to__gte=day)).select_related('schedule')
+    assignments = _overlapping_assignments(employee.schedule_assignments, day, day)
     holidays = holiday_dates(day, day)
     return shift_for_date(day, policy, assignments, holidays[None] | holidays[employee.warehouse_id])
 
@@ -119,3 +130,15 @@ def classify_attendance(record):
         record.is_late = punch > cutoff
     else:
         record.is_late = None
+
+
+# ==============================================================================
+# Attendance CSV Import Template (merged from attendance_import.py)
+# ==============================================================================
+
+ATTENDANCE_REQUIRED_COLUMNS = ('employee_code', 'work_date')
+ATTENDANCE_OPTIONAL_COLUMNS = ('status', 'check_in', 'check_out', 'notes')
+
+
+def attendance_csv_template():
+    return csv_response('attendance-import-template.csv', (*ATTENDANCE_REQUIRED_COLUMNS, *ATTENDANCE_OPTIONAL_COLUMNS), ())

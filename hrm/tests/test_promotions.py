@@ -12,10 +12,8 @@ from rest_framework.test import APIClient
 from audit_log.models import AuditLog
 from hrm.models import (Designation, Employee, EmployeeCompensation, EmployeeDesignationChange, SalaryComponent,
                         SalaryStructure, SalaryStructureLine)
-from hrm.payroll import preview_payroll, save_payroll
-from hrm.payroll_reports import payslip_document
-from hrm.payroll_workflow import transition_run
-from hrm.promotions import create_opening_designation
+from hrm.services.payroll import payslip_document, preview_payroll, save_payroll, transition_run
+from hrm.services.promotions import create_opening_designation
 
 
 @override_settings(TIME_ZONE='Asia/Dhaka')
@@ -59,7 +57,7 @@ class PromotionTests(TestCase):
         return self.client.get(reverse('hrm:promotion-detail', args=[entry_id])).data
 
     def test_records_and_audits_backdated_changes_with_the_original_predecessor(self):
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 5, 1)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 5, 1)):
             later = self.book(self.lead, '2026-04-01', recorded_by_id=self.viewer.pk)
             self.assertEqual(later.status_code, 201, later.data)
             earlier = self.book(self.senior, '2026-03-01')
@@ -84,12 +82,12 @@ class PromotionTests(TestCase):
             EmployeeDesignationChange.objects.filter(pk=later_id).update(remarks='rewrite')
 
     def test_employee_reads_and_edits_work_after_a_missed_scheduler_run(self):
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 2, 1)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 2, 1)):
             pending = self.book(self.senior, '2026-03-01')
             self.assertEqual(pending.status_code, 201, pending.data)
             self.assertEqual(pending.data['designation_change']['status'], 'Scheduled')
             self.assertEqual(self.client.get(self.employee_url).data['designation'], self.junior.pk)
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 3, 10)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 3, 10)):
             self.assertEqual(self.client.get(self.employee_url).data['designation'], self.senior.pk)
             employees = self.client.get(reverse('hrm:employee-list-view'), {'designation': self.senior.pk, 'q': 'Senior'})
             self.assertEqual(employees.data['count'], 1)
@@ -105,7 +103,7 @@ class PromotionTests(TestCase):
         self.assertEqual(AuditLog.objects.filter(resource='hrm.employeedesignationchange', action='applied').count(), 1)
 
     def test_corrections_cancellations_and_departures_preserve_history(self):
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 2, 1)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 2, 1)):
             original = self.book(self.senior, '2026-03-01').data['designation_change']
             edit = reverse('hrm:promotion-correction', args=[original['id']])
             self.assertEqual(self.client.post(edit, {'designation_id': None, 'remarks': ''}, format='json').status_code, 400)
@@ -116,7 +114,7 @@ class PromotionTests(TestCase):
             self.assertEqual(self.details(original['id'])['designation_name'], 'Senior')
             self.assertEqual(self.client.post(edit, {'designation_id': None, 'remarks': 'Duplicate'}, format='json').status_code, 409)
             scheduled = self.book(self.senior, '2026-04-01').data['designation_change']
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 3, 10)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 3, 10)):
             self.assertEqual(self.client.get(self.employee_url).data['designation'], self.lead.pk)
             cancel_url = reverse('hrm:promotion-correction', args=[correction_id])
             cancelled = self.client.post(cancel_url, {'designation_id': None, 'remarks': 'Change withdrawn'}, format='json')
@@ -153,7 +151,7 @@ class PromotionTests(TestCase):
                                          {'designation_id': None, 'remarks': 'Cancel'}, format='json').status_code, 403)
 
     def test_payroll_snapshots_the_last_payable_designation(self):
-        with patch('hrm.promotions.timezone.localdate', return_value=date(2026, 4, 1)):
+        with patch('hrm.services.promotions.timezone.localdate', return_value=date(2026, 4, 1)):
             self.assertEqual(self.book(self.senior, '2026-02-15').status_code, 201)
             self.assertEqual(self.book(self.lead, '2026-03-01').status_code, 201)
         structure = SalaryStructure.objects.create(code='promo-pay', name='Monthly', currency_id='BDT')

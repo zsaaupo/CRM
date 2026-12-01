@@ -9,9 +9,11 @@ from django.utils import timezone
 
 from audit_log.services.services import bulk_create_with_audit, record_activity
 
-from .attendance_policy import dates, effective_policy, holiday_dates, shift_for_date
-from .models import (ApprovedLeaveDay, AttendancePolicy, Employee, LeaveBalance, LeaveBalanceMovement, LeaveRequest,
-                     LeaveType, PayrollPeriod, PayrollRun, Payslip)
+from ..models import (
+    ApprovedLeaveDay, AttendancePolicy, Employee, LeaveBalance, LeaveBalanceMovement, LeaveRequest,
+    LeaveType, PayrollPeriod, PayrollRun, Payslip,
+)
+from .attendance import dates, effective_policy, holiday_dates, shift_for_date
 
 
 ZERO = Decimal('0.00')

@@ -18,7 +18,7 @@ from .models import (
 )
 from .permissions import (REVIEW_LEAVE_PERMISSION, VIEW_ALL_LEAVE_BALANCES, VIEW_LEAVE_PERMISSION, VIEW_PROMOTIONS,
                           check_employee_user_link, leave_requests_for_user)
-from .promotions import create_opening_designation, lock_employee, with_effective_designation
+from .services.promotions import create_opening_designation, lock_employee, with_effective_designation
 from .services import LeaveAlreadyReviewed, review_leave_request
 
 

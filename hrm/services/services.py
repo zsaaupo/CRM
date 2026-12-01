@@ -7,7 +7,7 @@ from rest_framework.exceptions import NotFound
 from common.serializers import AUDIT_FIELDS
 from common.views import RecordInUse
 from .leave_balances import approve_leave_days, lock_employees
-from .models import Employee, EmployeeCompensation, LeaveRequest, SalaryStructureLine
+from ..models import Employee, EmployeeCompensation, LeaveRequest, SalaryStructureLine
 
 
 def lock_salary_record(model, pk):

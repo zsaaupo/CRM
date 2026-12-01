@@ -6,9 +6,8 @@ from .page_views import (
     LeaveApplyPageView, LeaveBalanceAllocationPageView, LeaveBalanceListPageView,
     LeaveRequestDetailPageView, LeaveRequestListPageView, NoticeBoardPageView,
     PayrollAdjustmentDetailPageView, PayrollCalculationPageView, PayrollReportPageView, PayrollRunDetailPageView,
+    PromotionAddPageView, PromotionCorrectionPageView, PromotionDetailPageView, PromotionListPageView,
 )
-from .promotion_pages import (PromotionAddPageView, PromotionCorrectionPageView, PromotionDetailPageView,
-                              PromotionListPageView)
 
 
 app_name = 'hrm_pages'

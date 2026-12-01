@@ -1,6 +1,6 @@
 from django.urls import path
 
-from hrm.payroll_reports import PayslipPDFAPIView
+from hrm.api_views import PayslipPDFAPIView
 from .analytics_catalog import ANALYTICS_REPORTS
 from .page_views import AnalyticsReportPage
 from .views import PackingSlipPDFAPIView, PurchasePDFAPIView, QuotationPDFAPIView, SalePDFAPIView, TransferPDFAPIView

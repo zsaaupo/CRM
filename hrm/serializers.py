@@ -1,18 +1,26 @@
+from decimal import localcontext
+
 from django.db import transaction
 from django.db.models import F, Q
+from django.db.models.functions import Trim, Upper
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from audit_log.services.services import bulk_create_with_audit
+from common.csv_files import MAX_CSV_ERRORS, read_csv_rows
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from common.views import RecordInUse
 from inventory.models import Currency
+from .services.attendance import ATTENDANCE_OPTIONAL_COLUMNS, ATTENDANCE_REQUIRED_COLUMNS, classify_attendance
 from .models import (
-    Attendance, AttendancePolicy, Department, Designation, Employee, EmployeeAttendanceStatus, EmployeeScheduleAssignment,
-    EmployeeCompensation, EmployeeStatus, EmploymentType, Holiday, HRMLookup, LeaveRequest, LeaveType,
-    SalaryComponent, SalaryStructure, SalaryStructureLine, WorkSchedule,
+    Attendance, AttendancePolicy, Department, Designation, Employee, EmployeeAttendanceStatus, EmployeeLoan,
+    EmployeeScheduleAssignment, EmployeeCompensation, EmployeeStatus, EmploymentType, Holiday, HRMLookup,
+    LeaveRequest, LeaveType, LoanInstallment, PayrollAdjustment, PayrollDeductionRule, Payslip, SalaryComponent,
+    SalaryStructure, SalaryStructureLine, WorkSchedule,
 )
-from .permissions import REVIEW_LEAVE_PERMISSION, check_employee_user_link
-from .promotions import create_opening_designation, with_effective_designation
+from .services.payroll import money, round_money
+from .permissions import PAYROLL_DETAIL, REVIEW_LEAVE_PERMISSION, check_employee_user_link
+from .services.promotions import create_opening_designation, with_effective_designation
 from .services import check_basic_salary_line_removal, lock_salary_record
 
 
@@ -448,3 +456,152 @@ class SalaryStructureLineFilterSerializer(serializers.Serializer):
 class EmployeeCompensationFilterSerializer(AttendanceDateFilterSerializer):
     employee = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     salary_structure = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+
+
+# ==============================================================================
+# Attendance CSV Import (merged from attendance_import.py)
+# ==============================================================================
+
+def _attendance_row_data(row, employee_ids):
+    employee_id = employee_ids.get(row['employee_code'].upper())
+    if employee_id is None:
+        raise serializers.ValidationError({'employee_code': ['Enter the code of a current employee.']})
+    data = {'employee': employee_id, 'work_date': row['work_date']}
+    data.update({column: row[column] for column in ATTENDANCE_OPTIONAL_COLUMNS if row.get(column)})
+    serializer = AttendanceSerializer(data=data)
+    serializer.is_valid(raise_exception=True)
+    return serializer.validated_data
+
+
+class AttendanceCSVImportSerializer(serializers.Serializer):
+    file = serializers.FileField(write_only=True)
+
+    def validate_file(self, upload):
+        return read_csv_rows(upload, ATTENDANCE_REQUIRED_COLUMNS, optional=ATTENDANCE_OPTIONAL_COLUMNS, row_label='attendance')
+
+    @transaction.atomic
+    def create(self, validated_data):
+        rows = validated_data['file']
+        actor = validated_data['actor'].get_username()
+        codes = {row['employee_code'].upper() for _, row in rows if row['employee_code']}
+        employees = Employee.objects.annotate(csv_code=Upper(Trim('employee_code'))).filter(csv_code__in=codes)
+        # Use the same employee lock as manual attendance writes, including on SQLite.
+        employees.update(updated_at=F('updated_at'))
+        employee_ids = dict(employees.values_list('csv_code', 'pk'))
+        records, errors, seen = [], [], {}
+        for line, row in rows:
+            try:
+                data = _attendance_row_data(row, employee_ids)
+                key = (data['employee'].pk, data['work_date'])
+                if key in seen:
+                    raise serializers.ValidationError({
+                        'work_date': [f'This employee and work date are already listed on row {seen[key]}.'],
+                    })
+            except serializers.ValidationError as exc:
+                details = ' '.join(f'{field.replace("_", " ")}: {" ".join(messages)}'
+                                   for field, messages in exc.detail.items())
+                errors.append(f'Row {line}: {details}')
+                if len(errors) == MAX_CSV_ERRORS:
+                    break
+            else:
+                seen[key] = line
+                records.append(Attendance(**data, create_by=actor, modified_by=actor))
+        if errors:
+            raise serializers.ValidationError({'file': errors})
+        for record in records:
+            classify_attendance(record)
+        bulk_create_with_audit(Attendance.objects, records)
+        return {'imported_count': len(records)}
+
+
+# ==============================================================================
+# Payroll Inputs (merged from payroll_inputs.py)
+# ==============================================================================
+
+class PayrollAdjustmentSerializer(CatalogSerializer):
+    currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
+    amount = serializers.DecimalField(max_digits=18, decimal_places=4, required=False, allow_null=True)
+    employee_name = serializers.CharField(source='employee.full_name', read_only=True)
+    component_name = serializers.CharField(source='component.name', read_only=True)
+    source_name = serializers.CharField(source='get_source_display', read_only=True)
+    status_name = serializers.CharField(source='get_status_display', read_only=True)
+    reviewed_by = serializers.SlugRelatedField(slug_field='username', read_only=True)
+    is_locked = serializers.SerializerMethodField()
+
+    def get_is_locked(self, record):
+        return record.status != PayrollAdjustment.Status.DRAFT
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get('request')
+        if not request or not request.user.has_perms(PAYROLL_DETAIL):
+            fields['correction_of'].queryset = Payslip.objects.none()
+        return fields
+
+    def validate(self, attrs):
+        source = attrs.get('source', getattr(self.instance, 'source', PayrollAdjustment.Source.MANUAL))
+        if source == PayrollAdjustment.Source.OVERTIME:
+            keys = ('overtime_minutes', 'hourly_rate', 'multiplier')
+            values = [attrs.get(key, getattr(self.instance, key, None)) for key in keys]
+            if not all(values):
+                raise serializers.ValidationError({'overtime_minutes': 'Enter minutes, hourly rate, and multiplier.'})
+            minutes, hourly_rate, multiplier = values
+            with localcontext() as ctx:
+                ctx.prec = 50
+                attrs['amount'] = self.fields['amount'].run_validation(round_money(minutes * hourly_rate * multiplier / 60))
+        if attrs.get('amount', getattr(self.instance, 'amount', None)) is None:
+            raise serializers.ValidationError({'amount': 'Enter an amount.'})
+        return super().validate(attrs)
+
+    class Meta:
+        model = PayrollAdjustment
+        fields = ['id', 'employee', 'employee_name', 'currency', 'component', 'component_name', 'effective_on',
+                  'source', 'source_name', 'amount', 'reason', 'overtime_minutes', 'hourly_rate', 'multiplier',
+                  'correction_of', 'status', 'status_name', 'is_locked', 'reviewed_by', 'reviewed_at', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'status', 'reviewed_at']
+
+
+class PayrollDeductionRuleSerializer(CatalogSerializer):
+    salary_structure_name = serializers.CharField(source='salary_structure.name', read_only=True)
+    component_name = serializers.CharField(source='component.name', read_only=True)
+    method_name = serializers.CharField(source='get_method_display', read_only=True)
+
+    class Meta:
+        model = PayrollDeductionRule
+        fields = ['id', 'salary_structure', 'salary_structure_name', 'component', 'component_name', 'method',
+                  'method_name', 'value', 'effective_from', 'effective_to', 'reference', *AUDIT_FIELDS[1:]]
+        read_only_fields = AUDIT_FIELDS
+
+
+class EmployeeLoanSerializer(CatalogSerializer):
+    currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
+    employee_name = serializers.CharField(source='employee.full_name', read_only=True)
+    balance = serializers.SerializerMethodField()
+
+    def get_balance(self, loan):
+        return money(loan.principal - sum(row.amount for row in loan.installments.all() if row.recovered_line_id))
+
+    class Meta:
+        model = EmployeeLoan
+        fields = ['id', 'employee', 'employee_name', 'currency', 'reference', 'principal', 'balance', 'disbursed_on',
+                  'notes', *AUDIT_FIELDS[1:]]
+        read_only_fields = AUDIT_FIELDS
+
+
+class LoanInstallmentSerializer(CatalogSerializer):
+    loan_reference = serializers.CharField(source='loan.reference', read_only=True)
+    currency = serializers.CharField(source='loan.currency_id', read_only=True)
+    recovered = serializers.SerializerMethodField()
+
+    def validate_month(self, value):
+        if value.day != 1:
+            raise serializers.ValidationError('Use the first day of the payroll month.')
+        return value
+
+    def get_recovered(self, row):
+        return row.recovered_line_id is not None
+
+    class Meta:
+        model = LoanInstallment
+        fields = ['id', 'loan', 'loan_reference', 'currency', 'month', 'amount', 'recovered', 'recovered_at', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'recovered_at']

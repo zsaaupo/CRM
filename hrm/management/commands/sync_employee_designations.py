@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 
-from hrm.promotions import sync_due_designations
+from hrm.services.promotions import sync_due_designations
 
 
 class Command(BaseCommand):

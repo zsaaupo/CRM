@@ -404,7 +404,7 @@ class Attendance(TimeStampedModel):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        from .attendance_policy import classify_attendance
+        from .services.attendance import classify_attendance
 
         fields = kwargs.get('update_fields')
         if fields is None or set(fields) & {'employee', 'employee_id', 'work_date', 'check_in', 'check_out', 'status', 'status_id'}:

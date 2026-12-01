@@ -5,6 +5,7 @@ from .api_views import (
     AttendanceDetailAPIView, AttendanceFormOptionsAPIView, AttendanceImportAPIView, AttendanceListAPIView,
     AttendanceListCreateAPIView, AttendancePolicyDetailAPIView, AttendancePolicyListAPIView,
     AttendancePolicyListCreateAPIView, AttendancePolicyOptionsAPIView, AttendancePolicyUpdateAPIView, AttendanceUpdateAPIView,
+    CorrectionOptionsAPIView,
     DepartmentDetailAPIView, DepartmentListAPIView, DepartmentListCreateAPIView, DepartmentUpdateAPIView,
     DesignationDetailAPIView, DesignationListAPIView, DesignationListCreateAPIView, DesignationUpdateAPIView,
     EmployeeAttendanceStatusDetailAPIView, EmployeeAttendanceStatusListAPIView,
@@ -18,31 +19,33 @@ from .api_views import (
     EmployeeStatusDetailAPIView, EmployeeStatusListAPIView, EmployeeStatusListCreateAPIView, EmployeeStatusUpdateAPIView,
     EmploymentTypeDetailAPIView, EmploymentTypeListAPIView, EmploymentTypeListCreateAPIView, EmploymentTypeUpdateAPIView,
     HolidayDetailAPIView, HolidayListAPIView, HolidayListCreateAPIView, HolidayUpdateAPIView,
+    InputDetailAPIView, InputListCreateAPIView, InputUpdateAPIView,
+    LeaveBalanceAllocationAPIView, LeaveBalanceListAPIView,
     LeaveRequestDetailAPIView, LeaveRequestListAPIView, LeaveRequestListCreateAPIView, LeaveRequestOptionsAPIView,
     LeaveRequestReviewAPIView, LeaveTypeDetailAPIView, LeaveTypeListAPIView, LeaveTypeListCreateAPIView,
     LeaveTypeUpdateAPIView,
+    NoticeListCreateAPIView, NoticeOptionsAPIView, NoticeRemoveAPIView,
+    PayrollAdjustmentReviewAPIView, PayrollCalculateAPIView, PayrollInputOptionsAPIView, PayrollOptionsAPIView,
+    PayrollPreviewAPIView, PayrollReportAPIView, PayrollRunDetailAPIView, PayrollRunListAPIView,
+    PayrollRunTransitionAPIView, PromotionCorrectionAPIView, PromotionDetailAPIView, PromotionListCreateAPIView,
+    PromotionOptionsAPIView,
     SalaryComponentDetailAPIView, SalaryComponentListAPIView, SalaryComponentListCreateAPIView,
     SalaryComponentUpdateAPIView, SalaryFormOptionsAPIView,
+    SalaryPaymentCreateAPIView, SalaryPaymentResolveAPIView,
     SalaryStructureDetailAPIView, SalaryStructureListAPIView, SalaryStructureListCreateAPIView,
     SalaryStructureLineDetailAPIView, SalaryStructureLineListAPIView, SalaryStructureLineListCreateAPIView,
     SalaryStructureLineUpdateAPIView, SalaryStructureUpdateAPIView,
     WorkScheduleDetailAPIView, WorkScheduleListAPIView, WorkScheduleListCreateAPIView, WorkScheduleUpdateAPIView,
 )
+from common.views import BaseListAPIView
 from .models import (
-    Attendance, EmployeeCompensation, EmployeeScheduleAssignment, Holiday, SalaryComponent, SalaryStructure,
-    SalaryStructureLine,
+    Attendance, EmployeeCompensation, EmployeeLoan, EmployeeScheduleAssignment, Holiday, LoanInstallment,
+    PayrollAdjustment, PayrollDeductionRule, SalaryComponent, SalaryStructure, SalaryStructureLine,
 )
-from .notice_api import NoticeListCreateAPIView, NoticeOptionsAPIView, NoticeRemoveAPIView
-from .promotion_api import (CorrectionOptionsAPIView, PromotionCorrectionAPIView, PromotionDetailAPIView,
-                            PromotionListCreateAPIView, PromotionOptionsAPIView)
-from .leave_balance_api import LeaveBalanceAllocationAPIView, LeaveBalanceListAPIView
-from .payroll_api import (
-    PayrollCalculateAPIView, PayrollOptionsAPIView, PayrollPreviewAPIView, PayrollRunDetailAPIView, PayrollRunListAPIView,
-    PayrollRunTransitionAPIView, SalaryPaymentCreateAPIView, SalaryPaymentResolveAPIView,
+from .services.payroll import RUN_ACTIONS
+from .serializers import (
+    EmployeeLoanSerializer, LoanInstallmentSerializer, PayrollAdjustmentSerializer, PayrollDeductionRuleSerializer,
 )
-from .payroll_inputs import PayrollAdjustmentReviewAPIView, input_urls
-from .payroll_reports import PayrollReportAPIView
-from .payroll_workflow import RUN_ACTIONS
 
 
 app_name = 'hrm'
@@ -172,6 +175,34 @@ urlpatterns = [
     path('payroll-adjustments/<int:pk>/review/', PayrollAdjustmentReviewAPIView.as_view(), name='payroll-adjustment-review'),
     path('payroll-reports/', PayrollReportAPIView.as_view(), name='payroll-report'),
 ]
+def input_urls(resources):
+    serializers_by_model = {
+        PayrollAdjustment: (PayrollAdjustmentSerializer, PayrollAdjustment.objects.select_related('employee', 'component', 'reviewed_by'),
+                            ['employee__full_name', 'component__name', 'reason', 'source']),
+        PayrollDeductionRule: (PayrollDeductionRuleSerializer, PayrollDeductionRule.objects.select_related('salary_structure', 'component'),
+                               ['salary_structure__name', 'component__name', 'reference']),
+        EmployeeLoan: (EmployeeLoanSerializer, EmployeeLoan.objects.select_related('employee').prefetch_related('installments'),
+                       ['reference', 'employee__full_name']),
+        LoanInstallment: (LoanInstallmentSerializer, LoanInstallment.objects.select_related('loan'), ['loan__reference']),
+    }
+    routes = []
+    for resource in resources:
+        serializer, queryset, fields = serializers_by_model[resource.model]
+        common = {'queryset': queryset, 'serializer_class': serializer}
+        listing = {**common, 'search_fields': fields, 'ordering': resource.model._meta.ordering}
+        routes += [
+            path(f'{resource.path}/', InputListCreateAPIView.as_view(**listing, response_key=resource.key.replace('-', '_')),
+                 name=f'{resource.key}-list'),
+            path(f'{resource.path}/list/', BaseListAPIView.as_view(**listing), name=f'{resource.key}-list-view'),
+            path(f'{resource.path}/options/', PayrollInputOptionsAPIView.as_view(model=resource.model), name=f'{resource.key}-options'),
+            path(f'{resource.path}/<int:pk>/options/', PayrollInputOptionsAPIView.as_view(model=resource.model),
+                 name=f'{resource.key}-edit-options'),
+            path(f'{resource.path}/<int:pk>/', InputDetailAPIView.as_view(**common), name=f'{resource.key}-detail'),
+            path(f'{resource.path}/<int:pk>/update/', InputUpdateAPIView.as_view(**common), name=f'{resource.key}-update'),
+        ]
+    return routes
+
+
 urlpatterns += [path(f'payroll-runs/<int:pk>/{action}/', PayrollRunTransitionAPIView.as_view(action=action),
                      name=f'payroll-run-{action}') for action in RUN_ACTIONS]
 urlpatterns += input_urls((*PAYROLL_INPUT_RESOURCES, *LOAN_RESOURCES))

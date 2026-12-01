@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from hrm.leave_balances import prepare_leave_balances
+from hrm.services.leave_balances import prepare_leave_balances
 
 
 class Command(BaseCommand):

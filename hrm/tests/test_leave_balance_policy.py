@@ -12,15 +12,13 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from hrm.leave_balances import BalancePlan, allocate_leave_balances, reconcile_approved_leave
+from hrm.services.leave_balances import BalancePlan, allocate_leave_balances, reconcile_approved_leave
 from hrm.models import (
     ApprovedLeaveDay, Attendance, AttendancePolicy, Employee, EmployeeCompensation, EmployeeScheduleAssignment,
     Holiday, LeaveBalance, LeaveBalanceMovement, LeaveRequest, LeaveType, PayrollPeriod, PayrollRun,
     SalaryComponent, SalaryStructure, SalaryStructureLine, WorkSchedule,
 )
-from hrm.payroll import preview_payroll, save_payroll
-from hrm.payroll_reports import payslip_document
-from hrm.payroll_workflow import transition_run
+from hrm.services.payroll import payslip_document, preview_payroll, save_payroll, transition_run
 from hrm.services import review_leave_request
 
 
@@ -52,7 +50,7 @@ class LeaveBalancePolicyTests(TestCase):
         return timezone.make_aware(datetime.combine(day, time(hours, minutes)))
 
     def test_allocation_idempotency_and_march_31_carry(self):
-        with patch('hrm.leave_balances.timezone.localdate', return_value=date(2026, 1, 1)):
+        with patch('hrm.services.leave_balances.timezone.localdate', return_value=date(2026, 1, 1)):
             call_command('allocate_leave_balances', year=2025, verbosity=0)
             prior = LeaveBalance.objects.get(year=2025)
             LeaveBalance.objects.filter(pk=prior.pk).update(annual_used_days=12, carried_days=5)
@@ -77,7 +75,7 @@ class LeaveBalancePolicyTests(TestCase):
         self.assertEqual(client.post(reverse('hrm:allocate-leave-balances'), {'year': 2026}).status_code, 403)
 
     def test_cross_year_approval_order_overlap_and_atomic_balances(self):
-        with patch('hrm.leave_balances.timezone.localdate', return_value=date(2026, 1, 1)):
+        with patch('hrm.services.leave_balances.timezone.localdate', return_value=date(2026, 1, 1)):
             allocate_leave_balances(2025, 'scheduler')
             allocate_leave_balances(2026, 'scheduler', finalize_carry=True)
         Holiday.objects.create(name='New year', date=date(2026, 1, 1))

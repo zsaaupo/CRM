@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from audit_log.services.services import record_activity
 
-from .models import Designation, Employee, EmployeeDesignationChange
+from ..models import Designation, Employee, EmployeeDesignationChange
 
 
 HISTORY = EmployeeDesignationChange.Kind
