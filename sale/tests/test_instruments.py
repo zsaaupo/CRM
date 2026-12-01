@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from accounting.models import GiftCardLiabilityEntry
 from common.models import TradeStatus
 from inventory.models import Currency
-from sale.instruments import Kind, consume_coupon, issue_card, move_card
+from sale.services import Kind, consume_coupon, issue_card, move_card
 from sale.models import Coupon, GiftCard, SalesOrder, SalesReturn
 
 

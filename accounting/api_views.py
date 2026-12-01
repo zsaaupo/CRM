@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BasePagination
-from sale.returns import completed_orders
+from sale.services import completed_orders
 from warehouse.scope import (
     WarehouseScopeAPIMixin, WarehouseScopedSerializerMixin, lock_warehouse_scope, scoped_queryset, warehouse_scope,
 )

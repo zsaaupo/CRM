@@ -1,17 +1,15 @@
 from django.urls import path
-from . import instrument_views
-from .pos_views import POSPage
 
 from accounting.page_views import SalesPaymentListPageView
 
-from .chalan_pages import (ChalanCreatePageView, ChalanDetailPageView, ChalanEditPageView, ChalanListPageView,
-                           PackingSlipListPageView)
-from .delivery_pages import (CourierCreatePageView, CourierEditPageView, CourierListPageView, DeliveryAssignmentPageView,
-                             DeliveryDetailPageView, DeliveryListPageView)
 from .page_views import (
-    QuotationCreatePageView, QuotationDetailPageView, QuotationEditPageView, QuotationListPageView,
-    SalesCreatePageView, SalesDetailPageView, SalesEditPageView, SalesImportPageView, SalesListPageView,
-    SalesReturnCreatePageView, SalesReturnDetailPageView, SalesReturnEditPageView, SalesReturnListPageView,
+    ChalanCreatePageView, ChalanDetailPageView, ChalanEditPageView, ChalanListPageView,
+    CourierCreatePageView, CourierEditPageView, CourierListPageView, DeliveryAssignmentPageView,
+    DeliveryDetailPageView, DeliveryListPageView, GiftCardDetailPage, InstrumentPage, POSPage,
+    PackingSlipListPageView, QuotationCreatePageView, QuotationDetailPageView, QuotationEditPageView,
+    QuotationListPageView, SalesCreatePageView, SalesDetailPageView, SalesEditPageView, SalesImportPageView,
+    SalesListPageView, SalesReturnCreatePageView, SalesReturnDetailPageView, SalesReturnEditPageView,
+    SalesReturnListPageView, card_image,
 )
 
 
@@ -19,10 +17,10 @@ app_name = 'sale_pages'
 
 urlpatterns = [
     path('pos/', POSPage.as_view(), name='pos'),
-    path('coupons/', instrument_views.InstrumentPage.as_view(is_card=False), name='coupons'),
-    path('gift-cards/', instrument_views.InstrumentPage.as_view(), name='gift-cards'),
-    path('gift-cards/<int:pk>/', instrument_views.GiftCardDetailPage.as_view(), name='gift-card-detail'),
-    path('gift-cards/<int:pk>/card.png', instrument_views.card_image, name='gift-card-image'),
+    path('coupons/', InstrumentPage.as_view(is_card=False), name='coupons'),
+    path('gift-cards/', InstrumentPage.as_view(), name='gift-cards'),
+    path('gift-cards/<int:pk>/', GiftCardDetailPage.as_view(), name='gift-card-detail'),
+    path('gift-cards/<int:pk>/card.png', card_image, name='gift-card-image'),
     path('sales-orders/<int:pk>/edit/', SalesEditPageView.as_view(), name='edit-sale'),
     path('sales-orders/', SalesListPageView.as_view(), name='sale-list'),
     path('sales-orders/add/', SalesCreatePageView.as_view(), name='create-sale'),

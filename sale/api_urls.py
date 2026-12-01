@@ -1,42 +1,39 @@
 from django.urls import path
-from . import instrument_views
-from . import pos_views
 
 from .api_views import (
+    ChalanDetailAPIView, ChalanListAPIView, ChalanListCreateAPIView, ChalanOptionsAPIView, ChalanUpdateAPIView,
+    CourierDetailAPIView, CourierListCreateAPIView, DeliveryAssignmentAPIView, DeliveryDetailAPIView,
+    DeliveryListAPIView, DeliveryTransitionAPIView, PackingSlipGenerateAPIView, PackingSlipListAPIView,
     QuotationActionAPIView, QuotationDetailAPIView, QuotationListCreateAPIView, QuotationOptionsAPIView,
+    SaleCompleteAPIView, SalesEditOptionsAPIView, SalesImportOptionsAPIView, SalesOptionsAPIView,
     SalesOrderDetailAPIView, SalesOrderImportAPIView, SalesOrderItemDetailAPIView, SalesOrderItemListAPIView,
     SalesOrderItemListCreateAPIView, SalesOrderItemUpdateAPIView, SalesOrderListAPIView,
-    SalesEditOptionsAPIView, SalesImportOptionsAPIView, SalesOptionsAPIView, SalesOrderListCreateAPIView,
-    SalesOrderUpdateAPIView, SaleCompleteAPIView,
+    SalesOrderListCreateAPIView, SalesOrderUpdateAPIView, SalesReturnCompleteAPIView, SalesReturnDetailAPIView,
+    SalesReturnListAPIView, SalesReturnListCreateAPIView, SalesReturnOptionsAPIView, SalesReturnUpdateAPIView,
+    catalog, collection, customers, history, manage_instrument, quote, ticket_detail, validate_instrument,
+    write_ticket,
 )
-from .chalan_api import (ChalanDetailAPIView, ChalanListAPIView, ChalanListCreateAPIView,
-                         ChalanOptionsAPIView, ChalanUpdateAPIView)
-from .delivery_api import (CourierDetailAPIView, CourierListCreateAPIView, DeliveryAssignmentAPIView,
-                           DeliveryDetailAPIView, DeliveryListAPIView, DeliveryTransitionAPIView)
-from .packing_slip_api import PackingSlipGenerateAPIView, PackingSlipListAPIView
 from .permissions import CHALAN_EDIT
-from .return_api import (SalesReturnCompleteAPIView, SalesReturnDetailAPIView, SalesReturnListAPIView,
-                         SalesReturnListCreateAPIView, SalesReturnOptionsAPIView, SalesReturnUpdateAPIView)
 
 
 app_name = 'sale'
 
 urlpatterns = [
-    path('pos/catalog/', pos_views.catalog, name='pos-catalog'),
-    path('pos/customers/', pos_views.customers, name='pos-customers'),
-    path('pos/quote/', pos_views.quote, name='pos-quote'),
-    path('pos/draft/', pos_views.write_ticket, {'checkout': False}, name='pos-draft'),
-    path('pos/checkout/', pos_views.write_ticket, {'checkout': True}, name='pos-checkout'),
-    path('pos/history/', pos_views.history, name='pos-history'),
-    path('pos/tickets/<uuid:key>/', pos_views.ticket_detail, name='pos-ticket'),
-    path('coupons/', instrument_views.collection, {'is_card': False}, name='coupons'),
-    path('gift-cards/', instrument_views.collection, {'is_card': True}, name='gift-cards'),
-    path('coupons/validate/', instrument_views.validate_instrument, {'is_card': False}, name='coupon-validate'),
-    path('gift-cards/validate/', instrument_views.validate_instrument, {'is_card': True}, name='gift-card-validate'),
-    path('coupons/deactivate/', instrument_views.manage_instrument, {'is_card': False, 'action': 'deactivate'}, name='coupon-deactivate'),
-    path('gift-cards/deactivate/', instrument_views.manage_instrument, {'is_card': True, 'action': 'deactivate'}, name='gift-card-deactivate'),
-    path('gift-cards/<int:pk>/recharge/', instrument_views.manage_instrument, {'is_card': True, 'action': 'recharge'}, name='gift-card-recharge'),
-    path('gift-cards/<int:pk>/expiry/', instrument_views.manage_instrument, {'is_card': True, 'action': 'expiry'}, name='gift-card-expiry'),
+    path('pos/catalog/', catalog, name='pos-catalog'),
+    path('pos/customers/', customers, name='pos-customers'),
+    path('pos/quote/', quote, name='pos-quote'),
+    path('pos/draft/', write_ticket, {'checkout': False}, name='pos-draft'),
+    path('pos/checkout/', write_ticket, {'checkout': True}, name='pos-checkout'),
+    path('pos/history/', history, name='pos-history'),
+    path('pos/tickets/<uuid:key>/', ticket_detail, name='pos-ticket'),
+    path('coupons/', collection, {'is_card': False}, name='coupons'),
+    path('gift-cards/', collection, {'is_card': True}, name='gift-cards'),
+    path('coupons/validate/', validate_instrument, {'is_card': False}, name='coupon-validate'),
+    path('gift-cards/validate/', validate_instrument, {'is_card': True}, name='gift-card-validate'),
+    path('coupons/deactivate/', manage_instrument, {'is_card': False, 'action': 'deactivate'}, name='coupon-deactivate'),
+    path('gift-cards/deactivate/', manage_instrument, {'is_card': True, 'action': 'deactivate'}, name='gift-card-deactivate'),
+    path('gift-cards/<int:pk>/recharge/', manage_instrument, {'is_card': True, 'action': 'recharge'}, name='gift-card-recharge'),
+    path('gift-cards/<int:pk>/expiry/', manage_instrument, {'is_card': True, 'action': 'expiry'}, name='gift-card-expiry'),
     path('sales-orders/complete/', SaleCompleteAPIView.as_view(), name='sales-order-complete'),
     path('sales-orders/edit-options/', SalesEditOptionsAPIView.as_view(), name='sales-edit-options'),
     path('sales-orders/options/', SalesOptionsAPIView.as_view(), name='sale-options'),

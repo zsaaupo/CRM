@@ -1,51 +1,66 @@
-from django.conf import settings
-from django.db import OperationalError, transaction
+from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Prefetch
 from django.db.models.deletion import ProtectedError
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
+from rest_framework import serializers, status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import GenericAPIView
 from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounting.services import available_payment_accounts, payment_account_options
-from common.models import TradeStatus
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
-from inventory.models import Currency
-from people.models import Party
-from warehouse.models import WareHouse
-from warehouse.scope import (
-    WarehouseScopeAPIMixin, WarehouseScopedSerializerMixin, lock_warehouse_scope, scoped_queryset,
-    warehouse_scope, warehouse_scope_options,
-)
 from account.permissions import has_role_permissions
+from common.error_response import error_response
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
+from people.models import Party
+from warehouse.scope import HasWarehouseAccess, WarehouseScopeAPIMixin, lock_warehouse_scope, scoped_queryset, warehouse_scope
 
-from .catalog_options import sales_currency_options, sales_product_options
-from .imports import SalesOrderCSVImportSerializer, sale_csv_template
-from .models import SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, quotation_valid_until
-from .services import (
-    ACTION_PERMISSIONS, ITEM_VIEW, QUOTE_ADD, QUOTE_DETAIL, QuotationBusy, SaleBusy, Status,
-    apply_quotation_action, available_actions, complete_sale, delete_order, lock_order,
-    lock_quotation, require_draft, require_permissions,
+from .forms import AmountForm, CouponForm, ExpiryForm, GiftCardForm
+from .models import Chalan, ChalanItem, Courier, Delivery, DeliveryStatus, GiftCard, PackingSlip, SalesOrder, SalesOrderItem, SalesQuotation, SalesReturn, SalesReturnItem
+from .permissions import (
+    ACTION_PERMISSIONS, CHALAN_ADD, CHALAN_ITEM_VIEW, CHALAN_VIEW, DELIVERY_ASSIGN, DELIVERY_CHANGE, DELIVERY_VIEW,
+    PACKING_SLIP_GENERATE, PACKING_SLIP_VIEW, POS_PERMS, QUOTE_ADD, QUOTE_DETAIL, RETURN_CREATE, RETURN_EDIT,
+    RETURN_WRITE, SALES_ADD_PERMISSIONS,
 )
 from .serializers import (
-    SalesOrderCreateSerializer, SalesOrderDetailSerializer, SalesOrderItemFilterSerializer,
-    SalesOrderItemSerializer, SalesOrderLineSerializer, SalesOrderSerializer, SaleCompleteSerializer, replace_sales_lines,
+    CartInput, ChalanDetailSerializer, ChalanSerializer, ChalanWriteSerializer, CheckoutInput, CourierSerializer,
+    DeliveryAssignmentSerializer, DeliveryDetailSerializer, DeliverySerializer, DeliveryTransitionSerializer,
+    PackingSlipSerializer, QuotationDetailSerializer, QuotationSerializer, QuotationWriteSerializer,
+    ReturnCompleteSerializer, SaleCompleteSerializer, SalesOrderCSVImportSerializer, SalesOrderCreateSerializer,
+    SalesOrderDetailSerializer, SalesOrderItemFilterSerializer, SalesOrderItemSerializer, SalesOrderSerializer,
+    SalesReturnDetailSerializer, SalesReturnSerializer, SalesReturnWriteSerializer, TicketInput, validate_input,
+)
+from .services import (
+    QuotationBusy, ReturnBusy, SaleBusy, apply_quotation_action, assign_delivery, cancel_pos_ticket, card_data,
+    chalan_form_options, complete_return, complete_sale, coupon_data, coupon_discount, deactivate_instruments,
+    delete_chalan, delete_order, delete_quotation, delete_sales_return, export_instruments_table, generate_packing_slip,
+    get_pos_ticket, has_instrument_permission, insert_coded, is_lock_or_deadlock, issue_card, list_instruments,
+    lock_chalan, lock_order, manage_gift_card_action, pos_catalog, pos_customers, pos_history, pos_quote,
+    require_instrument_permission, sale_csv_template, sales_form_options, sales_return_options, save_ticket,
+    scoped_returns, ticket_info, transition_delivery, update_delivery, validate_card,
 )
 
 
-SALE_ADD_PERMISSIONS = ('sale.add_salesorder', 'sale.add_salesorderitem')
+class ConcurrencyConflictMixin:
+    busy_exception = SaleBusy
 
-
-class SalesConcurrencyMixin:
     def handle_exception(self, exc):
-        if isinstance(exc, OperationalError) and ('locked' in str(exc).lower() or 'deadlock' in str(exc).lower()):
-            exc = SaleBusy()
+        if isinstance(exc, OperationalError) and is_lock_or_deadlock(exc):
+            exc = self.busy_exception()
         return super().handle_exception(exc)
+
+
+# Sales orders
+
+
+class SalesConcurrencyMixin(ConcurrencyConflictMixin):
+    busy_exception = SaleBusy
 
 
 class SalesOrderListCreateAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin, BaseListCreateAPIView):
@@ -67,7 +82,7 @@ class SalesOrderListCreateAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin,
 
 
 class SalesOrderImportAPIView(SalesOrderListCreateAPIView):
-    required_permissions = SALE_ADD_PERMISSIONS
+    required_permissions = SALES_ADD_PERMISSIONS
     serializer_class = SalesOrderCSVImportSerializer
     parser_classes = [MultiPartParser]
 
@@ -117,20 +132,20 @@ class SalesOrderItemQuerysetMixin:
 
 
 class SalesOrderItemListCreateAPIView(SalesConcurrencyMixin, SalesOrderItemQuerysetMixin, WarehouseScopeAPIMixin, BaseListCreateAPIView):
-    warehouse_lookup = "sales_order__warehouse_id"
+    warehouse_lookup = 'sales_order__warehouse_id'
     serializer_class = SalesOrderItemSerializer
     queryset = SalesOrderItem.objects.select_related('sales_order', 'product', 'unit')
     response_key = 'sales_order_item'
 
 
 class SalesOrderItemListAPIView(SalesConcurrencyMixin, SalesOrderItemQuerysetMixin, WarehouseScopeAPIMixin, BaseListAPIView):
-    warehouse_lookup = "sales_order__warehouse_id"
+    warehouse_lookup = 'sales_order__warehouse_id'
     serializer_class = SalesOrderItemSerializer
     queryset = SalesOrderItemListCreateAPIView.queryset
 
 
 class SalesOrderItemDetailAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin, BaseDetailAPIView):
-    warehouse_lookup = "sales_order__warehouse_id"
+    warehouse_lookup = 'sales_order__warehouse_id'
     serializer_class = SalesOrderItemSerializer
     queryset = SalesOrderItemListCreateAPIView.queryset
 
@@ -141,7 +156,7 @@ class SalesOrderItemDetailAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin,
 
 
 class SalesOrderItemUpdateAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin, BaseUpdateAPIView):
-    warehouse_lookup = "sales_order__warehouse_id"
+    warehouse_lookup = 'sales_order__warehouse_id'
     serializer_class = SalesOrderItemSerializer
     queryset = SalesOrderItemListCreateAPIView.queryset
 
@@ -167,35 +182,20 @@ class SaleCompleteAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin, BaseAPI
 class SalesOptionsAPIView(SalesConcurrencyMixin, WarehouseScopeAPIMixin, BaseAPIMixin, APIView):
     """Reference data for sale creation without catalog management permissions."""
 
-    required_permissions = SALE_ADD_PERMISSIONS
+    required_permissions = SALES_ADD_PERMISSIONS
     http_method_names = ['get', 'head', 'options']
     customer_queryset = Party.objects.filter(is_customer=True)
     include_payment_accounts = True
     include_products = True
 
     def get(self, request):
-        options = {
-            'base_currency': settings.INVENTORY_BASE_CURRENCY,
-            'warehouse_scope': warehouse_scope_options(request.user),
-            'customer': [
-                {'value': row.pk, 'label': f'{row.name} ({row.code})', 'address': row.address}
-                for row in self.customer_queryset.order_by('name', 'pk')
-            ],
-            'warehouse': [
-                {'value': row.pk, 'label': row.name}
-                for row in scoped_queryset(WareHouse.objects.filter(is_active=True), warehouse_scope(request.user), 'pk').order_by('name', 'pk')
-            ],
-            'currency': sales_currency_options(),
-            'status': [
-                {'value': row.code, 'label': row.name}
-                for row in TradeStatus.objects.order_by('name', 'pk')
-            ],
-        }
-        if self.include_products:
-            options['product'] = sales_product_options()
-        if self.include_payment_accounts:
-            options['payment_account'] = payment_account_options(available_payment_accounts(request.warehouse_scope))
-        return Response(options)
+        return Response(sales_form_options(
+            request.user,
+            request.warehouse_scope,
+            customer_queryset=self.customer_queryset,
+            include_products=self.include_products,
+            include_payment_accounts=self.include_payment_accounts,
+        ))
 
 
 class SalesEditOptionsAPIView(SalesOptionsAPIView):
@@ -205,163 +205,12 @@ class SalesEditOptionsAPIView(SalesOptionsAPIView):
 class SalesImportOptionsAPIView(SalesOptionsAPIView):
     include_products = False
 
+
 # Sales quotations
 
-class QuotationSerializer(CatalogSerializer):
-    customer_name = serializers.SerializerMethodField()
-    warehouse_name = serializers.SerializerMethodField()
-    status_name = serializers.SerializerMethodField()
-    is_locked = serializers.SerializerMethodField()
-    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
 
-    class Meta:
-        model = SalesQuotation
-        fields = [
-            'id', 'quotation_number', 'customer', 'customer_name', 'warehouse', 'warehouse_name', 'order_date',
-            'valid_until', 'expected_delivery_date', 'currency', 'exchange_rate', 'customer_reference',
-            'billing_address', 'shipping_address', 'shipping_cost', 'notes', 'terms', 'status', 'status_name', 'is_locked',
-            'issued_at', 'issued_by', 'responded_at', 'responded_by', 'subtotal', 'tax_total', 'grand_total', *AUDIT_FIELDS[1:],
-        ]
-        read_only_fields = AUDIT_FIELDS
-
-    def get_customer_name(self, quotation):
-        return quotation.issued_document['cards'][0]['name'] if quotation.issued_document else quotation.customer.name
-
-    def get_warehouse_name(self, quotation):
-        return quotation.issued_document['cards'][1]['name'] if quotation.issued_document else quotation.warehouse.name
-
-    def get_status_name(self, quotation):
-        return 'Expired' if quotation.is_expired else quotation.get_status_display()
-
-    def get_is_locked(self, quotation):
-        return quotation.status != Status.DRAFT
-
-
-class QuotationItemSerializer(serializers.ModelSerializer):
-    product_name = serializers.CharField(source='product.name')
-    product_sku = serializers.CharField(source='product.sku')
-    unit_code = serializers.CharField(source='unit.code')
-    unit_name = serializers.CharField(source='unit.name')
-    line_total = serializers.DecimalField(max_digits=40, decimal_places=4)
-
-    class Meta:
-        model = SalesQuotationItem
-        fields = ['id', 'line_number', 'product', 'product_name', 'product_sku', 'unit', 'unit_code', 'unit_name',
-                  'quantity', 'unit_price', 'discount_amount', 'tax_rate', 'description', 'line_total']
-
-
-class QuotationDetailSerializer(QuotationSerializer):
-    items = serializers.SerializerMethodField()
-    actions = serializers.SerializerMethodField()
-    sales_order_url = serializers.SerializerMethodField()
-    revised_from_url = serializers.SerializerMethodField()
-
-    class Meta(QuotationSerializer.Meta):
-        fields = [*QuotationSerializer.Meta.fields, 'items', 'actions', 'sales_order_url', 'revised_from_url']
-
-    def get_fields(self):
-        fields = super().get_fields()
-        if not has_role_permissions(self.context['request'].user, ITEM_VIEW):
-            fields.pop('items')
-        return fields
-
-    def get_items(self, quotation):
-        items = QuotationItemSerializer(quotation.items.all(), many=True).data
-        if quotation.issued_document:
-            saved_rows = {row['number']: row for row in quotation.issued_document['rows']}
-            for item in items:
-                saved = saved_rows[item['line_number']]
-                item.update(product_name=saved['name'], product_sku=saved['sku'], unit_code=saved['unit'])
-        return items
-
-    def get_actions(self, quotation):
-        return available_actions(quotation, self.context['request'].user)
-
-    def get_sales_order_url(self, quotation):
-        user = self.context['request'].user
-        if quotation.sales_order_id and has_role_permissions(user, ('sale.view_salesorder',)):
-            orders = scoped_queryset(SalesOrder.objects.filter(pk=quotation.sales_order_id), warehouse_scope(user))
-            if orders.exists():
-                return reverse('sale_pages:sale-detail', args=[quotation.sales_order_id])
-        return None
-
-    def get_revised_from_url(self, quotation):
-        if quotation.revised_from_id:
-            records = SalesQuotation.objects.filter(pk=quotation.revised_from_id)
-            if scoped_queryset(records, warehouse_scope(self.context['request'].user)).exists():
-                return reverse('sale_pages:quotation-detail', args=[quotation.revised_from_id])
-        return None
-
-
-class QuotationLineInput(SalesOrderLineSerializer):
-    parent_field = 'quotation'
-
-    class Meta(SalesOrderLineSerializer.Meta):
-        model = SalesQuotationItem
-
-
-class QuotationWriteSerializer(WarehouseScopedSerializerMixin, QuotationSerializer):
-    customer = serializers.PrimaryKeyRelatedField(queryset=Party.objects.filter(is_customer=True, is_active=True))
-    warehouse = serializers.PrimaryKeyRelatedField(queryset=WareHouse.objects.filter(is_active=True), required=False)
-    currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
-    items = QuotationLineInput(many=True, required=False, allow_empty=False, write_only=True)
-
-    class Meta(QuotationSerializer.Meta):
-        fields = [*QuotationSerializer.Meta.fields, 'items']
-
-    def validate(self, attrs):
-        if self.instance:
-            require_draft(self.instance)
-        elif 'valid_until' not in attrs:
-            try:
-                attrs['valid_until'] = quotation_valid_until(attrs.get('order_date'))
-            except OverflowError as exc:
-                raise serializers.ValidationError({'valid_until': 'Enter a validity date.'}) from exc
-        items = attrs.pop('items', None)
-        attrs = super().validate(attrs)
-        if items is None:
-            if self.instance is None:
-                raise serializers.ValidationError({'items': 'Add at least one product.'})
-            return attrs
-        if self.instance is None and any('id' in item for item in items):
-            raise serializers.ValidationError({'items': 'New quotation lines cannot include existing IDs.'})
-        if len({item['line_number'] for item in items}) != len(items):
-            raise serializers.ValidationError({'items': 'Line numbers must be unique within a quotation.'})
-        return {**attrs, 'items': items}
-
-    @transaction.atomic
-    def create(self, validated_data):
-        user = self.context['request'].user
-        lock_warehouse_scope(user)
-        require_permissions(user, QUOTE_ADD)
-        values = self.validate(validated_data)
-        items = values.pop('items')
-        quotation = super().create(values)
-        for item in items:
-            quotation.items.create(create_by=quotation.create_by, modified_by=quotation.modified_by, **item)
-        return quotation
-
-    @transaction.atomic
-    def update(self, instance, validated_data):
-        user = self.context['request'].user
-        scope = lock_warehouse_scope(user)
-        require_permissions(user, ('sale.change_salesquotation',))
-        self.instance = quotation = lock_quotation(instance.pk, scope)
-        values = self.validate(validated_data)
-        items = values.pop('items', None)
-        if items is not None:
-            replace_sales_lines(quotation, items, user.get_username(),
-                                lambda action: require_permissions(user, (f'sale.{action}_salesquotationitem',)))
-        return super().update(quotation, values)
-
-
-class QuotationConcurrencyMixin:
-    def handle_exception(self, exc):
-        if isinstance(exc, OperationalError) and any(word in str(exc).lower() for word in ('locked', 'deadlock')):
-            exc = QuotationBusy()
-        return super().handle_exception(exc)
+class QuotationConcurrencyMixin(ConcurrencyConflictMixin):
+    busy_exception = QuotationBusy
 
 
 class QuotationResource(QuotationConcurrencyMixin, WarehouseScopeAPIMixin):
@@ -385,17 +234,11 @@ class QuotationDetailAPIView(QuotationResource, BaseDetailAPIView):
     def get_serializer_class(self):
         return QuotationWriteSerializer if self.request.method in ('PATCH', 'PUT') else QuotationDetailSerializer
 
-    @transaction.atomic
     def perform_destroy(self, instance):
-        user = self.request.user
-        scope = lock_warehouse_scope(user)
-        require_permissions(user, ('sale.delete_salesquotation',))
-        current = lock_quotation(instance.pk, scope)
-        require_draft(current)
-        if current.items.exists():
-            require_permissions(user, ('sale.delete_salesquotationitem',))
-            current.items.all().delete()
-        current.delete()
+        try:
+            delete_quotation(instance.pk, self.request.user)
+        except ProtectedError as exc:
+            raise RecordInUse() from exc
 
 
 class QuotationOptionsAPIView(QuotationConcurrencyMixin, SalesOptionsAPIView):
@@ -426,3 +269,437 @@ class QuotationActionAPIView(QuotationConcurrencyMixin, BaseAPIMixin, APIView):
         quotation = apply_quotation_action(request.user, pk, action, payment_account=payment_account)
         data = QuotationDetailSerializer(quotation, context={'request': request}).data
         return Response({'sales_quotation': data, 'quotation_url': reverse('sale_pages:quotation-detail', args=[quotation.pk])})
+
+
+# Chalans & packing slips
+
+
+class ChalanQuerysetMixin(WarehouseScopeAPIMixin):
+    queryset = Chalan.objects.select_related('customer', 'warehouse', 'delivery')
+    serializer_class = ChalanSerializer
+    search_fields = ['chalan_number', 'customer__name', 'customer__code', 'customer_reference']
+    ordering = ['-chalan_date', '-pk']
+
+
+class ChalanListCreateAPIView(ChalanQuerysetMixin, BaseListCreateAPIView):
+    required_permissions = {'GET': CHALAN_VIEW, 'POST': CHALAN_ADD}
+    queryset = ChalanQuerysetMixin.queryset.prefetch_related('items')
+    response_key = 'chalan'
+
+    def get_serializer_class(self):
+        return ChalanWriteSerializer if self.request.method == 'POST' else super().get_serializer_class()
+
+
+class ChalanListAPIView(ChalanQuerysetMixin, BaseListAPIView):
+    queryset = ChalanListCreateAPIView.queryset
+
+
+class ChalanDetailAPIView(ChalanQuerysetMixin, BaseDetailAPIView):
+    def get_queryset(self):
+        records = super().get_queryset()
+        if self.request.method in ('GET', 'HEAD'):
+            if has_role_permissions(self.request.user, CHALAN_ITEM_VIEW):
+                return records.prefetch_related(Prefetch('items', queryset=ChalanItem.objects.select_related('product', 'unit')))
+            return records.prefetch_related('items')
+        return records
+
+    def get_serializer_class(self):
+        return ChalanWriteSerializer if self.request.method in ('PUT', 'PATCH') else ChalanDetailSerializer
+
+    def perform_destroy(self, instance):
+        try:
+            delete_chalan(instance.pk, self.request.user)
+        except ProtectedError as exc:
+            raise RecordInUse() from exc
+
+
+class ChalanUpdateAPIView(ChalanQuerysetMixin, BaseUpdateAPIView):
+    serializer_class = ChalanWriteSerializer
+
+
+@method_decorator(never_cache, name='dispatch')
+class ChalanOptionsAPIView(WarehouseScopeAPIMixin, BaseAPIMixin, APIView):
+    required_permissions = CHALAN_ADD
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request):
+        return Response(chalan_form_options(request.user, request.warehouse_scope))
+
+
+class PackingSlipListAPIView(WarehouseScopeAPIMixin, BaseListAPIView):
+    required_permissions = PACKING_SLIP_VIEW
+    warehouse_lookup = 'chalan__warehouse_id'
+    queryset = PackingSlip.objects.select_related('chalan__customer', 'chalan__warehouse')
+    serializer_class = PackingSlipSerializer
+    search_fields = ['slip_number', 'chalan__chalan_number', 'chalan__customer__name', 'chalan__customer__code']
+    ordering = ['-created_at', '-pk']
+
+
+@method_decorator(never_cache, name='dispatch')
+class PackingSlipGenerateAPIView(WarehouseScopeAPIMixin, BaseAPIMixin, APIView):
+    required_permissions = PACKING_SLIP_GENERATE
+    http_method_names = ['post', 'options']
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            scope = lock_warehouse_scope(request.user)
+            self.check_permissions(request)
+            slip, created = generate_packing_slip(scope, request.user.get_username(), pk)
+        return Response({'packing_slip': PackingSlipSerializer(slip).data, 'created': created},
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+# Couriers & deliveries
+
+
+class CourierListCreateAPIView(BaseListCreateAPIView):
+    queryset = Courier.objects.all()
+    serializer_class = CourierSerializer
+    response_key = 'courier'
+    role_permissions_only = True
+    search_fields = ['name', 'contact_person', 'phone', 'email']
+
+
+class CourierDetailAPIView(BaseDetailAPIView):
+    queryset = Courier.objects.all()
+    serializer_class = CourierSerializer
+    role_permissions_only = True
+    http_method_names = ['get', 'put', 'patch', 'head', 'options']
+
+
+class DeliveryListAPIView(WarehouseScopeAPIMixin, BaseListAPIView):
+    required_permissions = DELIVERY_VIEW
+    warehouse_lookup = 'chalan__warehouse_id'
+    queryset = Delivery.objects.select_related('chalan__customer', 'chalan__warehouse', 'courier')
+    serializer_class = DeliverySerializer
+    search_fields = ['chalan__chalan_number', 'chalan__customer__name', 'courier__name', 'tracking_number']
+    ordering = ['-updated_at', '-pk']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        state = self.request.query_params.get('status', '')
+        if state and state not in DeliveryStatus.values:
+            raise ValidationError({'status': 'Choose a valid delivery status.'})
+        return queryset.filter(status=state) if state else queryset
+
+
+@method_decorator(never_cache, name='dispatch')
+class DeliveryActionAPIView(WarehouseScopeAPIMixin, BaseAPIMixin, APIView):
+    def lock_scope(self, request):
+        scope = lock_warehouse_scope(request.user)
+        self.check_permissions(request)
+        return scope
+
+    def lock_delivery(self, request, pk):
+        scope = self.lock_scope(request)
+        chalan = lock_chalan(scope, delivery__pk=pk)
+        return get_object_or_404(Delivery.objects.select_for_update(), chalan=chalan, pk=pk), scope
+
+
+class DeliveryAssignmentAPIView(DeliveryActionAPIView):
+    required_permissions = DELIVERY_ASSIGN
+    http_method_names = ['post', 'options']
+
+    @transaction.atomic
+    def post(self, request, pk):
+        chalan = lock_chalan(self.lock_scope(request), pk=pk)
+        serializer = DeliveryAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record, created = assign_delivery(chalan, serializer.validated_data, request.user.get_username())
+        return Response({'delivery': DeliverySerializer(record).data, 'created': created},
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class DeliveryDetailAPIView(DeliveryActionAPIView):
+    required_permissions = {'GET': DELIVERY_VIEW, 'PATCH': DELIVERY_CHANGE}
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get(self, request, pk):
+        records = DeliveryListAPIView.queryset.select_related('chalan__packing_slip', 'chalan__delivery_payment__account')
+        records = records.prefetch_related('status_updates')
+        record = get_object_or_404(scoped_queryset(records, request.warehouse_scope, 'chalan__warehouse_id'), pk=pk)
+        return Response(DeliveryDetailSerializer(record, context={'request': request}).data)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        record, _ = self.lock_delivery(request, pk)
+        serializer = DeliveryAssignmentSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        record = update_delivery(record, serializer.validated_data, request.user.get_username())
+        return Response(DeliverySerializer(record).data)
+
+
+class DeliveryTransitionAPIView(DeliveryActionAPIView):
+    required_permissions = DELIVERY_CHANGE
+    http_method_names = ['post', 'options']
+
+    @transaction.atomic
+    def post(self, request, pk):
+        record, scope = self.lock_delivery(request, pk)
+        serializer = DeliveryTransitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        changed = transition_delivery(record, serializer.validated_data, request.user, scope)
+        return Response({'delivery': DeliverySerializer(record).data, 'changed': changed})
+
+
+# Sales returns
+
+
+class SalesReturnResource(ConcurrencyConflictMixin):
+    busy_exception = ReturnBusy
+    role_permissions_only = True
+    queryset = SalesReturn.objects.select_related('sales_order__warehouse', 'sales_order__customer')
+    search_fields = ['return_number', 'sales_order__order_number', 'sales_order__customer__name', 'notes']
+    ordering = ['-return_date', '-pk']
+
+    def get_permissions(self):
+        return [*super().get_permissions(), HasWarehouseAccess()]
+
+    def get_queryset(self):
+        return scoped_returns(super().get_queryset(), self.request.warehouse_scope)
+
+
+class SalesReturnListCreateAPIView(SalesReturnResource, BaseListCreateAPIView):
+    response_key = 'sales_return'
+
+    @property
+    def required_permissions(self):
+        return {**super().required_permissions, 'POST': RETURN_WRITE}
+
+    def get_serializer_class(self):
+        return SalesReturnWriteSerializer if self.request.method == 'POST' else SalesReturnSerializer
+
+
+class SalesReturnListAPIView(SalesReturnResource, BaseListAPIView):
+    serializer_class = SalesReturnSerializer
+
+
+class SalesReturnDetailAPIView(SalesReturnResource, BaseDetailAPIView):
+    def get_serializer_class(self):
+        return SalesReturnWriteSerializer if self.request.method in ('PATCH', 'PUT') else SalesReturnDetailSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if has_role_permissions(self.request.user, ('sale.view_salesreturnitem',)):
+            return queryset.prefetch_related(Prefetch('items', queryset=SalesReturnItem.objects.select_related(
+                'sales_order_item__unit', 'sales_order_item__product')))
+        return queryset
+
+    def perform_destroy(self, instance):
+        try:
+            delete_sales_return(instance.pk, self.request.user)
+        except ProtectedError as exc:
+            raise RecordInUse() from exc
+
+
+class SalesReturnUpdateAPIView(SalesReturnResource, BaseUpdateAPIView):
+    serializer_class = SalesReturnWriteSerializer
+
+
+@method_decorator(never_cache, name='dispatch')
+class SalesReturnCompleteAPIView(SalesReturnResource, BaseAPIMixin, APIView):
+    required_permissions = ('sale.change_salesreturn',)
+    http_method_names = ['post', 'options']
+
+    def post(self, request):
+        serializer = ReturnCompleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record, completed_now = complete_return(request.user, serializer.validated_data['return_id'])
+        return Response({
+            'message': 'Return completed and stock restored.' if completed_now else 'Return was already completed.',
+            'completed_now': completed_now, 'sales_return': SalesReturnSerializer(record).data,
+        })
+
+
+@method_decorator(never_cache, name='dispatch')
+class SalesReturnOptionsAPIView(SalesReturnResource, BaseAPIMixin, APIView):
+    http_method_names = ['get', 'head', 'options']
+
+    @property
+    def required_permissions(self):
+        return RETURN_EDIT if 'pk' in self.kwargs else RETURN_CREATE
+
+    def get(self, request, pk=None):
+        order_id = None
+        if pk is None and 'sales_order' in request.query_params:
+            field = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+            try:
+                order_id = field.run_validation(request.query_params['sales_order'])
+            except serializers.ValidationError as exc:
+                raise serializers.ValidationError({'sales_order': exc.detail}) from exc
+        return Response(sales_return_options(request.warehouse_scope, self.queryset, pk=pk, order_id=order_id))
+
+
+# Point of sale
+
+
+def pos_scope(request):
+    if not has_role_permissions(request.user, POS_PERMS):
+        raise PermissionDenied()
+    return warehouse_scope(request.user)
+
+
+@never_cache
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def catalog(request):
+    scope = pos_scope(request)
+    p = request.query_params
+    warehouse_id = serializers.IntegerField(min_value=1).run_validation(p.get('warehouse'))
+    date = serializers.DateField().run_validation(p.get('date', timezone.localdate()))
+    category = serializers.IntegerField(min_value=1).run_validation(p['category']) if p.get('category') else None
+    brand = serializers.IntegerField(min_value=1).run_validation(p['brand']) if p.get('brand') else None
+    return Response(pos_catalog(
+        scope, warehouse_id, date,
+        scan=p.get('scan', '').strip(),
+        search=p.get('q', '').strip(),
+        category=category,
+        brand=brand,
+        featured=p.get('featured') == '1',
+        page_number=p.get('page'),
+    ))
+
+
+@never_cache
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def customers(request):
+    pos_scope(request)
+    customer_id = (
+        serializers.IntegerField(min_value=1).run_validation(request.query_params['id'])
+        if request.query_params.get('id') else None
+    )
+    return Response(pos_customers(customer_id=customer_id, search=request.query_params.get('q', '').strip()))
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def quote(request):
+    scope = pos_scope(request)
+    cart = validate_input(CartInput, request.data)
+    return Response(pos_quote(cart, scope))
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def write_ticket(request, checkout):
+    pos_scope(request)
+    data = validate_input(CheckoutInput if checkout else TicketInput, request.data)
+    try:
+        ticket = save_ticket(request.user, data, checkout=checkout)
+    except (OperationalError, IntegrityError) as exc:
+        if isinstance(exc, IntegrityError) or is_lock_or_deadlock(exc):
+            raise SaleBusy() from exc
+        raise
+    return Response({**ticket_info(ticket), 'receipt': ticket.receipt})
+
+
+@never_cache
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def history(request):
+    scope = pos_scope(request)
+    warehouse_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('warehouse'))
+    return Response(pos_history(scope, request.user, warehouse_id, page_number=request.query_params.get('page')))
+
+
+@never_cache
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def ticket_detail(request, key):
+    scope = pos_scope(request)
+    if request.method == 'GET':
+        ticket = get_pos_ticket(scope, request.user, key)
+        return Response({**ticket_info(ticket), 'cart': ticket.cart, 'receipt': ticket.receipt})
+    revision = serializers.IntegerField(min_value=1).run_validation(request.data.get('revision'))
+    cancel_pos_ticket(request.user, key, revision)
+    return Response({'cancelled': True})
+
+
+# Coupons & gift cards
+
+
+def checked(form):
+    if not form.is_valid():
+        raise ValidationError(dict(form.errors))
+    return form.cleaned_data
+
+
+def handle_instrument_conflict(exc):
+    if isinstance(exc, IntegrityError) or is_lock_or_deadlock(exc):
+        return error_response(409, code='instrument_conflict',
+                              message='Concurrent update. Refresh and retry with the same request key.')
+    raise exc
+
+
+@never_cache
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def collection(request, is_card):
+    if request.method == 'GET':
+        require_instrument_permission(request.user, 'view', is_card)
+        report = list_instruments(is_card, request.query_params)
+        if request.query_params.get('export'):
+            return export_instruments_table(report, request.query_params, is_card)
+        return Response(report)
+    require_instrument_permission(request.user, 'add', is_card)
+    payload = request.data.copy()
+    if is_card:
+        for key in ('customer', 'user'):
+            if key + '_id' in payload:
+                payload[key] = request.data[key + '_id']
+    data = checked(GiftCardForm(payload) if is_card else CouponForm(payload))
+    try:
+        if is_card:
+            return Response(card_data(issue_card(data, request.user)), status=201)
+        from .models import Coupon
+
+        coupon = insert_coded(Coupon, 'coupon', data.pop('code'), created_by=request.user, **data)
+        return Response(coupon_data(coupon), status=201)
+    except (IntegrityError, OperationalError) as exc:
+        return handle_instrument_conflict(exc)
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def validate_instrument(request, is_card):
+    if not has_instrument_permission(request.user, 'view', is_card):
+        from warehouse.scope import has_warehouse_scope
+
+        if not has_warehouse_scope(request.user) or not has_role_permissions(request.user, ('sale.add_salesorder',)):
+            raise PermissionDenied
+    if is_card:
+        card = get_object_or_404(GiftCard, card_no=request.data.get('card_no'))
+        try:
+            customer = int(request.data.get('customer_id') or 0)
+        except (TypeError, ValueError):
+            raise ValidationError('Invalid customer ID.')
+        validate_card(card, customer, request.user.pk)
+        result = dict(valid=True, balance=format(card.balance, '.2f'), expired_date=card.expired_date)
+        if 'payable_amount' in request.data:
+            due = checked(AmountForm({'amount': request.data['payable_amount']}))['amount']
+            tender = min(due, card.balance)
+            result.update(tender_amount=format(tender, '.2f'), remaining_due=format(due - tender, '.2f'))
+        return Response(result)
+    from .models import Coupon
+
+    coupon = get_object_or_404(Coupon, code=str(request.data.get('code', '')).upper())
+    value = checked(AmountForm({'amount': request.data.get('subtotal')}))['amount']
+    return Response(dict(valid=True, discount=format(coupon_discount(coupon, value), '.2f')))
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def manage_instrument(request, is_card, action, pk=None):
+    require_instrument_permission(request.user, 'change', is_card)
+    try:
+        if action == 'deactivate':
+            raw_ids = request.data.getlist('ids') if hasattr(request.data, 'getlist') else request.data.get('ids')
+            return Response({'updated': deactivate_instruments(is_card, raw_ids)})
+        return Response(manage_gift_card_action(pk, action, request.data, request.user, checked, AmountForm, ExpiryForm))
+    except (IntegrityError, OperationalError) as exc:
+        return handle_instrument_conflict(exc)

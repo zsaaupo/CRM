@@ -1,27 +1,48 @@
-from decimal import Decimal, localcontext
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 
 from account.permissions import has_role_permissions
-from accounting.models import base_currency
+from accounting.models import ZERO as ACCOUNTING_ZERO, base_currency
 from accounting.serializers import PaymentAccountField
 from common.models import TradeStatus
-from audit_log.services.services import record_activity
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from inventory.models import Currency
+from inventory.services.order_csv import order_csv_items
 from people.models import Party
 from warehouse.models import WareHouse
-from warehouse.scope import WarehouseScopedSerializerMixin, warehouse_scope
+from warehouse.scope import WarehouseScopedSerializerMixin, scoped_queryset, warehouse_scope
 
-from .models import (Chalan, ChalanItem, Courier, Delivery, DeliveryStatus, DeliveryStatusUpdate,
-                     PackingSlip, SalesOrder, SalesOrderItem)
-from .permissions import CHALAN_ITEM_VIEW, PACKING_SLIP_VIEW
-from .services import lock_chalan, lock_order, require_editable_chalan, require_item_permission
+from .models import (
+    Chalan, ChalanItem, Courier, Delivery, DeliveryStatus, DeliveryStatusUpdate, PackingSlip,
+    SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, SalesReturn, SalesReturnItem,
+    quotation_valid_until,
+)
+from .permissions import CHALAN_ITEM_VIEW, ITEM_VIEW, PACKING_SLIP_VIEW, SOURCE_PERMISSIONS
+from .services import (
+    CENT, CHALAN_PRICE_FIELDS, ReturnCompleted, Status, available_actions, completed_orders,
+    create_quotation, create_sales_return, lock_chalan, lock_order, replace_sales_lines,
+    require_draft, require_editable_chalan, require_item_permission, require_return_permissions,
+    save_chalan_items, update_quotation, update_sales_return, validate_dispatched_stock, validate_items,
+)
+
+
+POS_ZERO = Decimal('0.00')
+
+
+def validate_input(serializer, data):
+    instance = serializer(data=data)
+    instance.is_valid(raise_exception=True)
+    return instance.validated_data
+
+
+# Sales orders
 
 
 class SalesOrderSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
@@ -200,49 +221,24 @@ class SalesOrderCreateSerializer(SalesOrderSerializer):
         return super().update(order, validated_data)
 
 
-def replace_sales_lines(document, items, actor, require_permission):
-    """Replace nested lines while retaining IDs and audit history for existing lines."""
-    relation = document._meta.get_field('items')
-    existing = {item.pk: item for item in document.items.all()}
-    ids = [item['id'] for item in items if 'id' in item]
-    if len(set(ids)) != len(ids) or any(pk not in existing for pk in ids):
-        raise serializers.ValidationError({
-            'items': [f'Item IDs must be unique and belong to this {document._meta.verbose_name}.'],
-        })
-    removed = set(existing) - set(ids)
-    if removed:
-        require_permission('delete')
-    if any('id' not in item for item in items):
-        require_permission('add')
-    changed = set()
-    for item in items:
-        if 'id' not in item:
-            continue
-        original = existing[item['id']]
-        if any(getattr(original, key + '_id' if key in ('product', 'unit') else key) !=
-               (value.pk if key in ('product', 'unit') else value)
-               for key, value in item.items() if key != 'id'):
-            changed.add(item['id'])
-    if changed:
-        require_permission('change')
-    document.items.filter(pk__in=removed).delete()
-    # Free final line numbers first so swaps retain IDs and creation history.
-    occupied = {existing[pk].line_number for pk in ids} | {item['line_number'] for item in items}
-    temporary = 1
-    for pk in sorted(changed):
-        while temporary in occupied:
-            temporary += 1
-        document.items.filter(pk=pk).update(line_number=temporary)
-        occupied.add(temporary)
-    now = timezone.now()
-    for item in items:
-        values = {key: value for key, value in item.items() if key != 'id'}
-        if 'id' not in item:
-            relation.related_model.objects.create(
-                **{relation.field.name: document}, create_by=actor, modified_by=actor, **values)
-        elif item['id'] in changed:
-            document.items.filter(pk=item['id']).update(**values, modified_by=actor, updated_at=now)
-            record_activity(existing[item['id']], 'updated', actor=actor)
+class SalesOrderCSVImportSerializer(SalesOrderCreateSerializer):
+    items = None
+    file = serializers.FileField(write_only=True)
+
+    class Meta(SalesOrderCreateSerializer.Meta):
+        fields = [*SalesOrderSerializer.Meta.fields, 'file']
+
+    def validate(self, attrs):
+        upload = attrs.pop('file', None)
+        attrs = super().validate(attrs)
+        if upload is not None:
+            attrs['items'] = order_csv_items(upload, attrs['currency'].code, document='sale',
+                                             line_serializer=SalesOrderLineSerializer(),
+                                             price_field='sale_price', tax_field='product_tax')
+        return attrs
+
+
+# Chalans & packing slips
 
 
 class ChalanSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
@@ -285,9 +281,6 @@ class ChalanSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
                     raise serializers.ValidationError({'exchange_rate': 'Enter an exchange rate for this currency.'})
                 attrs['exchange_rate'] = Decimal('1')
         return super().validate(attrs)
-
-
-CHALAN_PRICE_FIELDS = ('unit_price', 'discount_amount', 'tax_rate')
 
 
 class ChalanItemSerializer(serializers.ModelSerializer):
@@ -355,45 +348,11 @@ class ChalanWriteSerializer(ChalanSerializer):
             attrs['items'] = items
         return attrs
 
-    def save_items(self, chalan, items, actor):
-        user = self.context['request'].user
-
-        def require_permission(action):
-            if not has_role_permissions(user, (f'sale.{action}_chalanitem',)):
-                raise PermissionDenied(f'You do not have permission to {action} Chalan items.')
-
-        previous = {
-            pk: amounts for pk, *amounts in chalan.items.values_list('pk', *CHALAN_PRICE_FIELDS)
-        }
-        expected = {}
-        errors = []
-        for item in items:
-            stored = previous.get(item.get('id'), (Decimal('0'),) * len(CHALAN_PRICE_FIELDS))
-            price, discount, rate = (item.get(field, value) for field, value in zip(CHALAN_PRICE_FIELDS, stored))
-            quantity = item['quantity']
-            expected[item['line_number']] = (quantity, price, discount, rate)
-            with localcontext() as context:
-                context.prec = 50
-                errors.append({'discount_amount': ['Discount cannot exceed quantity times unit price.']}
-                              if discount > quantity * price else {})
-        if any(errors):
-            raise serializers.ValidationError({'items': errors})
-
-        replace_sales_lines(chalan, items, actor, require_permission)
-        actual = {
-            number: (quantity, price, discount, rate)
-            for number, quantity, price, discount, rate in chalan.items.values_list(
-                'line_number', 'quantity', *CHALAN_PRICE_FIELDS,
-            )
-        }
-        if actual != expected:
-            raise serializers.ValidationError({'items': 'The database could not store the quantities or amounts exactly.'})
-
     @transaction.atomic
     def create(self, validated_data):
         items = validated_data.pop('items')
         chalan = super().create(validated_data)
-        self.save_items(chalan, items, chalan.create_by)
+        save_chalan_items(chalan, items, self.context['request'].user, chalan.create_by)
         return chalan
 
     @transaction.atomic
@@ -402,23 +361,11 @@ class ChalanWriteSerializer(ChalanSerializer):
         values = self.validate(validated_data)
         items = values.pop('items', None)
         if current.stock_in_transit:
-            self.validate_dispatched_stock(current, values, items)
+            validate_dispatched_stock(current, values, items)
         chalan = super().update(current, values)
         if items is not None:
-            self.save_items(chalan, items, chalan.modified_by)
+            save_chalan_items(chalan, items, self.context['request'].user, chalan.modified_by)
         return chalan
-
-    @staticmethod
-    def validate_dispatched_stock(chalan, values, items):
-        if 'warehouse' in values and values['warehouse'].pk != chalan.warehouse_id:
-            raise serializers.ValidationError({'warehouse': 'The warehouse is locked while stock is with the courier.'})
-        if items is not None:
-            dispatched = {pk: (product, unit, quantity) for pk, product, unit, quantity in chalan.items.values_list(
-                'pk', 'product_id', 'unit_id', 'quantity',
-            )}
-            submitted = {item.get('id'): (item['product'].pk, item['unit'].pk, item['quantity']) for item in items}
-            if dispatched != submitted:
-                raise serializers.ValidationError({'items': 'Products and quantities are locked while stock is with the courier.'})
 
 
 class PackingSlipSerializer(serializers.ModelSerializer):
@@ -430,6 +377,9 @@ class PackingSlipSerializer(serializers.ModelSerializer):
         model = PackingSlip
         fields = ('id', 'slip_number', 'chalan', 'chalan_number', 'customer_name', 'warehouse_name', 'created_at')
         read_only_fields = fields
+
+
+# Couriers & deliveries
 
 
 class CourierSerializer(CatalogSerializer):
@@ -494,3 +444,325 @@ class DeliveryTransitionSerializer(serializers.Serializer):
     expected_status = serializers.ChoiceField(choices=DeliveryStatus.choices, required=False)
     payment_account = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
+
+
+# Sales quotations
+
+
+class QuotationSerializer(CatalogSerializer):
+    customer_name = serializers.SerializerMethodField()
+    warehouse_name = serializers.SerializerMethodField()
+    status_name = serializers.SerializerMethodField()
+    is_locked = serializers.SerializerMethodField()
+    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+
+    class Meta:
+        model = SalesQuotation
+        fields = [
+            'id', 'quotation_number', 'customer', 'customer_name', 'warehouse', 'warehouse_name', 'order_date',
+            'valid_until', 'expected_delivery_date', 'currency', 'exchange_rate', 'customer_reference',
+            'billing_address', 'shipping_address', 'shipping_cost', 'notes', 'terms', 'status', 'status_name', 'is_locked',
+            'issued_at', 'issued_by', 'responded_at', 'responded_by', 'subtotal', 'tax_total', 'grand_total', *AUDIT_FIELDS[1:],
+        ]
+        read_only_fields = AUDIT_FIELDS
+
+    def get_customer_name(self, quotation):
+        return quotation.issued_document['cards'][0]['name'] if quotation.issued_document else quotation.customer.name
+
+    def get_warehouse_name(self, quotation):
+        return quotation.issued_document['cards'][1]['name'] if quotation.issued_document else quotation.warehouse.name
+
+    def get_status_name(self, quotation):
+        return 'Expired' if quotation.is_expired else quotation.get_status_display()
+
+    def get_is_locked(self, quotation):
+        return quotation.status != Status.DRAFT
+
+
+class QuotationItemSerializer(serializers.ModelSerializer):
+    product_name = serializers.CharField(source='product.name')
+    product_sku = serializers.CharField(source='product.sku')
+    unit_code = serializers.CharField(source='unit.code')
+    unit_name = serializers.CharField(source='unit.name')
+    line_total = serializers.DecimalField(max_digits=40, decimal_places=4)
+
+    class Meta:
+        model = SalesQuotationItem
+        fields = ['id', 'line_number', 'product', 'product_name', 'product_sku', 'unit', 'unit_code', 'unit_name',
+                  'quantity', 'unit_price', 'discount_amount', 'tax_rate', 'description', 'line_total']
+
+
+class QuotationDetailSerializer(QuotationSerializer):
+    items = serializers.SerializerMethodField()
+    actions = serializers.SerializerMethodField()
+    sales_order_url = serializers.SerializerMethodField()
+    revised_from_url = serializers.SerializerMethodField()
+
+    class Meta(QuotationSerializer.Meta):
+        fields = [*QuotationSerializer.Meta.fields, 'items', 'actions', 'sales_order_url', 'revised_from_url']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not has_role_permissions(self.context['request'].user, ITEM_VIEW):
+            fields.pop('items')
+        return fields
+
+    def get_items(self, quotation):
+        items = QuotationItemSerializer(quotation.items.all(), many=True).data
+        if quotation.issued_document:
+            saved_rows = {row['number']: row for row in quotation.issued_document['rows']}
+            for item in items:
+                saved = saved_rows[item['line_number']]
+                item.update(product_name=saved['name'], product_sku=saved['sku'], unit_code=saved['unit'])
+        return items
+
+    def get_actions(self, quotation):
+        return available_actions(quotation, self.context['request'].user)
+
+    def get_sales_order_url(self, quotation):
+        user = self.context['request'].user
+        if quotation.sales_order_id and has_role_permissions(user, ('sale.view_salesorder',)):
+            orders = scoped_queryset(SalesOrder.objects.filter(pk=quotation.sales_order_id), warehouse_scope(user))
+            if orders.exists():
+                return reverse('sale_pages:sale-detail', args=[quotation.sales_order_id])
+        return None
+
+    def get_revised_from_url(self, quotation):
+        if quotation.revised_from_id:
+            records = SalesQuotation.objects.filter(pk=quotation.revised_from_id)
+            if scoped_queryset(records, warehouse_scope(self.context['request'].user)).exists():
+                return reverse('sale_pages:quotation-detail', args=[quotation.revised_from_id])
+        return None
+
+
+class QuotationLineInput(SalesOrderLineSerializer):
+    parent_field = 'quotation'
+
+    class Meta(SalesOrderLineSerializer.Meta):
+        model = SalesQuotationItem
+
+
+class QuotationWriteSerializer(WarehouseScopedSerializerMixin, QuotationSerializer):
+    customer = serializers.PrimaryKeyRelatedField(queryset=Party.objects.filter(is_customer=True, is_active=True))
+    warehouse = serializers.PrimaryKeyRelatedField(queryset=WareHouse.objects.filter(is_active=True), required=False)
+    currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
+    items = QuotationLineInput(many=True, required=False, allow_empty=False, write_only=True)
+
+    class Meta(QuotationSerializer.Meta):
+        fields = [*QuotationSerializer.Meta.fields, 'items']
+
+    def validate(self, attrs):
+        if self.instance:
+            require_draft(self.instance)
+        elif 'valid_until' not in attrs:
+            try:
+                attrs['valid_until'] = quotation_valid_until(attrs.get('order_date'))
+            except OverflowError as exc:
+                raise serializers.ValidationError({'valid_until': 'Enter a validity date.'}) from exc
+        items = attrs.pop('items', None)
+        attrs = super().validate(attrs)
+        if items is None:
+            if self.instance is None:
+                raise serializers.ValidationError({'items': 'Add at least one product.'})
+            return attrs
+        if self.instance is None and any('id' in item for item in items):
+            raise serializers.ValidationError({'items': 'New quotation lines cannot include existing IDs.'})
+        if len({item['line_number'] for item in items}) != len(items):
+            raise serializers.ValidationError({'items': 'Line numbers must be unique within a quotation.'})
+        return {**attrs, 'items': items}
+
+    def create(self, validated_data):
+        return create_quotation(
+            self.context['request'].user,
+            validated_data,
+            self.validate,
+            lambda values: super(QuotationWriteSerializer, self).create(values),
+        )
+
+    def update(self, instance, validated_data):
+        def set_instance(quotation):
+            self.instance = quotation
+
+        return update_quotation(
+            instance,
+            self.context['request'].user,
+            validated_data,
+            set_instance,
+            self.validate,
+            lambda quotation, values: super(QuotationWriteSerializer, self).update(quotation, values),
+        )
+
+
+# Sales returns
+
+
+class SalesReturnSerializer(CatalogSerializer):
+    sales_order_number = serializers.CharField(source='sales_order.order_number', read_only=True)
+    warehouse_name = serializers.CharField(source='sales_order.warehouse.name', read_only=True, default=None)
+    customer_name = serializers.CharField(source='sales_order.customer.name', read_only=True, default=None)
+
+    class Meta:
+        model = SalesReturn
+        fields = ['id', 'return_number', 'sales_order', 'sales_order_number', 'warehouse_name', 'customer_name',
+                  'return_date', 'notes', 'is_completed', 'completed_at', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'return_number', 'is_completed', 'completed_at']
+
+
+class SalesReturnLineSerializer(serializers.ModelSerializer):
+    line_number = serializers.IntegerField(source='sales_order_item.line_number')
+    product_name = serializers.CharField(source='sales_order_item.product.name')
+    product_sku = serializers.CharField(source='sales_order_item.product.sku')
+    unit_code = serializers.CharField(source='sales_order_item.unit.code')
+
+    class Meta:
+        model = SalesReturnItem
+        fields = ['id', 'sales_order_item', 'line_number', 'product_name', 'product_sku', 'unit_code', 'quantity']
+
+
+class SalesReturnDetailSerializer(SalesReturnSerializer):
+    items = SalesReturnLineSerializer(many=True, read_only=True)
+    refund_amount = serializers.SerializerMethodField()
+    currency = serializers.SerializerMethodField()
+
+    class Meta(SalesReturnSerializer.Meta):
+        fields = [*SalesReturnSerializer.Meta.fields, 'items', 'refund_amount', 'currency']
+
+    def get_refund_amount(self, record):
+        if not record.is_completed:
+            return None
+        amounts = record.refund_payments.values_list('amount', flat=True)
+        stored = record.giftcardtransaction_set.filter(kind='refund').values_list('amount', flat=True)
+        return format(sum(amounts, ACCOUNTING_ZERO) + sum(stored, ACCOUNTING_ZERO), '.4f')
+
+    def get_currency(self, record):
+        return base_currency()
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not has_role_permissions(self.context['request'].user, ('sale.view_salesreturnitem',)):
+            fields.pop('items')
+        return fields
+
+
+class ReturnItemInputSerializer(serializers.Serializer):
+    sales_order_item = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+
+
+class SalesReturnWriteSerializer(SalesReturnSerializer):
+    items = ReturnItemInputSerializer(many=True, required=False, allow_empty=False, write_only=True)
+
+    class Meta(SalesReturnSerializer.Meta):
+        fields = [*SalesReturnSerializer.Meta.fields, 'items']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        user = self.context['request'].user
+        orders = completed_orders(warehouse_scope(user))
+        fields['sales_order'].queryset = orders.filter(pk=self.instance.sales_order_id) if self.instance else orders
+        return fields
+
+    def validate(self, attrs):
+        if self.instance and self.instance.is_completed:
+            raise ReturnCompleted()
+        items = attrs.pop('items', None)
+        user = self.context['request'].user
+        order = attrs.get('sales_order', self.instance.sales_order if self.instance else None)
+        if self.instance is None or items is not None:
+            require_return_permissions(user, *SOURCE_PERMISSIONS)
+        attrs = super().validate(attrs)
+        if order and not order.warehouse.is_active:
+            raise serializers.ValidationError({'sales_order': 'Choose a completed sale from an active warehouse.'})
+        if self.instance is None and items is None:
+            raise serializers.ValidationError({'items': 'Add at least one return quantity.'})
+        if items is not None:
+            quantities = {line['sales_order_item']: line['quantity'] for line in items}
+            if len(quantities) != len(items):
+                raise serializers.ValidationError({'items': 'Each original sale line may appear once per return.'})
+            validate_items(order, quantities)
+            attrs['items'] = items
+        return attrs
+
+    def create(self, validated_data):
+        return create_sales_return(
+            self.context['request'].user,
+            validated_data,
+            self.validate,
+            lambda values: super(SalesReturnWriteSerializer, self).create(values),
+        )
+
+    def update(self, instance, validated_data):
+        def set_instance(current):
+            self.instance = current
+
+        return update_sales_return(
+            instance,
+            self.context['request'].user,
+            validated_data,
+            set_instance,
+            self.validate,
+            lambda current, values: super(SalesReturnWriteSerializer, self).update(current, values),
+        )
+
+
+class ReturnCompleteSerializer(serializers.Serializer):
+    return_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    is_completed = serializers.BooleanField()
+
+    def validate_is_completed(self, value):
+        if not value:
+            raise serializers.ValidationError('This field must be true to complete the return.')
+        return value
+
+
+# Point of sale
+
+
+class LineInput(serializers.Serializer):
+    product = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(14, 6, min_value=Decimal('.000001'))
+    unit_discount = serializers.DecimalField(12, 4, min_value=POS_ZERO, default=POS_ZERO)
+
+
+class CartInput(serializers.Serializer):
+    warehouse = serializers.IntegerField(min_value=1)
+    customer = serializers.IntegerField(min_value=1, allow_null=True, default=None)
+    date = serializers.DateField(default=timezone.localdate)
+    items = LineInput(many=True, allow_empty=False, max_length=200)
+    discount_type = serializers.ChoiceField(('flat', 'percentage'), default='flat')
+    discount = serializers.DecimalField(12, 2, min_value=POS_ZERO, default=POS_ZERO)
+    coupon = serializers.CharField(max_length=40, allow_blank=True, default='')
+    shipping = serializers.DecimalField(12, 2, min_value=POS_ZERO, default=POS_ZERO)
+    tax_rate = serializers.DecimalField(7, 4, min_value=POS_ZERO, max_value=Decimal(100), allow_null=True, default=None)
+
+    def validate(self, data):
+        if data['date'] > timezone.localdate():
+            raise serializers.ValidationError('A sale date cannot be in the future.')
+        if data['discount_type'] == 'percentage' and data['discount'] > 100:
+            raise serializers.ValidationError('Percentage discount cannot exceed 100%.')
+        if len({line['product'] for line in data['items']}) != len(data['items']):
+            raise serializers.ValidationError('Combine duplicate products into one line.')
+        data['coupon'] = data['coupon'].upper()
+        return data
+
+
+class TenderInput(serializers.Serializer):
+    method = serializers.ChoiceField(('cash', 'card', 'cheque', 'gift_card', 'deposit'))
+    amount = serializers.DecimalField(13, 2, min_value=CENT)
+    account = serializers.IntegerField(min_value=1, allow_null=True, default=None)
+    received = serializers.DecimalField(13, 2, min_value=POS_ZERO, allow_null=True, default=None)
+    card_no = serializers.RegexField(r'^[0-9]{16}$', required=False)
+    reference = serializers.CharField(max_length=100, default='', allow_blank=True)
+
+
+class TicketInput(serializers.Serializer):
+    key = serializers.UUIDField()
+    revision = serializers.IntegerField(min_value=0, default=0)
+    cart = CartInput()
+
+
+class CheckoutInput(TicketInput):
+    quote = serializers.CharField(max_length=64)
+    tenders = TenderInput(many=True, max_length=12, allow_empty=True)

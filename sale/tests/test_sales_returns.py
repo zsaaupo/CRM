@@ -18,8 +18,7 @@ from accounting.services import post_transaction, post_transfer
 from common.models import ProductStatus, TradeStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from sale.models import SalesOrder, SalesOrderItem, SalesReturn, SalesReturnItem
-from sale.returns import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return
-from sale.services import complete_sale
+from sale.services import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return, complete_sale
 from warehouse.models import Stock, WareHouse
 from warehouse.tests.helpers import assign_warehouse_role
 

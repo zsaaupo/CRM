@@ -5,10 +5,12 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from uuid import uuid4
 
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
@@ -18,12 +20,13 @@ from inventory.models import Product
 from people.models import Party
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
+
+from ..models import Coupon, GiftCard, POSTicket, SalesOrder, SalesOrderItem
+from ..permissions import POS_PERMS
 from .instruments import CENT, Kind, consume_coupon, coupon_discount, move_card
-from .models import Coupon, GiftCard, POSTicket, SalesOrder, SalesOrderItem
 from .services import SaleBusy, complete_sale
 
-POS_PERMS = ('sale.view_salesorder', 'sale.view_salesorderitem', 'sale.add_salesorder',
-             'sale.add_salesorderitem', 'sale.change_salesorder')
+
 ZERO = Decimal('0.00')
 
 
@@ -37,60 +40,6 @@ def portable(value):
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, cls=DjangoJSONEncoder).encode()).hexdigest()
-
-
-class LineInput(serializers.Serializer):
-    product = serializers.IntegerField(min_value=1)
-    quantity = serializers.DecimalField(14, 6, min_value=Decimal('.000001'))
-    unit_discount = serializers.DecimalField(12, 4, min_value=ZERO, default=ZERO)
-
-
-class CartInput(serializers.Serializer):
-    warehouse = serializers.IntegerField(min_value=1)
-    customer = serializers.IntegerField(min_value=1, allow_null=True, default=None)
-    date = serializers.DateField(default=timezone.localdate)
-    items = LineInput(many=True, allow_empty=False, max_length=200)
-    discount_type = serializers.ChoiceField(('flat', 'percentage'), default='flat')
-    discount = serializers.DecimalField(12, 2, min_value=ZERO, default=ZERO)
-    coupon = serializers.CharField(max_length=40, allow_blank=True, default='')
-    shipping = serializers.DecimalField(12, 2, min_value=ZERO, default=ZERO)
-    tax_rate = serializers.DecimalField(7, 4, min_value=ZERO, max_value=Decimal(100), allow_null=True, default=None)
-
-    def validate(self, data):
-        if data['date'] > timezone.localdate():
-            raise ValidationError('A sale date cannot be in the future.')
-        if data['discount_type'] == 'percentage' and data['discount'] > 100:
-            raise ValidationError('Percentage discount cannot exceed 100%.')
-        if len({line['product'] for line in data['items']}) != len(data['items']):
-            raise ValidationError('Combine duplicate products into one line.')
-        data['coupon'] = data['coupon'].upper()
-        return data
-
-
-class TenderInput(serializers.Serializer):
-    method = serializers.ChoiceField(('cash', 'card', 'cheque', 'gift_card', 'deposit'))
-    amount = serializers.DecimalField(13, 2, min_value=CENT)
-    account = serializers.IntegerField(min_value=1, allow_null=True, default=None)
-    received = serializers.DecimalField(13, 2, min_value=ZERO, allow_null=True, default=None)
-    card_no = serializers.RegexField(r'^[0-9]{16}$', required=False)
-    reference = serializers.CharField(max_length=100, default='', allow_blank=True)
-
-
-class TicketInput(serializers.Serializer):
-    key = serializers.UUIDField()
-    revision = serializers.IntegerField(min_value=0, default=0)
-    cart = CartInput()
-
-
-class CheckoutInput(TicketInput):
-    quote = serializers.CharField(max_length=64)
-    tenders = TenderInput(many=True, max_length=12, allow_empty=True)
-
-
-def validate_input(serializer, data):
-    instance = serializer(data=data)
-    instance.is_valid(raise_exception=True)
-    return instance.validated_data
 
 
 def products():
@@ -107,6 +56,71 @@ def warehouse_for(scope, pk):
     if warehouse is None:
         raise NotFound('Choose an accessible active warehouse.')
     return warehouse
+
+
+def pos_catalog(scope, warehouse_id, date, *, scan='', search='', category=None, brand=None, featured=False, page_number=None):
+    warehouse = warehouse_for(scope, warehouse_id)
+    rows = products().filter(stocks__warehouse=warehouse, stocks__quantity__gt=0).select_related('unit')
+    if scan:
+        exact = rows.filter(barcode=scan)
+        rows = exact if exact.exists() else rows.filter(sku__iexact=scan)
+    else:
+        rows = rows.filter(Q(name__icontains=search) | Q(sku__icontains=search))
+        if category is not None:
+            rows = rows.filter(category=category)
+        if brand is not None:
+            rows = rows.filter(brand=brand)
+        if featured:
+            rows = rows.filter(is_featured=True)
+    page = Paginator(rows.order_by('name', 'pk'), 24).get_page(page_number)
+    return {
+        'results': [
+            {'id': r.pk, 'name': r.name, 'sku': r.sku, 'unit': r.unit.code, 'price': str(price(r, date)),
+             'image': r.image.url if r.image else ''}
+            for r in page
+        ],
+        'page': page.number,
+        'pages': page.paginator.num_pages,
+    }
+
+
+def pos_customers(*, customer_id=None, search=''):
+    rows = Party.objects.filter(is_customer=True, is_active=True)
+    if customer_id is not None:
+        rows = rows.filter(pk=customer_id)
+    else:
+        rows = rows.filter(Q(name__icontains=search) | Q(code__icontains=search) | Q(phone__icontains=search))
+    return list(rows.order_by('name', 'pk').values('id', 'code', 'name')[:30])
+
+
+def pos_quote(cart, scope):
+    _, customer, _, summary = price_cart(cart, scope)
+    balance = GiftCard.objects.filter(is_deposit=True, is_active=True, customer=customer).first() if customer else None
+    summary['deposit_balance'] = str(balance.balance) if balance else '0.00'
+    return summary
+
+
+def ticket_info(ticket):
+    return dict(key=str(ticket.key), revision=ticket.revision, warehouse=ticket.warehouse_id,
+                status='completed' if ticket.order_id else 'cancelled' if ticket.cancelled else 'draft',
+                order=ticket.order_id, number=ticket.receipt.get('number'), updated=ticket.updated_at)
+
+
+def pos_history(scope, user, warehouse_id, *, page_number=None):
+    warehouse = warehouse_for(scope, warehouse_id)
+    rows = POSTicket.objects.filter(warehouse=warehouse, cashier=user, cancelled=False).order_by('-updated_at', 'key')
+    page = Paginator(rows, 20).get_page(page_number)
+    return {'results': [ticket_info(ticket) for ticket in page], 'page': page.number, 'pages': page.paginator.num_pages}
+
+
+@transaction.atomic
+def cancel_pos_ticket(user, key, revision):
+    scope = lock_warehouse_scope(user)
+    if not has_role_permissions(user, POS_PERMS):
+        raise PermissionDenied()
+    rows = POSTicket.objects.filter(cashier=user)
+    if not scoped_queryset(rows, scope).filter(key=key, order__isnull=True, revision=revision).update(cancelled=True):
+        raise SaleBusy('Draft changed. Reload recent transactions.')
 
 
 def price_cart(cart, scope, *, lock=False):
@@ -248,13 +262,20 @@ def save_ticket(actor, data, *, checkout=False):
             line.save()
         if cart['coupon']:
             consume_coupon(cart['coupon'], order, Decimal(summary['subtotal']) - Decimal(summary['discount']))
+
         def settle(sale, locked_scope, user):
             ticket.receipt = dict(summary, tenders=settle_tenders(sale, locked_scope, user, data['tenders'], sale.grand_total),
                                   number=sale.order_number, warehouse=warehouse.name, customer=customer.name if customer else 'Walk-in',
                                   cashier=actor.get_username(), date=cart['date'].isoformat(), coupon_code=cart['coupon'])
+
         complete_sale(actor, order.pk, settle=settle)
         ticket.order = order
     ticket.request_digest = signature
     ticket.revision += 1
     ticket.save()
     return ticket
+
+
+def get_pos_ticket(scope, user, key):
+    rows = POSTicket.objects.filter(cashier=user)
+    return get_object_or_404(scoped_queryset(rows, scope), key=key)

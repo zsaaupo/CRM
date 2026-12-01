@@ -12,7 +12,6 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
-from sale.instruments import CENT, Kind, move_card
 from sale.models import GiftCardTransaction, MONEY_PRECISION
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
@@ -266,6 +265,8 @@ def return_refund_amount(order, quantities, previous):
         line_total = line.line_total
         before += line_total * returned / line.quantity
         after += line_total * (returned + quantities.get(line.pk, 0)) / line.quantity
+    from sale.services import CENT
+
     rate = order.exchange_rate
     precision = CENT if hasattr(order, 'pos_ticket') else MONEY_PRECISION
     return ((after * rate).quantize(precision, rounding=ROUND_HALF_UP)
@@ -313,6 +314,8 @@ def post_sales_return_refund(record, scope, actor, *, date, amount):
     for card_id, balance in sorted(stored.items()):
         refund = min(amount, balance)
         if refund > ZERO:
+            from sale.services import Kind, move_card
+
             move_card(card_id, Kind.REFUND, refund, actor, uuid4(), sale=record.sales_order, sale_return=record)
             amount -= refund
     refundable = defaultdict(lambda: ZERO)

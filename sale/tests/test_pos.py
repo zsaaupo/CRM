@@ -16,9 +16,8 @@ from accounting.services import sales_payment_totals
 from common.models import ProductStatus, TradeStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from people.models import Party
-from sale.instruments import issue_card
 from sale.models import Coupon, GiftCard, POSTicket, SalesOrder, SalesReturn, SalesReturnItem
-from sale.returns import complete_return
+from sale.services import complete_return, issue_card
 from warehouse.models import Stock, WareHouse
 
 

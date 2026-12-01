@@ -1,10 +1,9 @@
 from account.permissions import has_role_permissions
 from warehouse.scope import has_warehouse_scope
-from .page_views import SALES_CREATE_PERMISSIONS
-from .permissions import CHALAN_VIEW, COURIER_VIEW, DELIVERY_VIEW, PACKING_SLIP_VIEW
-from .returns import RETURN_VIEW
-from .services import QUOTE_VIEW
-from .pos import POS_PERMS
+from .permissions import (
+    CHALAN_VIEW, COURIER_VIEW, DELIVERY_VIEW, PACKING_SLIP_VIEW, POS_PERMS, QUOTE_VIEW, RETURN_VIEW,
+    SALES_CREATE_PERMISSIONS,
+)
 
 
 def sale_navigation(request):

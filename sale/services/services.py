@@ -1,22 +1,35 @@
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
+from django.conf import settings
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
-from accounting.services import lock_payment_account, post_completed_sale_payment
+from account.permissions import has_role_permissions
+from accounting.models import base_currency
+from accounting.services import available_payment_accounts, lock_payment_account, payment_account_options, post_completed_sale_payment
 from audit_log.services.services import bulk_create_with_audit, record_activity
-from inventory.models import Product
+from common.models import TradeStatus
+from inventory.models import Currency, Product
+from inventory.services.order_csv import order_csv_template
 from people.models import Party
 from report.services import document_context
 from warehouse.models import WareHouse
-from warehouse.scope import lock_warehouse_scope, scoped_queryset
+from warehouse.scope import lock_warehouse_scope, scoped_queryset, warehouse_scope, warehouse_scope_options
 from warehouse.services import deduct_stock
-from account.permissions import has_role_permissions
-from .models import Chalan, PackingSlip, SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, quotation_valid_until
+
+from ..models import Chalan, PackingSlip, SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, quotation_valid_until
+from ..permissions import ACTION_PERMISSIONS, QUOTE_ADD
+
+
+CHALAN_PRICE_FIELDS = ('unit_price', 'discount_amount', 'tax_rate')
+LINE_FIELDS = ('line_number', 'product_id', 'description', 'unit_id', 'quantity', 'unit_price', 'discount_amount', 'tax_rate')
+SALES_FIELDS = ('customer_id', 'warehouse_id', 'currency_id', 'exchange_rate', 'customer_reference',
+                'billing_address', 'shipping_address', 'shipping_cost')
+Status = SalesQuotation.Status
 
 
 class SaleCompleted(APIException):
@@ -41,6 +54,88 @@ class SaleBusy(APIException):
     status_code = 409
     default_detail = 'This sale or stock is being updated. Retry the request; completing the same sale does not deduct stock twice.'
     default_code = 'sale_busy'
+
+
+class QuotationConflict(APIException):
+    status_code = 409
+    default_detail = 'This action is unavailable for the current quotation status.'
+    default_code = 'quotation_conflict'
+
+
+class QuotationBusy(APIException):
+    status_code = 409
+    default_detail = 'This quotation is being updated. Retry the request.'
+    default_code = 'quotation_busy'
+
+
+def is_lock_or_deadlock(exc):
+    message = str(exc).lower()
+    return 'locked' in message or 'deadlock' in message
+
+
+def sales_currency_options():
+    return [
+        {'value': row.code, 'label': f'{row.name} ({row.code})',
+         'exchange_rate': str(row.exchange_rate) if row.exchange_rate is not None else None}
+        for row in Currency.objects.order_by('name', 'pk')
+    ]
+
+
+def sales_product_options(*, include_unit_name=True):
+    return [
+        {'value': row.pk, 'label': f'{row.sku} — {row.name}', 'unit': row.unit_id,
+         'unit_label': f'{row.unit.name} ({row.unit.code})' if include_unit_name else row.unit.code,
+         'currency': row.currency_id, 'sale_price': str(row.sale_price),
+         'minimum_sale_price': str(row.minimum_sale_price) if row.minimum_sale_price is not None else None,
+         'tax_rate': str(row.product_tax)}
+        for row in Product.objects.regular_products().select_related('unit').order_by('name', 'pk')
+    ]
+
+
+def sale_csv_template():
+    return order_csv_template('sale-import-template.csv')
+
+
+def sales_form_options(user, scope, *, customer_queryset, include_products=True, include_payment_accounts=True):
+    options = {
+        'base_currency': settings.INVENTORY_BASE_CURRENCY,
+        'warehouse_scope': warehouse_scope_options(user),
+        'customer': [
+            {'value': row.pk, 'label': f'{row.name} ({row.code})', 'address': row.address}
+            for row in customer_queryset.order_by('name', 'pk')
+        ],
+        'warehouse': [
+            {'value': row.pk, 'label': row.name}
+            for row in scoped_queryset(WareHouse.objects.filter(is_active=True), warehouse_scope(user), 'pk').order_by('name', 'pk')
+        ],
+        'currency': sales_currency_options(),
+        'status': [
+            {'value': row.code, 'label': row.name}
+            for row in TradeStatus.objects.order_by('name', 'pk')
+        ],
+    }
+    if include_products:
+        options['product'] = sales_product_options()
+    if include_payment_accounts:
+        options['payment_account'] = payment_account_options(available_payment_accounts(scope))
+    return options
+
+
+def chalan_form_options(user, scope):
+    warehouses = scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk')
+    return {
+        'base_currency': base_currency(),
+        'currency': sales_currency_options(),
+        'warehouse_scope': warehouse_scope_options(user),
+        'warehouse': [{'value': warehouse.pk, 'label': warehouse.name}
+                      for warehouse in warehouses.order_by('name', 'pk')],
+        'customer': [
+            {'value': customer.pk, 'label': f'{customer.name} ({customer.code})', 'address': customer.address,
+             'recipient_name': customer.contact_person, 'recipient_phone': customer.phone}
+            for customer in Party.objects.filter(is_customer=True).order_by('name', 'pk')
+        ],
+        'product': sales_product_options(include_unit_name=False),
+    }
 
 
 def lock_order(pk, actor):
@@ -95,6 +190,104 @@ def require_item_permission(request, action):
         raise PermissionDenied(f'You do not have permission to {action} sales order items.')
 
 
+def replace_sales_lines(document, items, actor, require_permission):
+    """Replace nested lines while retaining IDs and audit history for existing lines."""
+    relation = document._meta.get_field('items')
+    existing = {item.pk: item for item in document.items.all()}
+    ids = [item['id'] for item in items if 'id' in item]
+    if len(set(ids)) != len(ids) or any(pk not in existing for pk in ids):
+        raise ValidationError({
+            'items': [f'Item IDs must be unique and belong to this {document._meta.verbose_name}.'],
+        })
+    removed = set(existing) - set(ids)
+    if removed:
+        require_permission('delete')
+    if any('id' not in item for item in items):
+        require_permission('add')
+    changed = set()
+    for item in items:
+        if 'id' not in item:
+            continue
+        original = existing[item['id']]
+        if any(getattr(original, key + '_id' if key in ('product', 'unit') else key) !=
+               (value.pk if key in ('product', 'unit') else value)
+               for key, value in item.items() if key != 'id'):
+            changed.add(item['id'])
+    if changed:
+        require_permission('change')
+    document.items.filter(pk__in=removed).delete()
+    # Free final line numbers first so swaps retain IDs and creation history.
+    occupied = {existing[pk].line_number for pk in ids} | {item['line_number'] for item in items}
+    temporary = 1
+    for pk in sorted(changed):
+        while temporary in occupied:
+            temporary += 1
+        document.items.filter(pk=pk).update(line_number=temporary)
+        occupied.add(temporary)
+    now = timezone.now()
+    for item in items:
+        values = {key: value for key, value in item.items() if key != 'id'}
+        if 'id' not in item:
+            relation.related_model.objects.create(
+                **{relation.field.name: document}, create_by=actor, modified_by=actor, **values)
+        elif item['id'] in changed:
+            document.items.filter(pk=item['id']).update(**values, modified_by=actor, updated_at=now)
+            record_activity(existing[item['id']], 'updated', actor=actor)
+
+
+def save_chalan_items(chalan, items, user, actor):
+    def require_permission(action):
+        if not has_role_permissions(user, (f'sale.{action}_chalanitem',)):
+            raise PermissionDenied(f'You do not have permission to {action} Chalan items.')
+
+    previous = {
+        pk: amounts for pk, *amounts in chalan.items.values_list('pk', *CHALAN_PRICE_FIELDS)
+    }
+    expected = {}
+    errors = []
+    for item in items:
+        stored = previous.get(item.get('id'), (Decimal('0'),) * len(CHALAN_PRICE_FIELDS))
+        price, discount, rate = (item.get(field, value) for field, value in zip(CHALAN_PRICE_FIELDS, stored))
+        quantity = item['quantity']
+        expected[item['line_number']] = (quantity, price, discount, rate)
+        with localcontext() as context:
+            context.prec = 50
+            errors.append({'discount_amount': ['Discount cannot exceed quantity times unit price.']}
+                          if discount > quantity * price else {})
+    if any(errors):
+        raise ValidationError({'items': errors})
+
+    replace_sales_lines(chalan, items, actor, require_permission)
+    actual = {
+        number: (quantity, price, discount, rate)
+        for number, quantity, price, discount, rate in chalan.items.values_list(
+            'line_number', 'quantity', *CHALAN_PRICE_FIELDS,
+        )
+    }
+    if actual != expected:
+        raise ValidationError({'items': 'The database could not store the quantities or amounts exactly.'})
+
+
+def validate_dispatched_stock(chalan, values, items):
+    if 'warehouse' in values and values['warehouse'].pk != chalan.warehouse_id:
+        raise ValidationError({'warehouse': 'The warehouse is locked while stock is with the courier.'})
+    if items is not None:
+        dispatched = {pk: (product, unit, quantity) for pk, product, unit, quantity in chalan.items.values_list(
+            'pk', 'product_id', 'unit_id', 'quantity',
+        )}
+        submitted = {item.get('id'): (item['product'].pk, item['unit'].pk, item['quantity']) for item in items}
+        if dispatched != submitted:
+            raise ValidationError({'items': 'Products and quantities are locked while stock is with the courier.'})
+
+
+@transaction.atomic
+def generate_packing_slip(scope, actor_username, pk):
+    chalan = lock_chalan(scope, pk=pk)
+    if not chalan.items.exists():
+        raise ValidationError({'detail': 'Add at least one item to the Chalan before generating a packing slip.'})
+    return PackingSlip.objects.get_or_create(chalan=chalan, defaults={'create_by': actor_username, 'modified_by': actor_username})
+
+
 @transaction.atomic
 def delete_order(order, request):
     order = lock_order(order.pk, request.user)
@@ -113,7 +306,7 @@ def complete_sale(actor, sale_id, *, settle=None):
         with transaction.atomic():
             scope = lock_warehouse_scope(actor)
             if not has_role_permissions(actor, ('sale.change_salesorder',)):
-                raise PermissionDenied('Your role does not have permission to complete a sale.')
+                raise PermissionDenied('You do not have permission to complete a sale.')
             orders = scoped_queryset(SalesOrder.objects.all(), scope)
             now = timezone.now()
             # Claim once as the first write; errors roll back both the flag and stock.
@@ -151,7 +344,7 @@ def complete_sale(actor, sale_id, *, settle=None):
             record_activity(order, 'completed', actor=actor)
             return order, True
     except OperationalError as exc:
-        if 'locked' in str(exc).lower() or 'deadlock' in str(exc).lower():
+        if is_lock_or_deadlock(exc):
             raise SaleBusy() from exc
         raise
     except IntegrityError as exc:
@@ -159,38 +352,8 @@ def complete_sale(actor, sale_id, *, settle=None):
     except InvalidOperation as exc:
         raise ValidationError({'quantity': 'The stock quantity exceeds the database precision. The sale was not completed.'}) from exc
 
+
 # Sales quotations
-
-Status = SalesQuotation.Status
-QUOTE_VIEW = ('sale.view_salesquotation',)
-ITEM_VIEW = ('sale.view_salesquotationitem',)
-QUOTE_DETAIL = (*QUOTE_VIEW, *ITEM_VIEW)
-QUOTE_ADD = ('sale.add_salesquotation', 'sale.add_salesquotationitem')
-QUOTE_EDIT = (*QUOTE_DETAIL, 'sale.change_salesquotation', 'sale.add_salesquotationitem',
-              'sale.change_salesquotationitem', 'sale.delete_salesquotationitem')
-QUOTE_DELETE = ('sale.delete_salesquotation', 'sale.delete_salesquotationitem')
-ACTION_PERMISSIONS = {
-    'issue': (*QUOTE_DETAIL, 'sale.issue_salesquotation'),
-    'accept': (*QUOTE_DETAIL, 'sale.respond_salesquotation'),
-    'decline': (*QUOTE_DETAIL, 'sale.respond_salesquotation'),
-    'convert': (*QUOTE_DETAIL, 'sale.convert_salesquotation', 'sale.add_salesorder', 'sale.add_salesorderitem'),
-    'revise': (*QUOTE_DETAIL, *QUOTE_ADD, 'sale.change_salesquotation'),
-}
-LINE_FIELDS = ('line_number', 'product_id', 'description', 'unit_id', 'quantity', 'unit_price', 'discount_amount', 'tax_rate')
-SALES_FIELDS = ('customer_id', 'warehouse_id', 'currency_id', 'exchange_rate', 'customer_reference',
-                'billing_address', 'shipping_address', 'shipping_cost')
-
-
-class QuotationConflict(APIException):
-    status_code = 409
-    default_detail = 'This action is unavailable for the current quotation status.'
-    default_code = 'quotation_conflict'
-
-
-class QuotationBusy(APIException):
-    status_code = 409
-    default_detail = 'This quotation is being updated. Retry the request.'
-    default_code = 'quotation_busy'
 
 
 def require_permissions(user, permissions):
@@ -211,6 +374,44 @@ def lock_quotation(pk, scope):
 def require_draft(quotation):
     if quotation.status != Status.DRAFT:
         raise QuotationConflict('Only draft quotations can be edited or deleted.')
+
+
+@transaction.atomic
+def create_quotation(user, validated_data, validate_fn, create_header_fn):
+    lock_warehouse_scope(user)
+    require_permissions(user, QUOTE_ADD)
+    values = validate_fn(validated_data)
+    items = values.pop('items')
+    quotation = create_header_fn(values)
+    for item in items:
+        quotation.items.create(create_by=quotation.create_by, modified_by=quotation.modified_by, **item)
+    return quotation
+
+
+@transaction.atomic
+def update_quotation(instance, user, validated_data, set_instance_fn, validate_fn, update_header_fn):
+    scope = lock_warehouse_scope(user)
+    require_permissions(user, ('sale.change_salesquotation',))
+    quotation = lock_quotation(instance.pk, scope)
+    set_instance_fn(quotation)
+    values = validate_fn(validated_data)
+    items = values.pop('items', None)
+    if items is not None:
+        replace_sales_lines(quotation, items, user.get_username(),
+                            lambda action: require_permissions(user, (f'sale.{action}_salesquotationitem',)))
+    return update_header_fn(quotation, values)
+
+
+@transaction.atomic
+def delete_quotation(pk, user):
+    scope = lock_warehouse_scope(user)
+    require_permissions(user, ('sale.delete_salesquotation',))
+    current = lock_quotation(pk, scope)
+    require_draft(current)
+    if current.items.exists():
+        require_permissions(user, ('sale.delete_salesquotationitem',))
+        current.items.all().delete()
+    current.delete()
 
 
 def available_actions(quotation, user):

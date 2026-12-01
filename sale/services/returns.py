@@ -5,26 +5,20 @@ from decimal import Decimal, InvalidOperation, localcontext
 
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import F
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from account.permissions import has_role_permissions
 from accounting.services import post_sales_return_refund, return_refund_amount
-from audit_log.services.services import record_activity
+from audit_log.services.services import bulk_create_with_audit, record_activities, record_activity
 from inventory.models import Product
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 from warehouse.services import restock
 
-from .models import SalesOrder, SalesReturn, SalesReturnItem
-
-
-SOURCE_PERMISSIONS = ('sale.view_salesorder', 'sale.view_salesorderitem')
-RETURN_VIEW = ('sale.view_salesreturn',)
-RETURN_WRITE = (*SOURCE_PERMISSIONS, 'sale.add_salesreturn', 'sale.add_salesreturnitem')
-RETURN_CREATE = (*RETURN_VIEW, *RETURN_WRITE)
-RETURN_EDIT = (*RETURN_VIEW, *SOURCE_PERMISSIONS, 'sale.change_salesreturn', 'sale.view_salesreturnitem',
-               'sale.add_salesreturnitem', 'sale.change_salesreturnitem', 'sale.delete_salesreturnitem')
+from ..models import SalesOrder, SalesReturn, SalesReturnItem
+from ..permissions import RETURN_WRITE
 
 
 class ReturnCompleted(APIException):
@@ -39,7 +33,7 @@ class ReturnBusy(APIException):
     default_code = 'return_busy'
 
 
-def require_permissions(user, *permissions):
+def require_return_permissions(user, *permissions):
     if not has_role_permissions(user, permissions):
         raise PermissionDenied('Your role does not have permission for this sales return action.')
 
@@ -54,7 +48,7 @@ def scoped_returns(queryset, scope):
 
 def lock_return(pk, user, action='change'):
     scope = lock_warehouse_scope(user)
-    require_permissions(user, f'sale.{action}_salesreturn')
+    require_return_permissions(user, f'sale.{action}_salesreturn')
     records = scoped_returns(SalesReturn.objects.all(), scope)
     records.filter(pk=pk, is_completed=False).update(is_completed=False)
     record = records.select_for_update().filter(pk=pk).first()
@@ -95,17 +89,122 @@ def validate_items(order, quantities, products=None, *, previous=None):
     return sold
 
 
+def check_stored_return_quantities(record, expected):
+    if dict(record.items.values_list('sales_order_item_id', 'quantity')) != expected:
+        raise ValidationError({'items': 'The database could not store the entered return quantities exactly.'})
+
+
+@transaction.atomic
+def create_sales_return(user, validated_data, validate_fn, create_header_fn):
+    scope = lock_warehouse_scope(user)
+    require_return_permissions(user, *RETURN_WRITE)
+    order = completed_orders(scope).filter(pk=validated_data['sales_order'].pk).first()
+    if order is None:
+        raise ValidationError({'sales_order': 'Choose a completed sale in your warehouse scope.'})
+    validated_data['sales_order'] = order
+    values = validate_fn(validated_data)
+    items = values.pop('items')
+    record = create_header_fn(values)
+    bulk_create_with_audit(SalesReturnItem.objects, [
+        SalesReturnItem(
+            sales_return=record, sales_order_item_id=item['sales_order_item'], quantity=item['quantity'],
+            create_by=record.create_by, modified_by=record.modified_by,
+        ) for item in items
+    ])
+    check_stored_return_quantities(record, {item['sales_order_item']: item['quantity'] for item in items})
+    return record
+
+
+@transaction.atomic
+def update_sales_return(instance, user, validated_data, set_instance_fn, validate_fn, update_header_fn):
+    current = lock_return(instance.pk, user)
+    set_instance_fn(current)
+    values = validate_fn(validated_data)
+    items = values.pop('items', None)
+    if items is not None:
+        expected = {row['sales_order_item']: row['quantity'] for row in items}
+        existing = {row.sales_order_item_id: row for row in current.items.all()}
+        added = expected.keys() - existing.keys()
+        removed = existing.keys() - expected.keys()
+        changed = {key for key in expected.keys() & existing.keys() if expected[key] != existing[key].quantity}
+        permissions = tuple(f'sale.{action}_salesreturnitem' for action, rows in (
+            ('add', added), ('change', changed), ('delete', removed),
+        ) if rows)
+        if permissions:
+            require_return_permissions(user, *permissions)
+        actor = user.get_username()
+        if removed:
+            current.items.filter(sales_order_item_id__in=removed).delete()
+        if added:
+            bulk_create_with_audit(SalesReturnItem.objects, [
+                SalesReturnItem(sales_return=current, sales_order_item_id=key, quantity=expected[key],
+                                create_by=actor, modified_by=actor) for key in added
+            ])
+        if changed:
+            now = timezone.now()
+            for key in changed:
+                line = existing[key]
+                line.quantity = expected[key]
+                line.modified_by = actor
+                line.updated_at = now
+            changed_lines = [existing[key] for key in changed]
+            SalesReturnItem.objects.bulk_update(changed_lines, ['quantity', 'modified_by', 'updated_at'])
+            record_activities(changed_lines, 'updated', actor=user, using=current._state.db)
+        check_stored_return_quantities(current, expected)
+    return update_header_fn(current, values)
+
+
+@transaction.atomic
+def delete_sales_return(pk, user):
+    current = lock_return(pk, user, 'delete')
+    if current.items.exists():
+        require_return_permissions(user, 'sale.delete_salesreturnitem')
+        current.items.all().delete()
+    current.delete()
+
+
+def return_order_option(order):
+    label = f'{order.order_number} ({order.order_date})'
+    if order.customer_id:
+        label = f'{label} · {order.customer.name}'
+    return {'value': order.pk, 'label': label, 'warehouse': order.warehouse.name, 'order_date': order.order_date}
+
+
+def sales_return_options(scope, queryset, *, pk=None, order_id=None):
+    orders = completed_orders(scope).select_related('warehouse', 'customer')
+    if pk is not None:
+        record = get_object_or_404(scoped_returns(queryset, scope), pk=pk)
+        order = record.sales_order
+    elif order_id is not None:
+        order = get_object_or_404(orders.filter(warehouse__is_active=True), pk=order_id)
+    else:
+        return {'orders': [return_order_option(row) for row in orders.filter(warehouse__is_active=True)]}
+
+    returned = returned_quantities(order)
+    lines = []
+    for line in order.items.select_related('product', 'unit'):
+        remaining = max(line.quantity - returned[line.pk], Decimal('0'))
+        lines.append({
+            'id': line.pk, 'line_number': line.line_number, 'product_name': line.product.name,
+            'product_sku': line.product.sku, 'unit_code': line.unit.code, 'sold_quantity': str(line.quantity),
+            'returned_quantity': str(returned[line.pk]), 'remaining_quantity': str(remaining),
+            'returnable': order.warehouse.is_active and line.product.is_returnable and line.product.unit_id == line.unit_id,
+        })
+    return {'order': return_order_option(order), 'lines': lines}
+
+
 def complete_return(user, pk):
-    require_permissions(user, 'sale.change_salesreturn')
+    require_return_permissions(user, 'sale.change_salesreturn')
     try:
         with transaction.atomic(), localcontext() as context:
             context.prec = 50
             scope = lock_warehouse_scope(user)
-            require_permissions(user, 'sale.change_salesreturn')
+            require_return_permissions(user, 'sale.change_salesreturn')
             records = scoped_returns(SalesReturn.objects.all(), scope)
             now = timezone.now()
-            claimed = records.filter(pk=pk, is_completed=False).update(is_completed=True, completed_at=now,
-                modified_by=user.get_username(), updated_at=now)
+            claimed = records.filter(pk=pk, is_completed=False).update(
+                is_completed=True, completed_at=now, modified_by=user.get_username(), updated_at=now,
+            )
             record = records.select_for_update().filter(pk=pk).first()
             if record is None:
                 raise NotFound('Sales return not found.')

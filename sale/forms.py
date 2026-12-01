@@ -72,4 +72,3 @@ class CouponForm(InstrumentForm):
         if data.get('kind') == Coupon.Kind.PERCENT and data.get('value', 0) > 100:
             self.add_error('value', 'Percentage cannot exceed 100.')
         return data
-

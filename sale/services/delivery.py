@@ -9,7 +9,7 @@ from inventory.models import Product
 from warehouse.models import WareHouse
 from warehouse.services import deduct_stock, restock
 
-from .models import Courier, Delivery, DeliveryStatus, DeliveryStatusUpdate, PackingSlip
+from ..models import Courier, Delivery, DeliveryStatus, DeliveryStatusUpdate, PackingSlip
 
 
 STATUS_TRANSITIONS = {
