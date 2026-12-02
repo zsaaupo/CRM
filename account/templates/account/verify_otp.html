@@ -1,8 +1,8 @@
 {% extends "layouts/auth.html" %}
 
-{% block title %}Verify your email | eManager{% endblock %}
-{% block auth_title %}Verify your email{% endblock %}
-{% block auth_description %}Use the six-character code from your inbox to finish setting up your account.{% endblock %}
+{% block title %}Verify your account | eManager{% endblock %}
+{% block auth_title %}Verify your account{% endblock %}
+{% block auth_description %}Use the six-character code sent by your selected delivery method to finish setting up your account.{% endblock %}
 
 {% block auth_content %}
 <form method="post" action="{% url 'account:verify-otp' %}" data-auth-form="verify" data-resend-url="{% url 'account:resend-otp' %}" class="mt-8 space-y-5" novalidate>
@@ -10,9 +10,13 @@
     <div class="form-status" data-form-status role="status" aria-live="polite" tabindex="-1" hidden></div>
 
     <div>
-        <label for="verify-email" class="form-label">Email address</label>
+        <label for="verify-email" class="form-label">Account email</label>
         <input id="verify-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="you@example.com" class="form-input" aria-describedby="verify-email-error" required>
         <p id="verify-email-error" data-error-for="email" class="form-error" hidden></p>
+    </div>
+
+    <div>
+        <p class="mt-2 text-xs leading-5 text-stone-500" data-otp-delivery-hint>Enter the account email you used at signup and the code sent to your inbox.</p>
     </div>
 
     <div>
@@ -23,7 +27,7 @@
     </div>
 
     <button type="submit" class="primary-button" data-loading-label="Verifying…">
-        <span data-button-label>Verify email</span>
+        <span data-button-label>Verify code</span>
         <svg data-button-arrow width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="button-spinner" data-button-spinner hidden aria-hidden="true"></span>
     </button>
@@ -40,7 +44,7 @@
 <section data-verification-success class="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6" role="status" tabindex="-1" hidden>
     <svg class="mb-3 text-emerald-700" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <h2 class="text-lg font-semibold tracking-tight text-emerald-950">You’re all set.</h2>
-    <p class="mt-2 text-sm leading-6 text-emerald-800">Your email is verified and your account is ready.</p>
+    <p class="mt-2 text-sm leading-6 text-emerald-800">Your account is verified and ready.</p>
     <a href="{% url 'account_pages:login' %}" class="primary-button mt-5">Continue to sign in <span aria-hidden="true">→</span></a>
 </section>
 {% endblock %}

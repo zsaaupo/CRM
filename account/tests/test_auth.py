@@ -171,6 +171,41 @@ class SignUpAPIViewTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Account.objects.get().phone_number, '')
 
+    def test_sms_signup_sends_to_normalized_phone_and_persists_channel(self):
+        self.data.update(otp_channel='sms', phone_number='01700 000000')
+        with (
+            patch('account.services.services.sms_gateway_is_configured', return_value=True),
+            patch('account.services.services.thread_send_sms') as send_sms,
+            patch('account.services.services.generate_otp', return_value='A0Z9B1'),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(self.url, self.data, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        account = Account.objects.get()
+        self.assertEqual(account.otp_channel, Account.OTPChannel.SMS)
+        self.assertEqual(account.phone_number, '+8801700000000')
+        self.assertEqual(response.data['otp_channel'], Account.OTPChannel.SMS)
+        self.assertIn('phone', response.data['message'])
+        send_sms.assert_called_once()
+        recipient, body = send_sms.call_args.args
+        self.assertEqual(recipient, account.phone_number)
+        self.assertIn('A0Z9B1', body)
+        self.assertEqual(send_sms.call_args.kwargs, {'purpose': 'signup_otp'})
+        self.send_email.assert_not_called()
+
+    def test_sms_signup_requires_phone_and_configured_default_gateway(self):
+        no_phone = self.client.post(self.url, {**self.data, 'otp_channel': 'sms', 'phone_number': ''}, format='json')
+        self.assertEqual(no_phone.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('phone_number', no_phone.data['errors'])
+
+        with patch('account.services.services.sms_gateway_is_configured', return_value=False):
+            no_gateway = self.client.post(self.url, {**self.data, 'otp_channel': 'sms'}, format='json')
+        self.assertEqual(no_gateway.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('otp_channel', no_gateway.data['errors'])
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Account.objects.exists())
+
     def test_missing_required_fields_return_400_without_creating_records(self):
         response = self.client.post(self.url, {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -441,8 +476,26 @@ class ResendOTPAPIViewTests(APITestCase):
         self.assertIn('Z9Y8X7', body)
         self.assertIn('10 minutes', body)
         self.assertNotIn('A0Z9B1', body)
-        self.assertEqual(set(response.data), {'message'})
+        self.assertEqual(response.data['otp_channel'], Account.OTPChannel.EMAIL)
         self.assertNotIn('Z9Y8X7', str(response.data))
+
+    def test_sms_resend_uses_the_saved_channel_and_phone(self):
+        self.account.phone_number = '+8801700000000'
+        self.account.otp_channel = Account.OTPChannel.SMS
+        self.account.save(update_fields=['phone_number', 'otp_channel'])
+        with (
+            patch('account.services.services.sms_gateway_is_configured', return_value=True),
+            patch('account.services.services.thread_send_sms') as send_sms,
+            patch('account.services.services.generate_otp', return_value='Z9Y8X7'),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(self.url, self.data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['otp_channel'], Account.OTPChannel.SMS)
+        send_sms.assert_called_once()
+        self.assertEqual(send_sms.call_args.args[0], self.account.phone_number)
+        self.assertIn('Z9Y8X7', send_sms.call_args.args[1])
+        self.send_email.assert_not_called()
 
     def test_email_waits_until_commit_callback_runs(self):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:

@@ -88,6 +88,60 @@ class MailSetting(TimeStampedModel):
         return f'{self.mail_driver}: {self.mail_address}' if self.mail_address else 'Mail settings'
 
 
+class SmsGatewaySetting(TimeStampedModel):
+    class Provider(models.TextChoices):
+        REVE_SMS = 'revesms', 'ReveSMS'
+        BD_BULK_SMS = 'bdbulksms', 'BD Bulk SMS'
+        TONKRA = 'tonkra', 'Tonkra'
+        TWILIO = 'twilio', 'Twilio'
+        CLICKATELL = 'clickatell', 'Clickatell'
+
+    provider = models.CharField(max_length=20, choices=Provider.choices, unique=True)
+    credentials = models.TextField(editable=False)
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = 'SMS gateway setting'
+        verbose_name_plural = 'SMS gateway settings'
+        default_permissions = ('view', 'change')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['is_default'], condition=models.Q(is_default=True),
+                name='common_sms_single_default_gateway',
+            ),
+        ]
+
+    def __str__(self):
+        return self.get_provider_display()
+
+
+class SmsDeliveryLog(models.Model):
+    class Status(models.TextChoices):
+        ACCEPTED = 'accepted', 'Accepted by provider'
+        FAILED = 'failed', 'Failed'
+
+    gateway = models.ForeignKey(
+        SmsGatewaySetting, null=True, blank=True, on_delete=models.SET_NULL, related_name='delivery_logs',
+    )
+    provider = models.CharField(max_length=20, blank=True)
+    purpose = models.CharField(max_length=40, default='system')
+    recipient_masked = models.CharField(max_length=32)
+    status = models.CharField(max_length=12, choices=Status.choices)
+    provider_message_id = models.CharField(max_length=150, blank=True)
+    provider_code = models.CharField(max_length=80, blank=True)
+    detail = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'SMS delivery log'
+        verbose_name_plural = 'SMS delivery logs'
+        default_permissions = ('view',)
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'{self.provider or "SMS"} {self.status} to {self.recipient_masked}'
+
+
 class ProductReorderLevel(models.Model):
     product = models.ForeignKey('inventory.Product', on_delete=models.CASCADE, related_name='reorder_levels')
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.CASCADE,

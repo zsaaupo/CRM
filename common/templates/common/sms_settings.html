@@ -1,0 +1,64 @@
+{% extends 'layouts/dashboard.html' %}
+{% load static %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content" data-sms-settings data-api-url="{{ sms_api_url }}" data-can-change="{{ can_change_sms|yesno:'yes,no' }}">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">Settings</p>
+            <h1 class="page-title">{{ page_label }}<span class="text-emerald-600">.</span></h1>
+            <p class="page-description">Configure a provider for transactional SMS. Credentials are encrypted at rest and never returned to the browser.</p>
+        </div>
+    </div>
+    <div class="user-form-layout">
+        <form method="post" action="{{ sms_api_url }}" class="user-form-card" data-sms-form novalidate>
+            {% csrf_token %}
+            <div class="form-status mb-6" data-sms-status role="status" aria-live="polite" tabindex="-1" hidden></div>
+            <button type="button" class="text-button mb-5" data-sms-retry hidden>Try loading again</button>
+            <fieldset data-sms-fields disabled>
+                <legend class="section-title">Provider configuration</legend>
+                <p class="section-description" data-sms-summary>Loading gateway settings…</p>
+                <div class="user-form-grid">
+                    <div>
+                        <label for="sms-provider" class="form-label">Gateway <span aria-hidden="true">*</span></label>
+                        <select id="sms-provider" name="provider" class="form-input" aria-describedby="sms-provider-error" required></select>
+                        <p id="sms-provider-error" data-error-for="provider" class="form-error" hidden></p>
+                    </div>
+                    <div class="flex items-center pt-6">
+                        <label for="sms-default" class="inline-flex items-center gap-3 text-sm font-medium text-stone-700">
+                            <input id="sms-default" name="is_default" type="checkbox" class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-600">
+                            Use as the default SMS gateway
+                        </label>
+                    </div>
+                </div>
+                <div class="mt-6">
+                    <h2 class="section-title">Credentials</h2>
+                    <p class="section-description">Secrets appear as saved placeholders. Leave a secret blank to keep its current value.</p>
+                    <div class="user-form-grid" data-sms-credentials></div>
+                </div>
+            </fieldset>
+            {% if can_change_sms %}
+            <div class="user-form-actions">
+                <button type="submit" class="primary-button compact-primary" data-sms-submit data-loading-label="Saving…" disabled>
+                    <span data-button-label>Save SMS gateway</span>
+                    <span class="button-spinner" data-button-spinner hidden aria-hidden="true"></span>
+                </button>
+            </div>
+            {% endif %}
+            <noscript><p class="form-error">Enable JavaScript to manage SMS gateways.</p></noscript>
+        </form>
+        <aside class="user-form-aside">
+            <span class="user-aside-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" stroke-linejoin="round"/>
+                    <path d="M7 8h10M7 12h7" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <h2>Transactional SMS</h2>
+            <p>Choose exactly one default provider. Signup verification by SMS is offered only while a valid default gateway is configured.</p>
+            <p class="mt-5">Provider acceptance is recorded in the SMS delivery log. It does not guarantee handset delivery unless the provider reports delivery status.</p>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'common/js/sms_settings.js' %}"></script>{% endblock %}

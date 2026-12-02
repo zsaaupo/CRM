@@ -22,8 +22,24 @@
     </div>
 
     <div>
-        <label for="signup-phone" class="form-label">Phone number <span class="ml-1 font-normal text-stone-400">Optional</span></label>
-        <input id="signup-phone" name="phone_number" type="tel" autocomplete="tel" maxlength="32" placeholder="+880 1700 000000" class="form-input" aria-describedby="signup-phone-error">
+        <label for="signup-otp-channel" class="form-label">Verification code delivery</label>
+        <select id="signup-otp-channel" name="otp_channel" class="form-input" aria-describedby="signup-otp-channel-error signup-otp-channel-hint" required>
+            <option value="email" selected>Email</option>
+            {% if sms_otp_available %}
+            <option value="sms">SMS</option>
+            {% else %}
+            <option value="sms" disabled>SMS (not configured)</option>
+            {% endif %}
+        </select>
+        <p id="signup-otp-channel-error" data-error-for="otp_channel" class="form-error" hidden></p>
+        <p id="signup-otp-channel-hint" class="mt-2 text-xs leading-5 text-stone-500" data-otp-channel-hint>
+            {% if sms_otp_available %}Choose whether to receive the code by email or text message.{% else %}SMS verification is unavailable until an administrator configures a default SMS gateway.{% endif %}
+        </p>
+    </div>
+
+    <div>
+        <label for="signup-phone" class="form-label">Phone number <span data-phone-optional class="ml-1 font-normal text-stone-400">Optional</span></label>
+        <input id="signup-phone" name="phone_number" type="tel" autocomplete="tel" inputmode="tel" maxlength="32" placeholder="+880 1700 000000" class="form-input" aria-describedby="signup-phone-error" data-signup-phone>
         <p id="signup-phone-error" data-error-for="phone_number" class="form-error" hidden></p>
     </div>
 
@@ -51,7 +67,7 @@
         <svg data-button-arrow width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="button-spinner" data-button-spinner hidden aria-hidden="true"></span>
     </button>
-    <p class="text-center text-xs leading-5 text-stone-500">We’ll email you a code to confirm it’s really you.</p>
+    <p class="text-center text-xs leading-5 text-stone-500">We’ll send a one-time code using your selected delivery method.</p>
     <noscript><p class="form-error">Enable JavaScript to use the signup form and continue to verification.</p></noscript>
 </form>
 {% endblock %}
@@ -59,5 +75,5 @@
 {% block auth_footer %}
 <p class="mb-2">Already have an account? <a href="{% url 'account_pages:login' %}" class="font-medium text-stone-900 underline decoration-stone-300 underline-offset-4 hover:decoration-stone-900">Sign in</a></p>
 Already have a verification code?
-<a href="{% url 'account_pages:verify-otp' %}" class="font-medium text-stone-900 underline decoration-stone-300 underline-offset-4 transition hover:decoration-stone-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600">Verify your email</a>
+<a href="{% url 'account_pages:verify-otp' %}" class="font-medium text-stone-900 underline decoration-stone-300 underline-offset-4 transition hover:decoration-stone-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600">Verify your account</a>
 {% endblock %}

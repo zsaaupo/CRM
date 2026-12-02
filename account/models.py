@@ -8,6 +8,10 @@ from common.models import TimeStampedModel
 
 class Account(TimeStampedModel):
 
+    class OTPChannel(models.TextChoices):
+        EMAIL = 'email', 'Email'
+        SMS = 'sms', 'SMS'
+
     class Meta:
         permissions = [('manage_access', 'Can manage role assignments and role permissions')]
 
@@ -18,6 +22,7 @@ class Account(TimeStampedModel):
     image = models.ImageField(upload_to='profile_pictures/', blank=True)
     otp = models.CharField(max_length=128, null=True, blank=True,editable=False)
     otp_expires_at = models.DateTimeField(null=True, blank=True, editable=False)
+    otp_channel = models.CharField(max_length=8, choices=OTPChannel.choices, default=OTPChannel.EMAIL)
     date_of_birth = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=20, choices=gender_choice, null=True, blank=True)
 

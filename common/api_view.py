@@ -20,7 +20,7 @@ from warehouse.scope import WarehouseScopeAPIMixin
 from .models import MailSetting, PaymentAttempt, PaymentScope
 from .serializers import (
     GatewayBatchInput, GatewayPayoutInput, GatewayRefundInput, GatewayStartInput, MailSettingInput, PaymentScopeInput,
-    ReorderLevelSerializer,
+    ReorderLevelSerializer, SmsGatewaySettingsInput,
 )
 from .services.branding import (
     CHANGE_LOGO, VIEW_LOGO, current_logo_revision, logo_png, logo_url, normalize_logo, set_logo, sidebar_logo_png,
@@ -41,6 +41,9 @@ from .services.payment_checkout import (
     refresh_attempt, require_pos, start_attempt,
 )
 from .services.payment_payouts import reconcile_payout
+from .services.sms_gateways import (
+    CHANGE_SMS_GATEWAYS, VIEW_SMS_GATEWAYS, get_sms_gateway_settings, save_sms_gateway_setting,
+)
 from .views import BaseAPIMixin, BasePagination
 
 
@@ -125,6 +128,21 @@ class MailSettingsAPIView(BaseAPIMixin, APIView):
 
     def patch(self, request):
         return self._save(request, partial=True)
+
+
+@method_decorator(never_cache, name='dispatch')
+class SmsGatewaySettingsAPIView(BaseAPIMixin, APIView):
+    required_permissions = {'GET': VIEW_SMS_GATEWAYS, 'POST': CHANGE_SMS_GATEWAYS}
+    http_method_names = ['get', 'head', 'options', 'post']
+
+    def get(self, request):
+        return Response(get_sms_gateway_settings())
+
+    def post(self, request):
+        serializer = SmsGatewaySettingsInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        save_sms_gateway_setting(request.user, serializer.validated_data)
+        return Response({'message': 'SMS gateway settings saved successfully.', **get_sms_gateway_settings()})
 
 
 @method_decorator(never_cache, name='dispatch')

@@ -8,6 +8,8 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
+from common.services.sms_gateways import sms_gateway_is_configured
+
 from .models import Account
 from .permissions import ACCESS_RULES, access_flags, check_assignment_target, check_role_permission_target, check_user_edit_target
 
@@ -141,6 +143,11 @@ class RolePermissionsPageView(ProtectedAccountPageView):
 
 class SignUpPageView(TemplateView):
     template_name = 'account/signup.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['sms_otp_available'] = sms_gateway_is_configured()
+        return context
 
 
 class VerifyOTPPageView(TemplateView):

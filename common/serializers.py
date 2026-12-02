@@ -7,6 +7,7 @@ from rest_framework import serializers
 from .models import MailSetting, TradeStatus
 from .services.mail_settings import is_valid_mail_host
 from .services.payment_gateways import MODE_PROVIDERS, PROVIDERS
+from .services.sms_gateways import SMS_GATEWAYS
 
 
 AUDIT_FIELDS = ['id', 'created_at', 'updated_at', 'create_by', 'modified_by']
@@ -82,6 +83,14 @@ class GatewayBatchInput(serializers.Serializer):
         if len({entry['provider'] for entry in entries}) != len(entries):
             raise serializers.ValidationError('Enter each provider once.')
         return entries
+
+
+class SmsGatewaySettingsInput(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=[(key, value['label']) for key, value in SMS_GATEWAYS.items()])
+    is_default = serializers.BooleanField(default=False)
+    credentials = serializers.DictField(
+        child=serializers.CharField(max_length=4096, allow_blank=True, trim_whitespace=False), default=dict,
+    )
 
 
 class GatewayCustomerInput(serializers.Serializer):

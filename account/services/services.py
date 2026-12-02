@@ -17,6 +17,7 @@ from account.permissions import (
 )
 from account.serializers import EditUserSerializer, GroupPermissionsSerializer
 from account.utils import generate_otp, otp_matches
+from common.services.sms_gateways import normalize_phone_number, sms_gateway_is_configured, thread_send_sms
 from warehouse.services import check_user_role_assignment, lock_assignment_write
 from warehouse.models import RoleWarehouseAccess
 from warehouse.serializers import RoleWarehouseAccessSerializer
@@ -105,28 +106,43 @@ def update_role_settings(actor, role_id, data):
     return group, assignment
 
 
-def register_user(*, email, password, full_name, phone_number=''):
+def register_user(*, email, password, full_name, phone_number='', otp_channel=Account.OTPChannel.EMAIL):
+    if otp_channel == Account.OTPChannel.SMS:
+        if not sms_gateway_is_configured():
+            raise ValidationError({'otp_channel': 'SMS verification is unavailable because no default SMS gateway is configured.'})
+        try:
+            phone_number = normalize_phone_number(phone_number)
+        except ValueError as exc:
+            raise ValidationError({'phone_number': str(exc)}) from exc
     try:
         with transaction.atomic():
             user = User.objects.create_user(username=email, password=password, is_active=False)
             otp = generate_otp()
             account = Account.objects.create(
                 user=user, full_name=full_name, email=email, phone_number=phone_number,
-                otp=otp, otp_expires_at=timezone.now() + OTP_LIFETIME,
+                otp=otp, otp_expires_at=timezone.now() + OTP_LIFETIME, otp_channel=otp_channel,
             )
-            transaction.on_commit(partial(
-                thread_send_email,
-                email,
-                'Verify your eManager account',
-                f'Your verification code is: {otp}\n\n'
-                'This code expires in 10 minutes.\n'
-                'If you did not request this signup, you can ignore this email.',
-            ))
+            _queue_signup_otp(account, otp)
             return account
     except IntegrityError as exc:
         if User.objects.filter(username=email).exists():
             raise ValidationError({'email': 'An account with this email already exists.'}) from exc
         raise
+
+
+def _queue_signup_otp(account, otp):
+    if account.otp_channel == Account.OTPChannel.SMS:
+        message = f'Your eManager verification code is {otp}. It expires in 10 minutes. Do not share it.'
+        transaction.on_commit(partial(thread_send_sms, account.phone_number, message, purpose='signup_otp'))
+        return
+    body = (
+        f'Your verification code is: {otp}\n\n'
+        'This code expires in 10 minutes.\n'
+        'If you did not request this signup, you can ignore this email.'
+    )
+    transaction.on_commit(partial(
+        thread_send_email, account.email, 'Verify your eManager account', body,
+    ))
 
 
 @transaction.atomic
@@ -166,6 +182,8 @@ def resend_signup_otp(email):
     )
     if account is None:
         raise ValidationError({'email': 'No pending verification found for this email.'})
+    if account.otp_channel == Account.OTPChannel.SMS and not sms_gateway_is_configured():
+        raise ValidationError({'otp_channel': 'SMS verification is unavailable because no default SMS gateway is configured.'})
 
     otp = generate_otp()
     while otp_matches(otp, account.otp):
@@ -174,11 +192,5 @@ def resend_signup_otp(email):
     account.otp = otp
     account.otp_expires_at = timezone.now() + OTP_LIFETIME
     account.save(update_fields=['otp', 'otp_expires_at', 'updated_at'])
-    transaction.on_commit(partial(
-        thread_send_email,
-        account.email,
-        'Verify your eManager account',
-        f'Your new verification code is: {otp}\n\n'
-        'This code expires in 10 minutes.\n'
-        'If you did not request this code, you can ignore this email.',
-    ))
+    _queue_signup_otp(account, otp)
+    return account.otp_channel

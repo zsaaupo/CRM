@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from rest_framework import serializers
 
+from common.services.sms_gateways import normalize_phone_number
+
 from .models import Account
 from .strings import gender_choice
 
@@ -42,6 +44,7 @@ class SignUpSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
     phone_number = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    otp_channel = serializers.ChoiceField(choices=Account.OTPChannel.choices, default=Account.OTPChannel.EMAIL)
 
     @staticmethod
     def email_exists(email):
@@ -59,6 +62,14 @@ class SignUpSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 'password_confirm': 'Passwords do not match.',
             })
+
+        if attrs.get('otp_channel', Account.OTPChannel.EMAIL) == Account.OTPChannel.SMS:
+            if not attrs.get('phone_number', '').strip():
+                raise serializers.ValidationError({'phone_number': 'A phone number is required for SMS verification.'})
+            try:
+                attrs['phone_number'] = normalize_phone_number(attrs['phone_number'])
+            except ValueError as exc:
+                raise serializers.ValidationError({'phone_number': str(exc)}) from exc
 
         email = attrs['email']
         candidate_user = User(username=email)
@@ -81,6 +92,11 @@ class AddUserSerializer(SignUpSerializer):
     state = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     postal_code = serializers.CharField(max_length=20, required=False, allow_blank=True, allow_null=True)
     country = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields.pop('otp_channel', None)
+        return fields
 
 
 class UserListSerializer(serializers.ModelSerializer):

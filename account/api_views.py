@@ -266,7 +266,12 @@ class SignUpAPIView(GenericAPIView):
 
         return Response(
             {
-                'message': 'Account created. Please check your email for a verification code.',
+                'message': (
+                    'Account created. We sent a verification code to your phone.'
+                    if account.otp_channel == Account.OTPChannel.SMS
+                    else 'Account created. We sent a verification code to your email.'
+                ),
+                'otp_channel': account.otp_channel,
                 'account': AccountSerializer(account).data,
             },
             status=status.HTTP_201_CREATED,
@@ -283,7 +288,7 @@ class VerifyOTPAPIView(GenericAPIView):
         services.verify_signup_otp(**serializer.validated_data)
 
         return Response(
-            {'message': 'Email verified successfully. You can now log in.'},
+            {'message': 'Account verified successfully. You can now log in.'},
             status=status.HTTP_200_OK,
         )
 
@@ -295,9 +300,16 @@ class ResendOTPAPIView(GenericAPIView):
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.resend_signup_otp(**serializer.validated_data)
+        otp_channel = services.resend_signup_otp(**serializer.validated_data)
 
         return Response(
-            {'message': 'A new verification code has been generated. Please check your email.'},
+            {
+                'otp_channel': otp_channel,
+                'message': (
+                    'A new verification code is on its way to your phone.'
+                    if otp_channel == Account.OTPChannel.SMS
+                    else 'A new verification code is on its way to your email.'
+                ),
+            },
             status=status.HTTP_200_OK,
         )

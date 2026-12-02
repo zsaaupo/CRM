@@ -202,6 +202,8 @@ if os.environ.get('EMAIL_HOST_USER') and os.environ.get('EMAIL_HOST_PASSWORD'):
     }
 
 MAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
+SMS_TIMEOUT = int(os.environ.get('SMS_TIMEOUT', '10'))
+SMS_ENCRYPTION_KEY = os.environ.get('SMS_ENCRYPTION_KEY', '').strip()
 DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')
     or os.environ.get('EMAIL_HOST_USER')

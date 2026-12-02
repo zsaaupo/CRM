@@ -2,7 +2,8 @@ from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 
 from .models import (
-    ERPBranding, GatewayPayout, GatewayRefund, MailSetting, PaymentAttempt, PaymentGateway, PaymentScope,
+    ERPBranding, GatewayPayout, GatewayRefund, MailSetting, SmsDeliveryLog, SmsGatewaySetting,
+    PaymentAttempt, PaymentGateway, PaymentScope,
     ProductReorderLevel, ProductStatus, TradeStatus,
 )
 
@@ -22,6 +23,43 @@ class AuditedAdmin(admin.ModelAdmin):
             obj.create_by = request.user.get_username()
         obj.modified_by = request.user.get_username()
         super().save_model(request, obj, form, change)
+
+
+@admin.register(SmsGatewaySetting)
+class SmsGatewaySettingAdmin(admin.ModelAdmin):
+    list_display = ('provider', 'is_default', 'updated_at', 'modified_by')
+    readonly_fields = ('provider', 'is_default', 'updated_at', 'modified_by')
+    fields = readonly_fields
+    search_fields = ('provider',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm('common.view_smsgatewaysetting')
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SmsDeliveryLog)
+class SmsDeliveryLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'provider', 'purpose', 'recipient_masked', 'status', 'provider_message_id')
+    list_filter = ('provider', 'purpose', 'status')
+    search_fields = ('recipient_masked', 'provider_message_id')
+    readonly_fields = ('gateway', 'provider', 'purpose', 'recipient_masked', 'status',
+                       'provider_message_id', 'provider_code', 'detail', 'created_at')
+    fields = readonly_fields
+    date_hierarchy = 'created_at'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm('common.view_smsdeliverylog')
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ProductStatus, TradeStatus)

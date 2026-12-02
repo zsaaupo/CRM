@@ -4,6 +4,7 @@ from account.page_views import ProtectedAccountPageView
 from .models import MailSetting
 from .services.branding import CHANGE_LOGO, VIEW_LOGO
 from .services.mail_settings import CHANGE_MAIL_SETTINGS, VIEW_MAIL_SETTINGS
+from .services.sms_gateways import CHANGE_SMS_GATEWAYS, VIEW_SMS_GATEWAYS
 from .services.payment_checkout import POS_PAYMENT_CHANGE, POS_PAYMENT_VIEW
 from .services.payment_gateways import ADD_SCOPE, CHANGE_GATEWAYS, CHANGE_SCOPE, VIEW_GATEWAYS, VIEW_SCOPES
 
@@ -33,6 +34,19 @@ class MailSettingsPageView(ProtectedAccountPageView):
             can_change_mail=self.request.user.has_perms(CHANGE_MAIL_SETTINGS),
             mail_drivers=MailSetting.Driver.choices,
             mail_encryptions=MailSetting.Encryption.choices,
+            **kwargs,
+        )
+
+
+class SmsGatewaySettingsPageView(ProtectedAccountPageView):
+    template_name = 'common/sms_settings.html'
+    permission_required = VIEW_SMS_GATEWAYS
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            page_section='settings', settings_key='sms-gateways', page_label='SMS gateways',
+            sms_api_url=reverse('common:sms-gateways'),
+            can_change_sms=self.request.user.has_perms(CHANGE_SMS_GATEWAYS),
             **kwargs,
         )
 

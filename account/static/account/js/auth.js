@@ -1,9 +1,14 @@
 import { APIError, postJSON, postFormData } from "../../js/api.js";
 
 const emailStorageKey = "emanager.pendingEmail";
+const otpChannelStorageKey = "emanager.pendingOtpChannel";
 
 function rememberEmail(email) {
     try { sessionStorage.setItem(emailStorageKey, email); } catch { /* Manual entry still works. */ }
+}
+
+function rememberOtpChannel(channel) {
+    try { sessionStorage.setItem(otpChannelStorageKey, channel); } catch { /* The verification screen remains usable. */ }
 }
 
 function clearFeedback(form) {
@@ -44,7 +49,7 @@ function validateInputs(form, names) {
         }
         if (!input.checkValidity()) {
             setFieldError(form, name, input.validity.patternMismatch
-                ? "Enter the six-character code from your email."
+                ? "Enter the six-character verification code."
                 : input.validationMessage);
             firstInvalid ??= input;
         }
@@ -60,11 +65,20 @@ function showRequestError(form, error) {
     const general = [];
     let hasFieldErrors = false;
     if (error instanceof APIError) {
-        for (const [name, value] of Object.entries(error.errors)) {
-            const message = Array.isArray(value) ? value.join(" ") : String(value);
-            if (setFieldError(form, name, message)) hasFieldErrors = true;
-            else general.push(message);
-        }
+        const addErrors = (errors, prefix = "") => {
+            for (const [name, value] of Object.entries(errors || {})) {
+                if (value && typeof value === "object" && !Array.isArray(value)) {
+                    addErrors(value, prefix ? `${prefix}.${name}` : name);
+                    continue;
+                }
+                const fieldName = prefix ? `${prefix}.${name}` : name;
+                const inputName = fieldName.startsWith("credentials.") ? fieldName.slice("credentials.".length) : fieldName;
+                const message = Array.isArray(value) ? value.join(" ") : String(value);
+                if (setFieldError(form, inputName, message)) hasFieldErrors = true;
+                else general.push(message);
+            }
+        };
+        addErrors(error.errors);
     }
     setStatus(form, general.join(" ") || (hasFieldErrors
         ? "Please check the highlighted fields."
@@ -112,8 +126,34 @@ document.querySelectorAll("[data-auth-form]").forEach((form) => {
     const isAddUser = form.dataset.authForm === "add-user";
     const isAddRole = form.dataset.authForm === "add-role";
 
+    if (isSignup) {
+        const channelInput = form.elements.namedItem("otp_channel");
+        const phoneInput = form.elements.namedItem("phone_number");
+        const phoneOptional = form.querySelector("[data-phone-optional]");
+        const channelHint = form.querySelector("[data-otp-channel-hint]");
+        const syncDeliveryFields = () => {
+            const usesSms = channelInput.value === "sms";
+            phoneInput.required = usesSms;
+            if (phoneOptional) phoneOptional.hidden = usesSms;
+            if (channelHint) {
+                channelHint.textContent = usesSms
+                    ? "Enter a phone number with a country code, such as +8801700000000."
+                    : "Choose whether to receive the code by email or text message.";
+            }
+        };
+        channelInput.addEventListener("change", syncDeliveryFields);
+        syncDeliveryFields();
+    }
+
     if (isVerify) {
         try { if (!emailInput.value) emailInput.value = sessionStorage.getItem(emailStorageKey) || ""; } catch { /* Email remains editable. */ }
+        try {
+            const channel = sessionStorage.getItem(otpChannelStorageKey) || "email";
+            const hint = form.querySelector("[data-otp-delivery-hint]");
+            if (hint) hint.textContent = channel === "sms"
+                ? "Enter the account email you used at signup and the code sent to your phone."
+                : "Enter the account email you used at signup and the code sent to your inbox.";
+        } catch { /* The static hint remains usable. */ }
         form.elements.namedItem("otp").addEventListener("input", (event) => {
             event.target.value = event.target.value.toUpperCase();
         });
@@ -134,7 +174,7 @@ document.querySelectorAll("[data-auth-form]").forEach((form) => {
         const names = isAddRole ? ["name"] : isAddUser
             ? ["full_name", "email", "phone_number", "designation", "date_of_birth", "gender", "address", "city", "state", "postal_code", "country", "password", "password_confirm"]
             : isSignup
-            ? ["full_name", "email", "phone_number", "password", "password_confirm"]
+            ? ["full_name", "email", "otp_channel", "phone_number", "password", "password_confirm"]
             : isLogin ? ["email", "password"] : ["email", "otp"];
         if (!validateInputs(form, names)) return;
         if ((isSignup || isAddUser) && form.elements.password.value !== form.elements.password_confirm.value) {
@@ -173,11 +213,12 @@ document.querySelectorAll("[data-auth-form]").forEach((form) => {
                 window.location.assign(form.dataset.successUrl);
             } else if (isSignup) {
                 rememberEmail(result.account?.email || payload.email.toLowerCase());
+                rememberOtpChannel(result.otp_channel || payload.otp_channel || "email");
                 form.reset();
                 form.querySelectorAll("[data-password-toggle]").forEach((toggle) => {
                     document.getElementById(toggle.dataset.passwordToggle).type = "password";
                 });
-                setStatus(form, "Account created. Taking you to email verification…", true);
+                setStatus(form, "Account created. Taking you to verification…", true);
                 window.location.assign(form.dataset.successUrl);
             } else if (isLogin) {
                 form.reset();
@@ -186,7 +227,10 @@ document.querySelectorAll("[data-auth-form]").forEach((form) => {
             } else if (isVerify) {
                 form.reset();
                 form.hidden = true;
-                try { sessionStorage.removeItem(emailStorageKey); } catch { /* No stored data to clear. */ }
+                try {
+                    sessionStorage.removeItem(emailStorageKey);
+                    sessionStorage.removeItem(otpChannelStorageKey);
+                } catch { /* No stored data to clear. */ }
                 const success = document.querySelector("[data-verification-success]");
                 success.hidden = false;
                 success.focus();
@@ -205,10 +249,12 @@ document.querySelectorAll("[data-auth-form]").forEach((form) => {
         if (!validateInputs(form, ["email"])) return;
         setBusy(form, resend, true);
         try {
-            await postJSON(form.dataset.resendUrl, { email: emailInput.value.trim() }, csrfToken);
+            const response = await postJSON(form.dataset.resendUrl, { email: emailInput.value.trim() }, csrfToken);
             rememberEmail(emailInput.value.trim().toLowerCase());
+            if (response.otp_channel) rememberOtpChannel(response.otp_channel);
             form.elements.namedItem("otp").value = "";
-            setStatus(form, "A new code is on its way. Use the latest code in your inbox.", true);
+            const delivery = response.otp_channel === "sms" ? "phone" : "inbox";
+            setStatus(form, `A new code is on its way to your ${delivery}. Use the latest code.`, true);
             form.elements.namedItem("otp").focus();
         } catch (error) {
             showRequestError(form, error);
