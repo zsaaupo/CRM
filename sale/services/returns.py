@@ -19,6 +19,7 @@ from warehouse.services import restock
 
 from ..models import SalesOrder, SalesReturn, SalesReturnItem
 from ..permissions import RETURN_WRITE
+from .rewards import reverse_rewards
 
 
 class ReturnCompleted(APIException):
@@ -228,6 +229,7 @@ def complete_return(user, pk):
             require_confirmed_gateway_refund(record, refund_amount)
             restock(warehouse, stock_quantities, user, now)
             post_sales_return_refund(record, scope, user, date=timezone.localdate(now), amount=refund_amount)
+            reverse_rewards(record, order, quantities, previous)
             record_activity(record, 'completed', actor=user)
             return record, True
     except OperationalError as exc:

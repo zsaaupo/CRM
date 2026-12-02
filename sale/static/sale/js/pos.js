@@ -57,16 +57,28 @@ for (const dialog of root.querySelectorAll("dialog")) dialog.oncancel = e => { i
 
 function cart() {
     return {warehouse: $("warehouse").value, customer: customer?.id ?? null, date: $("sale-date").value,
+        ...($("pos-table")?.value ? {table: $("pos-table").value} : {}),
         items: lines.map(({product, quantity, unit_discount}) => ({product, quantity, unit_discount})),
         discount_type: $("discount-type").value, discount: $("discount").value || "0", coupon: $("coupon").value.trim(),
         tax_rate: $("tax-rate").value || null, shipping: $("shipping").value || "0"};
 }
+function filterTables() {
+    const table = $("pos-table");
+    if (!table) return;
+    for (const option of table.options) {
+        option.hidden = option.disabled = Boolean(option.dataset.warehouse && option.dataset.warehouse !== $("warehouse").value);
+        if (option.disabled && option.selected) table.value = "";
+    }
+}
+if ($("pos-table")) $("pos-table").onchange = () => changed();
 function changed() {
+    filterTables();
     const version = ++quoteVersion;
     clearTimeout(quoteTimer);
     quote = null;
     $("park").disabled = $("pay").disabled = true;
     $("warehouse").disabled = Boolean(lines.length || revision);
+    if ($("promotion-row")) $("promotion-row").hidden = true;
     for (const id of ["grand","subtotal","discount-total","coupon-total","tax","shipping-total"]) $(id).textContent = "—";
     for (const cell of root.querySelectorAll("[data-line-total]")) cell.textContent = "—";
     if (!lines.length) return;
@@ -75,6 +87,10 @@ function changed() {
             const result = await post("quote/", cart());
             if (version !== quoteVersion) return;
             quote = result;
+            if ($("promotion-row")) {
+                $("promotion-row").hidden = !result.promotion;
+                $("promotion-total").textContent = result.promotion ? money(result.promotion) : "";
+            }
             $("pay").disabled = $("park").disabled = false;
             for (const [id, field] of Object.entries({subtotal:"subtotal","discount-total":"discount","coupon-total":"coupon",
                 tax:"tax","shipping-total":"shipping",grand:"total"})) $(id).textContent = money(result[field]);
@@ -218,6 +234,7 @@ function reset() {
     $("customer-search").value = ""; $("customer-results").replaceChildren();
     $("coupon").value = $("tax-rate").value = ""; $("discount").value = $("shipping").value = "0";
     $("discount-type").value = "flat"; $("sale-date").value = $("sale-date").max;
+    if ($("pos-table")) $("pos-table").value = "";
     renderCart(); catalog();
 }
 async function savingOnce(task) {
@@ -522,8 +539,10 @@ function receipt(data) {
     const body = $("receipt-body"); body.replaceChildren(node("h2",title,"section-title"),node("p",data.number,"pos-muted"));
     function pair(label, value) { const line = node("div",undefined,"pos-receipt-line"); line.append(node("span",label),node("strong",value)); body.append(line); }
     pair(data.warehouse,data.date); pair(data.customer,data.cashier);
+    if (data.table) pair("Table", data.table);
     for (const i of data.items) pair(i.name + " · " + i.quantity + " × " + i.unit_price, i.subtotal);
     pair("Subtotal",data.subtotal); pair("Discount",data.discount); pair("Coupon " + data.coupon_code,data.coupon);
+    if (data.promotion) pair("Promotion included", data.promotion);
     pair("Tax",data.tax); pair("Shipping",data.shipping); pair("Grand total",money(data.total));
     for (const p of data.tenders) {
         pair(p.method.replace("_"," ") + (p.reference ? " · " + p.reference : ""),money(p.amount));
@@ -566,6 +585,7 @@ async function openTicket(id) {
     $("customer-results").replaceChildren(); customerVersion++;
     for (const [id, value] of Object.entries({warehouse:c.warehouse,"sale-date":c.date,"discount-type":c.discount_type,
         discount:c.discount,coupon:c.coupon,"tax-rate":c.tax_rate,shipping:c.shipping})) $(id).value = value ?? "";
+    if ($("pos-table")) $("pos-table").value = c.table ?? "";
     $("history").close(); renderCart(); catalog();
 }
 async function history(page) {

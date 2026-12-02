@@ -1,0 +1,55 @@
+{% extends "layouts/dashboard.html" %}
+{% load i18n %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">{% translate "Sales settings" %}</p>
+            <h1 class="page-title">{% translate page_label %}</h1>
+            <p class="page-description">{% translate description %}</p>
+        </div>
+        {% if add_url %}<a class="primary-button compact-primary" href="{{ add_url }}">{% translate "Add" %}</a>{% endif %}
+    </div>
+    <section class="users-panel">
+        <form method="get" class="users-toolbar" role="search">
+            <label class="sr-only" for="setting-search">{% translate "Search by name" %}</label>
+            <input id="setting-search" name="q" type="search" class="form-input" maxlength="150" value="{{ search }}" placeholder="{% translate 'Search by name' %}">
+            <button class="secondary-button" type="submit">{% translate "Search" %}</button>
+        </form>
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr>
+                    <th scope="col">{% translate "Name" %}</th>
+                    {% if resource == 'discount-plans' %}<th scope="col">{% translate "Customers" %}</th>
+                    {% elif resource == 'discounts' %}<th scope="col">{% translate "Plans" %}</th><th scope="col">{% translate "Value" %}</th><th scope="col">{% translate "Validity" %}</th>
+                    {% else %}<th scope="col">{% translate "Warehouse" %}</th><th scope="col">{% translate "Capacity" %}</th><th scope="col">{% translate "Description" %}</th>{% endif %}
+                    <th scope="col">{% translate "Status" %}</th>{% if can_change %}<th scope="col">{% translate "Actions" %}</th>{% endif %}
+                </tr></thead>
+                <tbody>
+                    {% for item in page %}
+                    <tr>
+                        <th scope="row">{{ item.name }}</th>
+                        {% if resource == 'discount-plans' %}<td>{{ item.customers.count }}</td>
+                        {% elif resource == 'discounts' %}
+                        <td>{% for plan in item.plans.all %}{{ plan.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                        <td>{{ item.value|floatformat:"-4" }}{% if item.kind == 'percent' %}%{% endif %}</td>
+                        <td>{{ item.starts_on|date:"j M Y" }} – {{ item.ends_on|date:"j M Y" }}</td>
+                        {% else %}<td>{{ item.warehouse.name }}</td><td>{{ item.capacity }}</td><td>{{ item.description }}</td>{% endif %}
+                        <td>{% if item.is_active %}{% translate "Active" %}{% else %}{% translate "Inactive" %}{% endif %}</td>
+                        {% if can_change %}<td><a class="text-button" href="{% url edit_route item.pk %}">{% translate "Edit" %}</a></td>{% endif %}
+                    </tr>
+                    {% empty %}<tr><td colspan="{% if resource == 'discount-plans' %}{% if can_change %}4{% else %}3{% endif %}{% elif can_change %}6{% else %}5{% endif %}">{% translate "No matching records." %}</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.paginator.num_pages > 1 %}
+        <nav class="users-pagination" aria-label="{% translate 'Pages' %}">
+            {% if page.has_previous %}<a class="secondary-button" href="{% querystring page=page.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+            <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+            {% if page.has_next %}<a class="secondary-button" href="{% querystring page=page.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

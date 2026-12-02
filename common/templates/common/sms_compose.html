@@ -1,0 +1,56 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">Settings</p><h1 class="page-title">{{ page_label }}</h1></div>
+    </div>
+    <div class="user-form-layout">
+        <form method="post" class="user-form-card" data-sms-compose>
+            {% csrf_token %}
+            {{ form.request_id }}
+            {% if form.request_id.errors or form.non_field_errors %}
+            <div class="form-error" role="alert">{{ form.request_id.errors }}{{ form.non_field_errors }}</div>
+            {% endif %}
+            <div class="grid gap-4">
+                {% if templates %}
+                <div>
+                    <label class="form-label" for="sms-template">Template</label>
+                    <select class="form-input" id="sms-template" data-sms-template>
+                        <option value="">Choose a template</option>
+                        {% for template in templates %}<option value="{{ template.id }}">{{ template.name }}</option>{% endfor %}
+                    </select>
+                    {{ templates|json_script:"sms-template-data" }}
+                </div>
+                {% endif %}
+                {% if can_search_customers %}
+                <div>
+                    <label class="form-label" for="sms-customer-search">Find a customer</label>
+                    <input class="form-input" type="search" id="sms-customer-search" data-sms-customer-search="{% url 'common_pages:sms-customer-search' %}"
+                           placeholder="Search by name, code or phone" maxlength="100" autocomplete="off" aria-controls="sms-customer-results">
+                    <p class="section-description" data-sms-search-status role="status"></p>
+                    <ul class="grid gap-2" id="sms-customer-results" data-sms-search-results></ul>
+                </div>
+                {% endif %}
+                <div>
+                    <label class="form-label" for="{{ form.recipients.id_for_label }}">{{ form.recipients.label }}</label>
+                    {{ form.recipients }}
+                    <p class="section-description mt-2" id="{{ form.recipients.auto_id }}_helptext">{{ form.recipients.help_text }}</p>
+                    {{ form.recipients.errors }}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.message.id_for_label }}">{{ form.message.label }}</label>
+                    {{ form.message }}
+                    {{ form.message.errors }}
+                </div>
+            </div>
+            <div class="user-form-actions">
+                <button class="primary-button compact-primary" type="submit" data-sms-send>Send SMS</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'common/js/sms_compose.js' %}"></script>{% endblock %}

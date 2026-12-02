@@ -1,0 +1,59 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">Settings</p><h1 class="page-title">{{ page_label }}</h1></div>
+        {% if can_add %}<a class="primary-button compact-primary" href="{% url 'common_pages:add-sms-template' %}">Add template</a>{% endif %}
+    </div>
+    <section class="users-panel">
+        <form class="users-toolbar" method="get" role="search">
+            <label class="sr-only" for="template-search">Search templates</label>
+            <input id="template-search" class="form-input" type="search" name="q" maxlength="150" value="{{ search }}" placeholder="Search templates">
+            <label class="sr-only" for="template-sort">Sort templates</label>
+            <select class="form-input" id="template-sort" name="sort">
+                <option value="name">Name</option>
+                <option value="recent"{% if sort == "recent" %} selected{% endif %}>Recently updated</option>
+            </select>
+            <button class="secondary-button" type="submit">Search</button>
+        </form>
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr><th scope="col">Name</th><th scope="col">Message</th><th scope="col">Sales default</th><th scope="col">E-commerce default</th>{% if can_change or can_delete %}<th scope="col">Actions</th>{% endif %}</tr></thead>
+                <tbody>
+                    {% for template in page %}
+                    <tr>
+                        <th scope="row">{{ template.name }}</th>
+                        <td>{{ template.content|truncatechars:160 }}</td>
+                        <td>{{ template.default_sales|yesno:"Yes,No" }}</td>
+                        <td>{{ template.default_ecommerce|yesno:"Yes,No" }}</td>
+                        {% if can_change or can_delete %}<td>
+                            {% if can_change %}<a class="text-button" href="{% url 'common_pages:edit-sms-template' template.pk %}">Edit</a>{% endif %}
+                            {% if can_delete %}
+                            <details>
+                                <summary>Delete</summary>
+                                <form method="post" action="{% url 'common_pages:delete-sms-template' template.pk %}">
+                                    {% csrf_token %}
+                                    <button class="secondary-button" type="submit">Confirm deletion</button>
+                                </form>
+                            </details>
+                            {% endif %}
+                        </td>{% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="{% if can_change or can_delete %}5{% else %}4{% endif %}">{% if search %}No matching templates.{% else %}No SMS templates yet.{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.paginator.num_pages > 1 %}
+        <nav class="users-pagination" aria-label="SMS templates pages">
+            {% if page.has_previous %}<a class="secondary-button" href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+            <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+            {% if page.has_next %}<a class="secondary-button" href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

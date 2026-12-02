@@ -50,6 +50,10 @@
             </dl>
         </section>
         <section class="user-form-card mb-6" aria-labelledby="product-specifications-heading"><h2 id="product-specifications-heading" class="section-title mb-6">Specifications</h2><dl class="profile-grid">{% include 'includes/detail_field.html' with name='attributes' label='Attributes' kind='json' full=True only %}</dl></section>
+        <section class="user-form-card mb-6" aria-labelledby="product-custom-fields-heading" data-product-custom-details hidden>
+            <h2 id="product-custom-fields-heading" class="section-title mb-6">Custom fields</h2>
+            <dl class="profile-grid" data-product-custom-detail-list></dl>
+        </section>
         {% include 'includes/detail_audit.html' %}
     </div>
     <noscript><p class="form-error">Enable JavaScript to load product details.</p></noscript>

@@ -21,6 +21,12 @@ export function salesItemRow(item, currency, productUrlTemplate = "") {
             cell.append(title, sku);
         } else {
             cell.textContent = detailValue(item[name], money.has(name) ? "money" : name === "tax_rate" ? "percent" : "", currency);
+            if (name === "discount_amount" && Number(item.promotion_amount) > 0) {
+                const promotion = document.createElement("p");
+                promotion.className = "mt-1 text-xs text-stone-500";
+                promotion.textContent = "Promotion: " + detailValue(item.promotion_amount, "money", currency);
+                cell.append(promotion);
+            }
         }
         row.append(cell);
     }

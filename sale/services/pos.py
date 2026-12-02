@@ -21,9 +21,10 @@ from people.models import Party
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 
-from ..models import Coupon, GiftCard, POSTicket, SalesOrder, SalesOrderItem
+from ..models import Coupon, GiftCard, PosSettings, PosTable, POSTicket, SalesOrder, SalesOrderItem
 from ..permissions import POS_PERMS
 from .instruments import CENT, Kind, consume_coupon, coupon_discount, move_card
+from .promotions import apply_promotions
 from .services import SaleBusy, complete_sale
 
 
@@ -131,8 +132,17 @@ def cancel_pos_ticket(user, key, revision):
         raise SaleBusy('Draft changed. Reload recent transactions.')
 
 
-def price_cart(cart, scope, *, lock=False):
+def price_cart(cart, scope, *, lock=False, reserved_table_name=None):
     warehouse = warehouse_for(scope, cart['warehouse'])
+    table_name = reserved_table_name
+    if cart.get('table') and table_name is None:
+        if not PosSettings.objects.filter(pk=1, table_management=True).exists():
+            raise ValidationError({'table': 'Table selection is disabled.'})
+        tables = PosTable.objects.filter(pk=cart['table'], warehouse=warehouse, is_active=True)
+        table = (tables.select_for_update() if lock else tables).first()
+        if table is None:
+            raise ValidationError({'table': 'Choose an active table in this warehouse.'})
+        table_name = table.name
     customer = None
     if cart['customer']:
         customers = Party.objects.filter(pk=cart['customer'], is_customer=True, is_active=True)
@@ -141,7 +151,7 @@ def price_cart(cart, scope, *, lock=False):
             raise ValidationError('Choose an active customer.')
     catalog = products().filter(pk__in=[row['product'] for row in cart['items']]).order_by('pk')
     indexed = {p.pk: p for p in (catalog.select_for_update() if lock else catalog)}
-    lines, bases = [], []
+    lines = []
     for number, row in enumerate(cart['items'], 1):
         product = indexed.get(row['product'])
         if product is None:
@@ -154,7 +164,8 @@ def price_cart(cart, scope, *, lock=False):
                               discount_amount=(row['unit_discount'] * row['quantity']).quantize(Decimal('.0001'), rounding=ROUND_DOWN),
                               tax_rate=product.product_tax if cart['tax_rate'] is None else cart['tax_rate'])
         lines.append(line)
-        bases.append(line.net_amount)
+    apply_promotions(lines, customer_id=customer.pk if customer else None, sale_date=cart['date'], exchange_rate=1)
+    bases = [line.net_amount for line in lines]
     subtotal = sum(bases, ZERO)
     discount = cart['discount']
     if cart['discount_type'] == 'percentage':
@@ -179,7 +190,7 @@ def price_cart(cart, scope, *, lock=False):
         target = money((discount + coupon_value) * running / subtotal) if subtotal else ZERO
         gross = line.quantity * line.unit_price
         line.discount_amount = min(line.discount_amount + target - allocated,
-                                   gross.quantize(Decimal('.0001'), rounding=ROUND_DOWN))
+                                   gross.quantize(Decimal('.0001'), rounding=ROUND_DOWN) - line.promotion_amount)
         allocated = target
         net, line_tax, total = line.calculate_amounts()
         floor = line.product.minimum_sale_price
@@ -191,12 +202,19 @@ def price_cart(cart, scope, *, lock=False):
         details.append(dict(product=line.product_id, name=line.description, sku=line.product.sku,
                             quantity=line.quantity, unit_price=line.unit_price, subtotal=base, net=net,
                             tax=line_tax, tax_rate=line.tax_rate, total=total))
+        if line.discount_rule_id:
+            details[-1].update(promotion_rule=line.discount_rule_id, promotion=line.promotion_amount)
     total = sum((row['total'] for row in details), cart['shipping'])
     if total > MAX_AMOUNT:
         raise ValidationError('Sale exceeds the supported amount.')
     summary = portable(dict(items=details, subtotal=subtotal, discount=discount, coupon=coupon_value, tax=tax,
                             shipping=cart['shipping'], total=total, currency=settings.INVENTORY_BASE_CURRENCY))
+    promotion = sum((line.promotion_amount for line in lines), ZERO)
+    if promotion:
+        summary['promotion'] = str(money(promotion))
     summary['quote'] = digest([cart, summary])
+    if table_name is not None:
+        summary['table'] = table_name
     return warehouse, customer, lines, summary
 
 
@@ -260,7 +278,8 @@ def save_ticket(actor, data, *, checkout=False, gateway_attempt=None):
         return ticket
     if ticket.order_id or ticket.cancelled or ticket.revision != data['revision']:
         raise SaleBusy('Ticket has changed. Reopen it from recent transactions.')
-    warehouse, customer, lines, summary = price_cart(cart, scope, lock=checkout)
+    reserved_table_name = ticket.cart.get('_reserved_table_name') if gateway_attempt else None
+    warehouse, customer, lines, summary = price_cart(cart, scope, lock=checkout, reserved_table_name=reserved_table_name)
     ticket.cart = portable(cart)
     if checkout:
         if data['quote'] != summary['quote']:

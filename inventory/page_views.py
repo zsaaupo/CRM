@@ -12,6 +12,7 @@ from warehouse.models import WareHouse
 from warehouse.scope import scoped_queryset, warehouse_scope
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS
 from .catalog import RESOURCE_MAP
+from .custom_fields import visible_definitions
 
 
 class InventoryPageView(ProtectedAccountPageView):
@@ -136,6 +137,13 @@ class InventoryAddPageView(ProductReorderLevelsMixin, InventoryPageView):
                 else ''
             ),
         })
+        if self.resource_key == 'product':
+            fields = list(visible_definitions(self.request.user))
+            context['product_custom_fields'] = fields
+            if self.mode == 'add':
+                context['product_custom_defaults'] = {
+                    field.key: field.default_value for field in fields if field.default_value is not None
+                }
         return context
 
 

@@ -1,6 +1,6 @@
 from django.urls import reverse
 
-from .catalog import RESOURCES
+from .catalog import RESOURCES, SETTINGS_RESOURCES
 
 
 def inventory_navigation(request):
@@ -8,7 +8,7 @@ def inventory_navigation(request):
         return {'inventory_menu': []}
     menu = []
     for resource in RESOURCES:
-        if request.user.has_perm(resource.permission('view')):
+        if resource not in SETTINGS_RESOURCES and request.user.has_perm(resource.permission('view')):
             menu.append({
                 'key': resource.key,
                 'label': f'{resource.singular.capitalize()} list',

@@ -15,8 +15,11 @@
         <section class="users-panel">
             <div class="users-toolbar"><h2 class="section-title">Current sale</h2><span class="user-count" id="item-count">0 items</span></div>
             <div class="pos-pad pos-fields">
-                <label>Warehouse<select class="form-input" id="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% empty %}<option value="">No active warehouse</option>{% endfor %}</select></label>
+                <label>Warehouse<select class="form-input" id="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}"{% if w.pk == default_warehouse_id %} selected{% endif %}>{{ w.name }}</option>{% empty %}<option value="">No active warehouse</option>{% endfor %}</select></label>
                 <label>Transaction date<input class="form-input" type="date" id="sale-date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+                {% if table_management %}
+                <label>Table<select class="form-input" id="pos-table"><option value="">No table</option>{% for table in pos_tables %}<option value="{{ table.pk }}" data-warehouse="{{ table.warehouse_id }}">{{ table.name }} ({{ table.capacity }})</option>{% endfor %}</select></label>
+                {% endif %}
                 <div class="pos-wide"><label for="customer-search">Customer</label><div class="pos-row"><input id="customer-search" class="form-input" placeholder="Walk-in · Search name, phone or code" autocomplete="off">
                     {% if can_add_customer %}<button type="button" class="secondary-button" id="add-customer">Add customer</button>{% endif %}</div>
                     <div id="customer-results" aria-live="polite"></div></div>
@@ -34,6 +37,7 @@
                 </details>
                 <dl class="pos-totals">
                     <div><dt>Subtotal</dt><dd id="subtotal">—</dd></div><div><dt>Order discount</dt><dd id="discount-total">—</dd></div>
+                    <div id="promotion-row" hidden><dt>Promotion included</dt><dd id="promotion-total"></dd></div>
                     <div><dt>Coupon</dt><dd id="coupon-total">—</dd></div><div><dt>Tax</dt><dd id="tax">—</dd></div>
                     <div><dt>Shipping</dt><dd id="shipping-total">—</dd></div><div class="pos-grand"><dt>Grand total</dt><dd id="grand">—</dd></div>
                 </dl>
@@ -45,7 +49,7 @@
             <div class="pos-pad"><label class="form-label" for="lookup">Search or scan barcode</label><input id="lookup" class="form-input" type="search" placeholder="Product name, SKU or barcode" autocomplete="off">
                 <div class="pos-fields mt-4"><label>Category<select class="form-input" id="category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select></label>
                     <label>Brand<select class="form-input" id="brand"><option value="">All brands</option>{% for b in brands %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label></div>
-                <label class="pos-check"><input type="checkbox" id="featured"> Featured only</label>
+                <label class="pos-check"><input type="checkbox" id="featured"{% if featured_only %} checked{% endif %}> Featured only</label>
                 <div id="tiles" class="pos-tiles"></div>
             </div>
             <nav class="users-pagination"><button class="secondary-button" id="catalog-prev" disabled>Previous</button><span id="catalog-page"></span><button class="secondary-button" id="catalog-next" disabled>Next</button></nav>

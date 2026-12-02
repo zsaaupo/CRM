@@ -5,6 +5,7 @@ from time import sleep
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
 from django.db import close_old_connections, connections
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
@@ -13,12 +14,14 @@ from rest_framework.test import APIClient
 
 from accounting.models import FinancialAccount, SalesPayment
 from accounting.services import sales_payment_totals
+from audit_log.models import AuditLog
 from common.models import ProductStatus, TradeStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from people.models import Party
-from sale.models import Coupon, GiftCard, POSTicket, SalesOrder, SalesReturn, SalesReturnItem
+from sale.models import Coupon, GiftCard, POSTicket, PosSettings, SalesOrder, SalesReturn, SalesReturnItem
+from sale.permissions import POS_PERMS
 from sale.services import complete_return, issue_card
-from warehouse.models import Stock, WareHouse
+from warehouse.models import RoleWarehouseAccess, Stock, WareHouse
 
 
 class POSCheckoutTests(TestCase):
@@ -49,6 +52,61 @@ class POSCheckoutTests(TestCase):
         for params in ({'scan': '00101'}, {'scan': 'pos1'}, {'featured': '1'}):
             response = self.client.get(reverse('sale:pos-catalog'), {'warehouse': self.w.pk, **params})
             self.assertEqual([p['id'] for p in response.data['results']], [self.product.pk])
+
+    def test_admin_can_save_pos_defaults_with_an_active_warehouse(self):
+        url = reverse('common_pages:pos-settings')
+        branch = WareHouse.objects.create(name='Branch', address='Branch', phone='2', is_active=False)
+        self.assertContains(self.client.get(url), 'aria-controls="settings-submenu" aria-expanded="true"')
+        invalid = self.client.post(url, {'default_warehouse': branch.pk, 'featured_only': 'on'})
+        self.assertTrue(invalid.context['form'].has_error('default_warehouse'))
+        self.assertFalse(PosSettings.objects.exists())
+
+        branch.is_active = True
+        branch.save(update_fields=['is_active'])
+        saved = self.client.post(url, {'default_warehouse': branch.pk, 'featured_only': 'on'})
+        self.assertRedirects(saved, url)
+        defaults = PosSettings.objects.get()
+        self.assertEqual(defaults.default_warehouse_id, branch.pk)
+        self.assertTrue(defaults.featured_only)
+        self.assertTrue(AuditLog.objects.filter(resource='sale.possettings', actor=self.actor.username).exists())
+
+        pos = self.client.get(reverse('sale_pages:pos'))
+        self.assertContains(pos, f'<option value="{branch.pk}" selected>Branch</option>')
+        self.assertContains(pos, 'id="featured" checked')
+
+        branch.is_active = False
+        branch.save(update_fields=['is_active'])
+        pos = self.client.get(reverse('sale_pages:pos'))
+        self.assertContains(pos, f'<option value="{self.w.pk}">Main</option>')
+        self.assertNotContains(pos, f'<option value="{branch.pk}"')
+
+    def test_pos_settings_respect_role_permissions_and_warehouse_scope(self):
+        settings_url = reverse('common_pages:pos-settings')
+        pos_url = reverse('sale_pages:pos')
+        branch = WareHouse.objects.create(name='Other branch', address='Branch', phone='2')
+        PosSettings.objects.create(default_warehouse=branch)
+        operator = get_user_model().objects.create_user(username='branch-cashier')
+        role = Group.objects.create(name='Branch POS operator')
+        codename_list = [name.split('.')[1] for name in (*POS_PERMS, 'sale.view_possettings', 'sale.change_possettings')]
+        role.permissions.add(*Permission.objects.filter(content_type__app_label='sale', codename__in=codename_list))
+        operator.groups.add(role)
+        scope = RoleWarehouseAccess.objects.create(role=role, warehouse=self.w)
+        self.client.force_login(operator)
+
+        self.assertEqual(self.client.get(settings_url).status_code, 403)
+        self.assertEqual(self.client.post(settings_url, {'default_warehouse': self.w.pk}).status_code, 403)
+        pos = self.client.get(pos_url)
+        self.assertContains(pos, f'<option value="{self.w.pk}">Main</option>')
+        self.assertNotContains(pos, 'Other branch')
+        self.assertNotContains(pos, f'href="{settings_url}"')
+
+        scope.all_warehouses = True
+        scope.warehouse = None
+        scope.save()
+        role.permissions.remove(Permission.objects.get(content_type__app_label='sale', codename='change_possettings'))
+        self.assertNotContains(self.client.get(settings_url), 'Save POS settings')
+        self.assertEqual(self.client.post(settings_url, {'default_warehouse': self.w.pk}).status_code, 403)
+        self.assertEqual(PosSettings.objects.get().default_warehouse_id, branch.pk)
 
     def test_fractional_sale_promotion_discounts_card_and_cheque(self):
         Product.objects.filter(pk=self.product.pk).update(promo_price=8)

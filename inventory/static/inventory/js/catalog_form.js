@@ -8,11 +8,19 @@ if (form) {
     const originalLabel = label.textContent;
     const spinner = form.querySelector("[data-submit-spinner]");
     const fields = [...form.querySelectorAll("input, select, textarea")]
-        .filter((input) => input.name && input.name !== "csrfmiddlewaretoken");
+        .filter((input) => input.name && input.name !== "csrfmiddlewaretoken" && input.dataset.customValueInput === undefined);
     const controls = fields.filter((input) => !input.disabled || input.dataset.locked === "true");
     const checkboxGroups = [...form.querySelectorAll("[data-number-checkbox-group]")];
     const reorderGroup = form.querySelector("[data-reorder-level-group]");
     const reorderInputs = reorderGroup ? [...reorderGroup.querySelectorAll("[data-reorder-warehouse-id]")] : [];
+    const customFields = new Map([...form.querySelectorAll("[data-product-custom-field]")].map((element) => {
+        const inputs = [...element.querySelectorAll("[data-custom-value-input]")];
+        return [`custom_values.${element.dataset.productCustomField}`, {
+            key: element.dataset.productCustomField, kind: element.dataset.kind, inputs,
+        }];
+    }));
+    const customInputs = [...customFields.values()].flatMap((field) => field.inputs);
+    const customDefaults = customFields.size ? form.querySelector("#product-custom-defaults") : null;
     const loadedTimes = new Map();
     const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
     const retry = form.querySelector("[data-catalog-load-retry]");
@@ -33,8 +41,21 @@ if (form) {
     if (paymentAccount && warehouse) warehouse.addEventListener("change", filterPaymentAccounts);
 
     function setDisabled(disabled) {
-        for (const input of [...controls, ...checkboxGroups, ...reorderInputs, submit]) {
+        for (const input of [...controls, ...checkboxGroups, ...reorderInputs, ...customInputs, submit]) {
             input.disabled = disabled || readOnly || input.dataset.locked === "true";
+        }
+    }
+
+    function fillCustomFields(values) {
+        for (const { key, kind, inputs } of customFields.values()) {
+            const value = values && Object.hasOwn(values, key) ? values[key] ?? "" : "";
+            if (kind === "radio") {
+                for (const input of inputs) input.checked = input.value === String(value);
+            } else if (kind === "multi_select") {
+                for (const option of inputs[0].options) option.selected = Array.isArray(value) && value.includes(option.value);
+            } else {
+                inputs[0].value = String(value);
+            }
         }
     }
 
@@ -116,6 +137,7 @@ if (form) {
                     form.querySelector("[data-current-image]").hidden = false;
                 }
             }
+            fillCustomFields(record?.custom_values ?? (customDefaults ? JSON.parse(customDefaults.textContent) : {}));
             filterPaymentAccounts();
             ready = true;
             status.hidden = true;
@@ -136,7 +158,7 @@ if (form) {
     if (!ready) initialize();
 
     function fieldError(name, message) {
-        const input = form.elements.namedItem(name)
+        const input = customFields.get(name)?.inputs[0] || form.elements.namedItem(name)
             || checkboxGroups.find(group => group.dataset.numberCheckboxGroup === name)
             || (name === "reorder_levels" ? (reorderInputs[0] || reorderGroup)
                 : name.startsWith("reorder_levels.")
@@ -151,6 +173,13 @@ if (form) {
     }
 
     form.addEventListener("input", (event) => {
+        const custom = event.target.closest("[data-product-custom-field]");
+        if (custom) {
+            const key = `custom_values.${custom.dataset.productCustomField}`;
+            customFields.get(key).inputs[0].removeAttribute("aria-invalid");
+            custom.querySelector("[data-error-for]").hidden = true;
+            return;
+        }
         const group = event.target.closest("[data-number-checkbox-group]");
         (group || event.target).removeAttribute("aria-invalid");
         const name = group ? group.dataset.numberCheckboxGroup
@@ -204,6 +233,23 @@ if (form) {
             if (!payload[name].length) {
                 fieldError(name, "Select at least one option.");
                 invalid ??= group;
+            }
+        }
+        if (customFields.size) {
+            payload.custom_values = {};
+            for (const [name, { key, kind, inputs }] of customFields) {
+                const input = inputs[0];
+                input.removeAttribute("aria-invalid");
+                if (!input.checkValidity()) {
+                    fieldError(name, input.validationMessage);
+                    invalid ??= input;
+                    continue;
+                }
+                let value = input.value || null;
+                if (kind === "radio") value = inputs.find((item) => item.checked)?.value || null;
+                else if (kind === "multi_select") value = [...input.selectedOptions].map((option) => option.value);
+                else if (kind === "checkbox" && value !== null) value = value === "true";
+                payload.custom_values[key] = value;
             }
         }
         if (reorderInputs.length) {

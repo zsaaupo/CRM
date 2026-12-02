@@ -2,6 +2,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.core.validators import MinValueValidator
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -59,9 +60,6 @@ class ERPBranding(TimeStampedModel):
 class MailSetting(TimeStampedModel):
     class Driver(models.TextChoices):
         SMTP = 'smtp', 'SMTP'
-        SENDMAIL = 'sendmail', 'Sendmail'
-        MAILGUN = 'mailgun', 'Mailgun'
-        SES = 'ses', 'Amazon SES'
 
     class Encryption(models.TextChoices):
         TLS = 'tls', 'TLS'
@@ -140,6 +138,104 @@ class SmsDeliveryLog(models.Model):
 
     def __str__(self):
         return f'{self.provider or "SMS"} {self.status} to {self.recipient_masked}'
+
+
+class SmsTemplate(TimeStampedModel):
+    name = models.CharField(max_length=150)
+    content = models.TextField(max_length=1000)
+    default_sales = models.BooleanField(default=False)
+    default_ecommerce = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['name', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['default_sales'], condition=models.Q(default_sales=True),
+                                    name='common_sms_template_one_sales_default'),
+            models.UniqueConstraint(fields=['default_ecommerce'], condition=models.Q(default_ecommerce=True),
+                                    name='common_sms_template_one_ecommerce_default'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class SmsDispatch(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    gateway = models.ForeignKey(SmsGatewaySetting, on_delete=models.PROTECT)
+    message = models.TextField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ('add',)
+
+
+class SmsDispatchRecipient(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Queued'
+        SENDING = 'sending', 'Sending'
+        ACCEPTED = 'accepted', 'Accepted by gateway'
+        FAILED = 'failed', 'Failed'
+        UNKNOWN = 'unknown', 'Outcome unknown'
+
+    dispatch = models.ForeignKey(SmsDispatch, on_delete=models.CASCADE, related_name='recipients')
+    phone = models.CharField(max_length=16)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.QUEUED)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    delivery_log = models.ForeignKey(SmsDeliveryLog, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ['pk']
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=['dispatch', 'phone'], name='common_sms_dispatch_unique_phone')]
+        indexes = [models.Index(fields=['status', 'available_at'], name='common_sms_queue_ready_idx')]
+
+    @property
+    def masked_phone(self):
+        return f'{self.phone[:3]}…{self.phone[-4:]}'
+
+
+class LanguageSettings(TimeStampedModel):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled_languages = models.JSONField(default=list)
+    default_language = models.CharField(max_length=12, default='en-us')
+
+    class Meta:
+        default_permissions = ('view', 'change')
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='common_language_settings_singleton')]
+
+    def __str__(self):
+        return 'Language settings'
+
+
+class DatabaseBackup(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Queued'
+        RUNNING = 'running', 'Running'
+        READY = 'ready', 'Ready'
+        FAILED = 'failed', 'Failed'
+        EXPIRED = 'expired', 'Expired'
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    sha256 = models.CharField(max_length=64, blank=True)
+    size = models.PositiveBigIntegerField(null=True, blank=True)
+    detail = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        default_permissions = ('view', 'add')
+        permissions = [('download_databasebackup', 'Can download database backups')]
+
+    def __str__(self):
+        return str(self.pk)
 
 
 class ProductReorderLevel(models.Model):

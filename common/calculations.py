@@ -19,7 +19,8 @@ def calculate_line_amounts(line, *, precision=None):
     """Round the net amount before using it to calculate tax."""
     with localcontext() as context:
         context.prec = 50
-        net = Decimal(line.quantity) * Decimal(line.unit_price) - Decimal(line.discount_amount)
+        net = (Decimal(line.quantity) * Decimal(line.unit_price)
+               - Decimal(getattr(line, 'total_discount', line.discount_amount)))
         if precision is None:
             precision = line.amount_precision
         net = net.quantize(precision, rounding=ROUND_HALF_UP)

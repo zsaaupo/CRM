@@ -105,10 +105,10 @@ class RoleManagementTests(TestCase):
     def test_role_list_template_contains_actions_icons_and_api_links(self):
         response = self.client.get(reverse('account_pages:role-list'))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'data-roles-toggle')
+        self.assertContains(response, 'aria-controls="settings-submenu" aria-expanded="true"')
+        self.assertContains(response, 'aria-current="page">Role list')
         self.assertContains(response, f'href="{reverse("account_pages:add-role")}"')
         self.assertContains(response, '>Add role</a>')
-        self.assertContains(response, 'aria-controls="roles-submenu" aria-expanded="true"')
         self.assertContains(response, f'data-api-url="{reverse("account:group-list")}"')
         for title in ['Edit role', 'Manage permissions', 'Delete role']:
             self.assertContains(response, f'title="{title}"')

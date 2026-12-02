@@ -90,6 +90,8 @@ def reserve_attempt(actor, data):
     if not Decimal('10') <= amount <= Decimal('500000'):
         raise ValidationError({'amount': 'SSLCommerz accepts BDT 10.00 to BDT 500,000.00.'})
     ticket.cart = portable(cart)
+    if 'table' in summary:
+        ticket.cart['_reserved_table_name'] = summary['table']
     ticket.revision += 1
     ticket.request_digest = ''
     ticket.save(update_fields=['cart', 'revision', 'request_digest', 'updated_at'])

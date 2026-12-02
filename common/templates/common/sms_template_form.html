@@ -1,0 +1,38 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">SMS templates</p><h1 class="page-title">{{ page_label }}</h1></div>
+    </div>
+    <div class="user-form-layout">
+        <form method="post" class="user-form-card">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="grid gap-4">
+                <div>
+                    <label class="form-label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                    {{ form.name }}
+                    {{ form.name.errors }}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.content.id_for_label }}">{{ form.content.label }}</label>
+                    {{ form.content }}
+                    {{ form.content.errors }}
+                </div>
+                <fieldset>
+                    <legend class="section-title mb-2">Default template</legend>
+                    <label class="form-label" for="{{ form.default_sales.id_for_label }}">{{ form.default_sales }} {{ form.default_sales.label }}</label>
+                    <label class="form-label" for="{{ form.default_ecommerce.id_for_label }}">{{ form.default_ecommerce }} {{ form.default_ecommerce.label }}</label>
+                    <p class="section-description">Selecting a default replaces the previous default for that channel.</p>
+                </fieldset>
+            </div>
+            <div class="user-form-actions">
+                <a class="secondary-button" href="{% url 'common_pages:sms-templates' %}">Cancel</a>
+                <button class="primary-button compact-primary" type="submit">Save template</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

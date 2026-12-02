@@ -49,8 +49,10 @@ DOMAIN_LABELS = {
     **dict.fromkeys([
         'auth.user', 'auth.group', 'auth.group_permissions', 'auth.user_permissions',
         'common.productstatus', 'common.tradestatus', 'common.erpbranding', 'common.mailsetting',
-        'common.smsgatewaysetting',
+        'common.smsgatewaysetting', 'common.smstemplate',
         'common.paymentgateway', 'common.paymentscope',
+        'sale.possettings', 'sale.discountplan', 'sale.discount', 'sale.postable', 'sale.rewardpolicy',
+        'common.languagesettings', 'common.databasebackup',
     ], 'System'),
     'task_management.task': 'Tasks',
     'task_management.taskstatus': 'Tasks',
@@ -66,9 +68,11 @@ class Visibility:
 
 
 POLICIES = dict.fromkeys('''
-    auth.user auth.group common.productstatus common.tradestatus common.erpbranding
+    auth.user auth.group common.productstatus common.tradestatus common.erpbranding common.smstemplate
     inventory.product inventory.productcategory inventory.brand inventory.unitofmeasure inventory.producttype inventory.currency
-    people.party people.lead accounting.expensecategory accounting.incomecategory sale.courier
+    inventory.productcustomfield
+    people.party people.lead accounting.expensecategory accounting.incomecategory sale.courier sale.possettings
+    sale.discountplan sale.discount sale.rewardpolicy common.languagesettings common.databasebackup
     hrm.department hrm.designation hrm.employmenttype hrm.employeestatus hrm.employee hrm.employeedesignationchange
     hrm.workschedule hrm.employeescheduleassignment hrm.holiday hrm.employeeattendancestatus hrm.attendance
     hrm.attendancepolicy hrm.leavetype hrm.leaverequest hrm.salarycomponent hrm.salarystructure hrm.salarystructureline
@@ -79,7 +83,7 @@ POLICIES = dict.fromkeys('''
 POLICIES.update(dict.fromkeys('''
     warehouse.stock warehouse.stockadjustment warehouse.stockcount purchase.purchaseorder sale.salesorder sale.salesquotation
     raw_material.rawmaterial raw_material.productionorder sale.chalan
-    accounting.expense accounting.income accounting.financialaccount
+    accounting.expense accounting.income accounting.financialaccount sale.postable
 '''.split(), Visibility(('warehouse_id',))))
 POLICIES.update({
     'common.mailsetting': Visibility(permissions=('common.view_mailsetting',)),

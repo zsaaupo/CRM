@@ -165,6 +165,9 @@ class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
     unit_price = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
     discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
                                           validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
+    discount_rule = models.ForeignKey('Discount', on_delete=models.PROTECT, null=True, blank=True, editable=False)
+    promotion_amount = models.DecimalField(max_digits=40, decimal_places=4, default=Decimal('0'), editable=False)
+    promotion_basis = models.DecimalField(max_digits=40, decimal_places=4, default=Decimal('0'), editable=False)
     tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
                                    validators=[MinValueValidator(0), MaxValueValidator(100)])
 
@@ -182,6 +185,10 @@ class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
 
     def __str__(self):
         return f'{self.sales_order.order_number} / {self.line_number}'
+
+    @property
+    def total_discount(self):
+        return Decimal(self.discount_amount) + Decimal(self.promotion_amount)
 
 
 class Chalan(SalesTotals, TimeStampedModel):
@@ -368,6 +375,134 @@ class DeliveryStatusUpdate(models.Model):
 
 def generate_return_number():
     return generate_document_number('SR')
+
+
+class PosSettings(TimeStampedModel):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    default_warehouse = models.ForeignKey(
+        'warehouse.WareHouse', on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    featured_only = models.BooleanField(default=False)
+    table_management = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = 'POS settings'
+        verbose_name_plural = 'POS settings'
+        default_permissions = ('view', 'change')
+        constraints = [models.CheckConstraint(condition=Q(id=1), name='sale_possettings_singleton')]
+
+    def __str__(self):
+        return 'POS settings'
+
+
+class PosTable(TimeStampedModel):
+    warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT)
+    name = models.CharField(max_length=100)
+    capacity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    description = models.TextField(blank=True, max_length=500)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['warehouse__name', 'name', 'pk']
+        default_permissions = ('view', 'add', 'change')
+        constraints = [
+            models.UniqueConstraint(Lower('name'), 'warehouse', name='sale_pos_table_name_per_warehouse'),
+            models.CheckConstraint(condition=Q(capacity__gt=0), name='sale_pos_table_capacity_positive'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class DiscountPlan(TimeStampedModel):
+    name = models.CharField(max_length=150, unique=True)
+    customers = models.ManyToManyField('people.Party', limit_choices_to={'is_customer': True})
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['name', 'pk']
+        default_permissions = ('view', 'add', 'change')
+
+    def __str__(self):
+        return self.name
+
+
+class Discount(TimeStampedModel):
+    class Kind(models.TextChoices):
+        PERCENT = 'percent', 'Percentage'
+        FLAT = 'flat', 'Flat amount'
+
+    name = models.CharField(max_length=150, unique=True)
+    plans = models.ManyToManyField(DiscountPlan, related_name='discounts')
+    all_products = models.BooleanField(default=True)
+    products = models.ManyToManyField('inventory.Product', blank=True)
+    kind = models.CharField(max_length=7, choices=Kind.choices, default=Kind.PERCENT)
+    value = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    weekdays = models.JSONField(default=list, blank=True)
+    minimum_quantity = models.DecimalField(max_digits=18, decimal_places=6, default=Decimal('0'),
+                                           validators=[MinValueValidator(0)])
+    maximum_quantity = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True,
+                                           validators=[MinValueValidator(0)])
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['name', 'pk']
+        default_permissions = ('view', 'add', 'change')
+        constraints = [
+            models.CheckConstraint(condition=Q(starts_on__lte=F('ends_on')), name='sale_discount_date_order'),
+            models.CheckConstraint(condition=Q(value__gte=0) & (Q(kind='flat') | Q(kind='percent', value__lte=100)),
+                                   name='sale_discount_value_range'),
+            models.CheckConstraint(condition=Q(minimum_quantity__gte=0) & (
+                Q(maximum_quantity__isnull=True) | Q(maximum_quantity__gte=F('minimum_quantity'))),
+                name='sale_discount_quantity_range'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class RewardPolicy(TimeStampedModel):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    is_active = models.BooleanField(default=False)
+    amount_per_point = models.DecimalField(max_digits=18, decimal_places=4, default=100,
+                                           validators=[MinValueValidator(Decimal('0.0001'))])
+    minimum_sale_amount = models.DecimalField(max_digits=18, decimal_places=4, default=0,
+                                               validators=[MinValueValidator(0)])
+    expiry_months = models.PositiveSmallIntegerField(default=12, validators=[MinValueValidator(1), MaxValueValidator(120)])
+
+    class Meta:
+        default_permissions = ('view', 'change')
+        constraints = [models.CheckConstraint(condition=Q(id=1, amount_per_point__gt=0, minimum_sale_amount__gte=0,
+                                                          expiry_months__gte=1, expiry_months__lte=120),
+                                              name='sale_reward_policy_valid')]
+
+    def __str__(self):
+        return 'Reward points policy'
+
+
+class RewardAward(models.Model):
+    sale = models.OneToOneField(SalesOrder, on_delete=models.PROTECT, related_name='reward_award')
+    basis = models.DecimalField(max_digits=40, decimal_places=8)
+    amount_per_point = models.DecimalField(max_digits=18, decimal_places=4)
+    minimum_sale_amount = models.DecimalField(max_digits=18, decimal_places=4)
+    points = models.DecimalField(max_digits=40, decimal_places=0, validators=[MinValueValidator(1)])
+    expires_on = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ('view',)
+
+
+class RewardReversal(models.Model):
+    award = models.ForeignKey(RewardAward, on_delete=models.PROTECT, related_name='reversals')
+    sales_return = models.OneToOneField('SalesReturn', on_delete=models.PROTECT)
+    points = models.DecimalField(max_digits=40, decimal_places=0, validators=[MinValueValidator(1)])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
 
 
 class POSTicket(models.Model):

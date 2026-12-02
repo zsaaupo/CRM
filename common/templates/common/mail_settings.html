@@ -16,17 +16,12 @@
             <div class="form-status mb-6" data-mail-status role="status" aria-live="polite" tabindex="-1" hidden></div>
             <button type="button" class="text-button mb-5" data-mail-retry hidden>Try loading again</button>
             <fieldset data-mail-fields disabled>
-                <legend class="section-title">SMTP &amp; mailer configuration</legend>
+                <legend class="section-title">Mail server configuration</legend>
                 <p class="section-description" data-mail-summary>Loading configuration state…</p>
                 <div class="user-form-grid">
                     <div>
-                        <label for="mail-driver" class="form-label">Mail Driver <span aria-hidden="true">*</span></label>
-                        <select id="mail-driver" name="mail_driver" class="form-input" aria-describedby="mail-driver-error" required>
-                            {% for value, label in mail_drivers %}
-                            <option value="{{ value }}">{{ label }}</option>
-                            {% endfor %}
-                        </select>
-                        <p id="mail-driver-error" data-error-for="mail_driver" class="form-error" hidden></p>
+                        <label for="mail-transport" class="form-label">Transport</label>
+                        <input id="mail-transport" type="text" class="form-input" value="{{ mail_transport }}" readonly>
                     </div>
                     <div>
                         <label for="mail-encryption" class="form-label">Encryption <span aria-hidden="true">*</span></label>

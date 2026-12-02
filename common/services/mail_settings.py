@@ -111,7 +111,7 @@ def mail_settings_payload(record=None):
     return {
         'is_configured': True,
         'has_password': bool(record.password),
-        'mail_driver': record.mail_driver,
+        'mail_driver': MailSetting.Driver.SMTP,
         'mail_host': record.mail_host,
         'mail_port': record.mail_port,
         'mail_address': record.mail_address,
@@ -147,7 +147,7 @@ def save_mail_setting(actor, data):
 
     username = actor.get_username()
     fields = {
-        'mail_driver': data['mail_driver'],
+        'mail_driver': MailSetting.Driver.SMTP,
         'mail_host': data['mail_host'],
         'mail_port': data['mail_port'],
         'mail_address': data['mail_address'],

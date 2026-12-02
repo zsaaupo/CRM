@@ -7,7 +7,28 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from people.models import Party
-from .models import Coupon, GiftCard
+from warehouse.models import WareHouse
+from .models import Coupon, GiftCard, PosSettings
+
+
+class PosSettingsForm(forms.ModelForm):
+    default_warehouse = forms.ModelChoiceField(
+        queryset=WareHouse.objects.filter(is_active=True).order_by('name', 'pk'),
+        required=False, empty_label='First available warehouse',
+        help_text='Cashiers can switch to another warehouse they have access to.',
+        widget=forms.Select(attrs={'class': 'form-input'}),
+    )
+
+    class Meta:
+        model = PosSettings
+        fields = ('default_warehouse', 'featured_only', 'table_management')
+        labels = {'featured_only': 'Show featured products when POS opens', 'table_management': 'Enable table selection in POS'}
+
+    def __init__(self, *args, can_change=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not can_change:
+            for field in self.fields.values():
+                field.disabled = True
 
 
 class InstrumentForm(forms.Form):

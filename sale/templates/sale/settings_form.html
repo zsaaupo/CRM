@@ -1,0 +1,21 @@
+{% extends "layouts/dashboard.html" %}
+{% load i18n %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">{% translate page_label %}</p>
+            {% if instance %}<h1 class="page-title">{% translate "Edit" %} {{ instance.name }}</h1>
+            {% else %}<h1 class="page-title">{% translate "Add" %} {% translate singular %}</h1>{% endif %}
+        </div>
+    </div>
+    <form method="post" class="user-form-card max-w-2xl">
+        {% csrf_token %}
+        {% include 'common/settings_form_fields.html' %}
+        <div class="user-form-actions">
+            <a class="secondary-button" href="{{ list_url }}">{% translate "Cancel" %}</a>
+            <button class="primary-button compact-primary" type="submit">{% translate "Save" %}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

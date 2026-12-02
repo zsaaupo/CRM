@@ -32,7 +32,7 @@ class MailSettingsPageView(ProtectedAccountPageView):
             page_label='Email settings',
             mail_api_url=reverse('common:mail-settings'),
             can_change_mail=self.request.user.has_perms(CHANGE_MAIL_SETTINGS),
-            mail_drivers=MailSetting.Driver.choices,
+            mail_transport=MailSetting.Driver.SMTP.label,
             mail_encryptions=MailSetting.Encryption.choices,
             **kwargs,
         )

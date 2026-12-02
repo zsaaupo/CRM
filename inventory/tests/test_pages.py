@@ -3,7 +3,7 @@ from django.contrib.auth.models import Group, Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from ..catalog import RESOURCES
+from ..catalog import RESOURCES, SETTINGS_RESOURCES
 from ..models import Product, UnitOfMeasure
 
 
@@ -59,9 +59,15 @@ class InventoryPageTests(TestCase):
         response = self.client.get(reverse('inventory_pages:product-list'))
         html = response.content.decode()
         submenu = html.split('<div id="inventory-submenu"', 1)[1].split('</div>', 1)[0]
+        settings = html.split('<div id="settings-submenu"', 1)[1].split('</div>', 1)[0]
         previous = -1
         for resource in RESOURCES:
-            position = submenu.index(f'href="{reverse(f"inventory_pages:{resource.key}-list")}"')
+            list_link = f'href="{reverse(f"inventory_pages:{resource.key}-list")}"'
+            if resource in SETTINGS_RESOURCES:
+                self.assertNotIn(list_link, submenu)
+                self.assertIn(list_link, settings)
+                continue
+            position = submenu.index(list_link)
             self.assertGreater(position, previous)
             previous = position
             adding = reverse(f'inventory_pages:add-{resource.key}')
@@ -73,6 +79,15 @@ class InventoryPageTests(TestCase):
         self.assertIn('aria-current="page">Product list', submenu)
         adding = self.client.get(reverse('inventory_pages:add-product'))
         self.assertContains(adding, 'aria-current="page">Add product')
+
+    def test_moved_inventory_pages_open_settings(self):
+        self.grant(RESOURCES[0], 'view')
+        self.grant(SETTINGS_RESOURCES[0], 'view', 'add')
+        for route, label in [('add-brand', 'Brands'), ('print-barcodes', 'Print barcodes')]:
+            page = self.client.get(reverse(f'inventory_pages:{route}'))
+            self.assertContains(page, 'aria-controls="settings-submenu" aria-expanded="true"')
+            self.assertContains(page, 'aria-controls="inventory-submenu" aria-expanded="false"')
+            self.assertContains(page, f'aria-current="page">{label}')
 
     def test_group_permissions_and_revocation_apply_to_pages_and_navigation(self):
         role = Group.objects.create(name='Catalog operators')

@@ -89,6 +89,7 @@ class MailSettingTests(TestCase):
         self.assertContains(viewer_dashboard, 'data-settings-toggle')
         self.assertContains(viewer_dashboard, f'href="{self.page_url}"')
         self.assertContains(viewer_dashboard, 'Email settings')
+        self.assertContains(viewer_dashboard, '<p class="sidebar-label">Communications</p>', html=True)
 
         page = self.client.get(self.page_url)
         self.assertEqual(page.status_code, 200)
@@ -102,8 +103,9 @@ class MailSettingTests(TestCase):
         inputs = FormInputs(page.content.decode()).fields
         self.assertEqual(
             set(inputs) - {'csrfmiddlewaretoken'},
-            {'mail_driver', 'mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username', 'password', 'encryption'},
+            {'mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username', 'password', 'encryption'},
         )
+        self.assertContains(page, 'id="mail-transport" type="text" class="form-input" value="SMTP" readonly')
 
         initial = self.client.get(self.api_url)
         self.assertEqual(initial.status_code, 200)
@@ -127,15 +129,20 @@ class MailSettingTests(TestCase):
         self.sign_in(self.manager)
         missing = self.client.post(self.api_url, {}, format='json')
         self.assertEqual(missing.status_code, 400)
-        for field in ('mail_driver', 'mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username', 'encryption'):
+        for field in ('mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username', 'encryption'):
             self.assertIn(field, missing.data['errors'])
 
         no_password = self.client.post(self.api_url, self.valid_payload(password=''), format='json')
         self.assertEqual(no_password.status_code, 400)
         self.assertIn('password', no_password.data['errors'])
 
+        for driver in ('sendmail', 'mailgun', 'ses', 'postmark'):
+            with self.subTest(driver=driver):
+                response = self.client.post(self.api_url, self.valid_payload(mail_driver=driver), format='json')
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn('mail_driver', response.data['errors'])
+
         invalid_cases = [
-            {'mail_driver': 'postmark'},
             {'mail_host': 'http://smtp.gmail.com'},
             {'mail_host': 'bad host name'},
             {'mail_host': '999.999.999.999'},
@@ -157,7 +164,9 @@ class MailSettingTests(TestCase):
 
     def test_save_encrypts_password_preserves_on_blank_update_and_logs_audit_without_secrets(self):
         self.sign_in(self.manager)
-        created = self.client.post(self.api_url, self.valid_payload(), format='json')
+        payload = self.valid_payload()
+        payload.pop('mail_driver')
+        created = self.client.post(self.api_url, payload, format='json')
         self.assertEqual(created.status_code, 200, created.data)
         self.assertTrue(created.data['is_configured'])
         self.assertTrue(created.data['has_password'])
@@ -165,6 +174,7 @@ class MailSettingTests(TestCase):
         self.assertNotContains(created, 'app-password-secret')
 
         record = MailSetting.objects.get(pk=1)
+        self.assertEqual(record.mail_driver, MailSetting.Driver.SMTP)
         self.assertTrue(record.password.startswith('aes256gcm:'))
         self.assertNotIn('app-password-secret', record.password)
         self.assertEqual(decrypt_mail_password(record.password), 'app-password-secret')

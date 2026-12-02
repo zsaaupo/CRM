@@ -24,6 +24,8 @@ from warehouse.services import deduct_stock
 
 from ..models import Chalan, PackingSlip, SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, quotation_valid_until
 from ..permissions import ACTION_PERMISSIONS, QUOTE_ADD
+from .promotions import reprice_order_discounts
+from .rewards import award_rewards
 
 
 CHALAN_PRICE_FIELDS = ('unit_price', 'discount_amount', 'tax_rate')
@@ -333,10 +335,12 @@ def complete_sale(actor, sale_id, *, settle=None):
                     raise ValidationError({'items': 'Sale quantities must be positive.'})
                 quantities[item.product_id] += item.quantity
             deduct_stock(warehouse, quantities, products, actor, now)
+            reprice_order_discounts(order, items)
             if settle is None:
                 post_completed_sale_payment(order, scope, actor, date=timezone.localdate(now))
             else:
                 settle(order, scope, actor)
+            award_rewards(order, items)
             record_activity(order, 'completed', actor=actor)
             return order, True
     except OperationalError as exc:

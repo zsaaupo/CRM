@@ -39,3 +39,4 @@ RESOURCES = (
                      ('exchange_rate', 'Exchange rate', 'text'), ('is_active', 'Status', 'status'))),
 )
 RESOURCE_MAP = {resource.key: resource for resource in RESOURCES}
+SETTINGS_RESOURCES = tuple(RESOURCE_MAP[key] for key in ('brand', 'unit', 'currency'))

@@ -1,0 +1,264 @@
+msgid ""
+msgstr "Project-Id-Version: CRM\nLanguage: bn\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Skip to content"
+msgstr "মূল বিষয়বস্তুতে যান"
+
+msgid "Workspace"
+msgstr "কর্মক্ষেত্র"
+
+msgid "Dashboard"
+msgstr "ড্যাশবোর্ড"
+
+msgid "Reports"
+msgstr "প্রতিবেদন"
+
+msgid "Operations"
+msgstr "কার্যক্রম"
+
+msgid "Inventory"
+msgstr "পণ্য ও মজুত"
+
+msgid "Customers & suppliers"
+msgstr "গ্রাহক ও সরবরাহকারী"
+
+msgid "Leads"
+msgstr "সম্ভাব্য গ্রাহক"
+
+msgid "Raw materials"
+msgstr "কাঁচামাল"
+
+msgid "Warehouses"
+msgstr "গুদাম"
+
+msgid "Purchasing"
+msgstr "ক্রয়"
+
+msgid "Sales & POS"
+msgstr "বিক্রয় ও পিওএস"
+
+msgid "Management"
+msgstr "ব্যবস্থাপনা"
+
+msgid "Tasks"
+msgstr "কাজ"
+
+msgid "Accounting"
+msgstr "হিসাবরক্ষণ"
+
+msgid "Expenses"
+msgstr "ব্যয়"
+
+msgid "Income"
+msgstr "আয়"
+
+msgid "People & Payroll"
+msgstr "কর্মী ও বেতন"
+
+msgid "Users"
+msgstr "ব্যবহারকারী"
+
+msgid "Settings"
+msgstr "সেটিংস"
+
+msgid "Audit log"
+msgstr "নিরীক্ষা লগ"
+
+msgid "Profile"
+msgstr "প্রোফাইল"
+
+msgid "My account"
+msgstr "আমার অ্যাকাউন্ট"
+
+msgid "My language"
+msgstr "আমার ভাষা"
+
+msgid "Use workspace default"
+msgstr "কর্মক্ষেত্রের ডিফল্ট ভাষা ব্যবহার করুন"
+
+msgid "Languages"
+msgstr "ভাষা"
+
+msgid "Enabled languages"
+msgstr "চালু ভাষাগুলো"
+
+msgid "Default language"
+msgstr "ডিফল্ট ভাষা"
+
+msgid "Choose a default from the enabled languages."
+msgstr "চালু ভাষাগুলোর একটি ডিফল্ট হিসেবে বেছে নিন।"
+
+msgid "Choose the installed languages available in the workspace."
+msgstr "কর্মক্ষেত্রে ব্যবহারের জন্য ইনস্টল করা ভাষাগুলো বেছে নিন।"
+
+msgid "Language settings saved."
+msgstr "ভাষার সেটিংস সংরক্ষণ করা হয়েছে।"
+
+msgid "General"
+msgstr "সাধারণ"
+
+msgid "Logo"
+msgstr "লোগো"
+
+msgid "Accounts & Access"
+msgstr "অ্যাকাউন্ট ও প্রবেশাধিকার"
+
+msgid "Role list"
+msgstr "ভূমিকার তালিকা"
+
+msgid "Add role"
+msgstr "ভূমিকা যোগ করুন"
+
+msgid "Brands"
+msgstr "ব্র্যান্ড"
+
+msgid "Units"
+msgstr "একক"
+
+msgid "Currencies"
+msgstr "মুদ্রা"
+
+msgid "Print barcodes"
+msgstr "বারকোড মুদ্রণ"
+
+msgid "Custom fields"
+msgstr "কাস্টম ফিল্ড"
+
+msgid "Sales & Purchasing"
+msgstr "বিক্রয় ও ক্রয়"
+
+msgid "POS settings"
+msgstr "পিওএস সেটিংস"
+
+msgid "Discount plans"
+msgstr "ছাড়ের পরিকল্পনা"
+
+msgid "Discounts"
+msgstr "ছাড়"
+
+msgid "Tables"
+msgstr "টেবিল"
+
+msgid "Reward points"
+msgstr "পুরস্কার পয়েন্ট"
+
+msgid "Trade status setting"
+msgstr "লেনদেনের অবস্থার সেটিংস"
+
+msgid "Communications"
+msgstr "যোগাযোগ"
+
+msgid "Email settings"
+msgstr "ইমেইল সেটিংস"
+
+msgid "SMS gateways"
+msgstr "এসএমএস গেটওয়ে"
+
+msgid "SMS templates"
+msgstr "এসএমএস টেমপ্লেট"
+
+msgid "Create SMS"
+msgstr "এসএমএস তৈরি করুন"
+
+msgid "Payments"
+msgstr "পেমেন্ট"
+
+msgid "Payment scopes"
+msgstr "পেমেন্টের ক্ষেত্র"
+
+msgid "Payment gateways"
+msgstr "পেমেন্ট গেটওয়ে"
+
+msgid "Payment review"
+msgstr "পেমেন্ট পর্যালোচনা"
+
+msgid "Backup database"
+msgstr "ডেটাবেস ব্যাকআপ"
+
+msgid "Sales settings"
+msgstr "বিক্রয় সেটিংস"
+
+msgid "Choose the customers eligible for a discount."
+msgstr "ছাড় পাওয়ার যোগ্য গ্রাহকদের বেছে নিন।"
+
+msgid "Apply the largest eligible promotion per line after manual line discounts and before tax."
+msgstr "ম্যানুয়াল ছাড়ের পরে এবং করের আগে প্রতিটি লাইনে সর্বোচ্চ প্রযোজ্য ছাড় দিন।"
+
+msgid "Manage tables by warehouse. Enable table selection in POS settings."
+msgstr "গুদাম অনুযায়ী টেবিল পরিচালনা করুন। পিওএস সেটিংসে টেবিল নির্বাচন চালু করুন।"
+
+msgid "Add"
+msgstr "যোগ করুন"
+
+msgid "Edit"
+msgstr "সম্পাদনা করুন"
+
+msgid "Save"
+msgstr "সংরক্ষণ করুন"
+
+msgid "Cancel"
+msgstr "বাতিল করুন"
+
+msgid "Search"
+msgstr "খুঁজুন"
+
+msgid "Search by name"
+msgstr "নাম দিয়ে খুঁজুন"
+
+msgid "Name"
+msgstr "নাম"
+
+msgid "Customers"
+msgstr "গ্রাহক"
+
+msgid "Plans"
+msgstr "পরিকল্পনা"
+
+msgid "Value"
+msgstr "মান"
+
+msgid "Validity"
+msgstr "মেয়াদ"
+
+msgid "Warehouse"
+msgstr "গুদাম"
+
+msgid "Capacity"
+msgstr "ধারণক্ষমতা"
+
+msgid "Description"
+msgstr "বিবরণ"
+
+msgid "Status"
+msgstr "অবস্থা"
+
+msgid "Actions"
+msgstr "পদক্ষেপ"
+
+msgid "Active"
+msgstr "সক্রিয়"
+
+msgid "Inactive"
+msgstr "নিষ্ক্রিয়"
+
+msgid "No matching records."
+msgstr "মিল আছে এমন কোনো রেকর্ড নেই।"
+
+msgid "Pages"
+msgstr "পৃষ্ঠা"
+
+msgid "Previous"
+msgstr "আগের"
+
+msgid "Next"
+msgstr "পরের"
+
+msgid "discount plan"
+msgstr "ছাড়ের পরিকল্পনা"
+
+msgid "discount"
+msgstr "ছাড়"
+
+msgid "table"
+msgstr "টেবিল"
+

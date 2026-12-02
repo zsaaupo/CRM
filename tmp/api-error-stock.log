@@ -1,8 +1,0 @@
-﻿.\venv\Scripts\python.exe : Creating test database for alias 'default'...
-At line:2 char:1
-+ .\venv\Scripts\python.exe manage.py test warehouse accounting raw_mat ...
-+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (Creating test d...as 'default'...:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
-

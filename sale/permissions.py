@@ -52,3 +52,20 @@ ACTION_PERMISSIONS = {
 
 POS_PERMS = ('sale.view_salesorder', 'sale.view_salesorderitem', 'sale.add_salesorder',
              'sale.add_salesorderitem', 'sale.change_salesorder')
+
+POS_SETTINGS_VIEW = ('sale.view_possettings',)
+POS_SETTINGS_CHANGE = (*POS_SETTINGS_VIEW, 'sale.change_possettings')
+
+
+def can_access_pos_settings(user, permissions=POS_SETTINGS_VIEW):
+    from rest_framework.exceptions import PermissionDenied
+
+    from account.permissions import has_role_permissions
+    from warehouse.scope import all_warehouse_access, warehouse_scope
+
+    if not has_role_permissions(user, permissions):
+        return False
+    try:
+        return all_warehouse_access(warehouse_scope(user))
+    except PermissionDenied:
+        return False

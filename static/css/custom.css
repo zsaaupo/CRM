@@ -293,6 +293,11 @@ button:focus-visible { outline: 2px solid var(--erp-primary); outline-offset: 3p
 .section-title { color: var(--erp-heading); font-size: 1rem; font-weight: 650; letter-spacing: -0.01em; }
 .section-description { margin: 7px 0 20px; color: var(--erp-muted); font-size: 0.875rem; line-height: 1.6; }
 .user-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 24px; }
+.product-custom-fields { display: grid; gap: 1rem; }
+@media (min-width: 760px) {
+    .product-custom-fields { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .product-custom-fields > div { grid-column: span var(--product-field-span, 6); }
+}
 #ledger-form { container: ledger / inline-size; }
 #ledger-form fieldset { min-inline-size: 0; }
 .ledger-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; }

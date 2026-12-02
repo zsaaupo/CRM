@@ -1,0 +1,40 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">Settings</p>
+            <h1 class="page-title">{{ page_label }}</h1>
+        </div>
+    </div>
+    <div class="user-form-layout">
+        <form method="post" class="user-form-card">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="grid gap-4">
+                <div>
+                    <label class="form-label" for="{{ form.default_warehouse.id_for_label }}">{{ form.default_warehouse.label }}</label>
+                    {{ form.default_warehouse }}
+                    <p id="{{ form.default_warehouse.auto_id }}_helptext" class="section-description mt-2">{{ form.default_warehouse.help_text }}</p>
+                    {{ form.default_warehouse.errors }}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.featured_only.id_for_label }}">{{ form.featured_only }} {{ form.featured_only.label }}</label>
+                    {{ form.featured_only.errors }}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.table_management.id_for_label }}">{{ form.table_management }} {{ form.table_management.label }}</label>
+                    {{ form.table_management.errors }}
+                </div>
+            </div>
+            {% if can_change %}
+            <div class="user-form-actions">
+                <button type="submit" class="primary-button compact-primary">Save POS settings</button>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}

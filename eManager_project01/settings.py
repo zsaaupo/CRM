@@ -63,6 +63,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'common.localization.workspace_locale',
     'audit_log.services.services.audit_request',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -149,6 +150,11 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
 LANGUAGE_CODE = 'en-us'
+LANGUAGES = [('en-us', 'English'), ('bn', 'বাংলা')]
+LOCALE_PATHS = [BASE_DIR / 'locale']
+
+CRM_BACKUP_ROOT = Path(os.environ.get('CRM_BACKUP_ROOT') or BASE_DIR / '.runtime' / 'backups')
+CRM_BACKUP_KEY = os.environ.get('CRM_BACKUP_KEY', '')
 
 TIME_ZONE = 'Asia/Dhaka'
 

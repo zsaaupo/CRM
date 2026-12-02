@@ -54,7 +54,7 @@ def product_row(item, *, financial):
            'unit': item.unit.code, 'quantity': quantity(item.quantity)}
     if financial:
         _, tax, total = item.calculate_amounts()
-        row.update({'price': money(item.unit_price), 'discount': money(item.discount_amount),
+        row.update({'price': money(item.unit_price), 'discount': money(getattr(item, 'total_discount', item.discount_amount)),
                     'tax': money(tax), 'tax_rate': format(item.tax_rate.normalize(), 'f') if item.tax_rate else '0',
                     'total': money(total), 'description_parts': wrap(item.description, width=650,
                         replace_whitespace=False, drop_whitespace=False)})

@@ -117,7 +117,7 @@ class SiteAccessTests(TestCase):
         page = self.client.get(reverse('account_pages:user-list'))
         self.assertNotContains(page, 'title="Assign role"')
         self.assertNotContains(page, f'href="{reverse("account_pages:add-user")}"')
-        self.assertNotContains(page, 'data-roles-toggle')
+        self.assertNotContains(page, f'href="{reverse("account_pages:role-list")}"')
         self.grant('view_roles')
         page = self.client.get(reverse('account_pages:role-list'))
         for marker in ['data-role-edit title', 'data-role-manage title', 'data-role-delete title']:
@@ -136,8 +136,22 @@ class SiteAccessTests(TestCase):
             page = self.client.get(reverse(name))
             self.assertEqual(page.status_code, 200)
             self.assertNotContains(page, 'data-users-toggle')
-            self.assertNotContains(page, 'data-roles-toggle')
+            self.assertNotContains(page, f'href="{reverse("account_pages:role-list")}"')
+            self.assertNotContains(page, 'data-settings-toggle')
+            self.assertContains(page, f'href="{reverse("account_pages:profile")}" class="dropdown-item"')
         self.assertEqual(self.client.post(reverse('account:logout')).status_code, 200)
+
+    def test_customer_group_management_stays_in_admin(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=['is_staff'])
+        grant_permissions(self.user, 'common.view_mailsetting', 'report.view_customergroup',
+                          'report.view_customergroupmembership')
+        dashboard = self.client.get(reverse('dashboard'))
+        self.assertContains(dashboard, 'data-settings-toggle')
+        for model in ('customergroup', 'customergroupmembership'):
+            url = reverse(f'admin:report_{model}_changelist')
+            self.assertNotContains(dashboard, f'href="{url}"')
+            self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_staff_cannot_bypass_rules_through_django_admin(self):
         self.user.is_staff = True

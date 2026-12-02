@@ -1,12 +1,16 @@
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import F, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
+from rest_framework.exceptions import PermissionDenied as WarehousePermissionDenied
 
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
@@ -15,16 +19,20 @@ from accounting.services import SALES_PAYMENT_VIEW, available_payment_accounts, 
 from common.csv_files import MAX_PRODUCT_CSV_ROWS
 from inventory.models import Brand, ProductCategory
 from warehouse.models import WareHouse
-from warehouse.scope import WarehouseScopePageMixin, scoped_queryset, warehouse_scope
+from warehouse.scope import WarehouseScopePageMixin, all_warehouse_access, lock_warehouse_scope, scoped_queryset, warehouse_scope
 
-from .forms import AmountForm, CouponForm, ExpiryForm, GiftCardForm
-from .models import Chalan, Courier, Delivery, DeliveryStatus, GiftCard, PackingSlip, SalesQuotation, SalesReturn, quotation_valid_until
+from .forms import AmountForm, CouponForm, ExpiryForm, GiftCardForm, PosSettingsForm
+from .models import (
+    Chalan, Courier, Delivery, DeliveryStatus, GiftCard, PackingSlip, PosSettings, PosTable, SalesQuotation,
+    SalesReturn, quotation_valid_until,
+)
 from .permissions import (
     ACTION_PERMISSIONS, CHALAN_CREATE, CHALAN_DELETE, CHALAN_EDIT, CHALAN_ITEM_VIEW, CHALAN_VIEW,
     COURIER_CREATE, COURIER_EDIT, COURIER_VIEW, DELIVERY_ASSIGN, DELIVERY_CHANGE, DELIVERY_VIEW,
-    ITEM_VIEW, PACKING_SLIP_GENERATE, PACKING_SLIP_PRINT, PACKING_SLIP_VIEW, POS_PERMS,
+    ITEM_VIEW, PACKING_SLIP_GENERATE, PACKING_SLIP_PRINT, PACKING_SLIP_VIEW, POS_PERMS, POS_SETTINGS_CHANGE,
+    POS_SETTINGS_VIEW,
     QUOTE_ADD, QUOTE_DELETE, QUOTE_DETAIL, QUOTE_EDIT, QUOTE_VIEW,
-    RETURN_CREATE, RETURN_EDIT, RETURN_VIEW, SALES_CREATE_PERMISSIONS, SALES_EDIT_PERMISSIONS,
+    RETURN_CREATE, RETURN_EDIT, RETURN_VIEW, SALES_CREATE_PERMISSIONS, SALES_EDIT_PERMISSIONS, can_access_pos_settings,
 )
 from .services import (
     CARD_COLUMNS, COUPON_COLUMNS, REASSIGNABLE_STATUSES, STATUS_TRANSITIONS, Status,
@@ -625,6 +633,41 @@ class DeliveryDetailPageView(DeliveryPageView):
 # Point of sale & instruments
 
 
+class POSSettingsPage(ProtectedAccountPageView):
+    template_name = 'sale/pos_settings.html'
+    extra_context = {'page_section': 'settings', 'page_label': 'POS settings'}
+
+    def has_permission(self):
+        permissions = POS_SETTINGS_CHANGE if self.request.method == 'POST' else POS_SETTINGS_VIEW
+        return can_access_pos_settings(self.request.user, permissions)
+
+    def get(self, request, **kwargs):
+        can_change = has_role_permissions(request.user, POS_SETTINGS_CHANGE)
+        form = PosSettingsForm(instance=PosSettings.objects.filter(pk=1).first(), can_change=can_change)
+        return self.render_to_response(self.get_context_data(form=form, can_change=can_change))
+
+    @transaction.atomic
+    def post(self, request, **kwargs):
+        try:
+            scope = lock_warehouse_scope(request.user)
+        except WarehousePermissionDenied as exc:
+            raise PermissionDenied from exc
+        if not all_warehouse_access(scope) or not has_role_permissions(request.user, POS_SETTINGS_CHANGE):
+            raise PermissionDenied
+
+        form = PosSettingsForm(request.POST)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form, can_change=True))
+
+        actor = request.user.get_username()
+        records = PosSettings.objects.filter(pk=1)
+        records.update(updated_at=F('updated_at'))
+        changes = {**form.cleaned_data, 'modified_by': actor}
+        records.update_or_create(pk=1, defaults=changes, create_defaults={**changes, 'create_by': actor})
+        messages.success(request, 'POS settings saved.')
+        return redirect('common_pages:pos-settings')
+
+
 class POSPage(WarehouseScopePageMixin, ProtectedAccountPageView):
     permission_required = POS_PERMS
     template_name = 'sale/pos.html'
@@ -633,7 +676,12 @@ class POSPage(WarehouseScopePageMixin, ProtectedAccountPageView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         scope = warehouse_scope(self.request.user)
+        defaults = PosSettings.objects.filter(pk=1).first() or PosSettings()
         ctx.update(warehouses=scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk'),
+                   default_warehouse_id=defaults.default_warehouse_id, featured_only=defaults.featured_only,
+                   table_management=defaults.table_management,
+                   pos_tables=scoped_queryset(PosTable.objects.filter(is_active=True, warehouse__is_active=True), scope)
+                   if defaults.table_management else (),
                    accounts=available_payment_accounts(scope), categories=ProductCategory.objects.filter(is_active=True),
                    brands=Brand.objects.filter(is_active=True), currency=settings.INVENTORY_BASE_CURRENCY,
                    today=timezone.localdate(), can_add_customer=self.request.user.has_perm('people.add_party'))

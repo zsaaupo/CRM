@@ -1,0 +1,41 @@
+<fieldset class="user-form-section">
+    <legend class="section-title">Custom fields</legend>
+    <div class="product-custom-fields">
+        {% for field in product_custom_fields %}
+        <div style="--product-field-span:{{ field.grid_span }}" data-product-custom-field="{{ field.key }}"
+             data-kind="{{ field.kind }}">
+            {% if field.kind == 'radio' %}
+            <fieldset aria-describedby="custom-{{ field.key }}-error">
+                <legend class="form-label">{{ field.label }}{% if field.required %} <span aria-hidden="true">*</span>{% endif %}</legend>
+                {% if not field.required %}<label class="block"><input type="radio" name="custom-choice-{{ field.key }}" value="" data-custom-value-input> None</label>{% endif %}
+                {% for option in field.options %}
+                <label class="block"><input type="radio" name="custom-choice-{{ field.key }}" value="{{ option.key }}" data-custom-value-input{% if field.required %} required{% endif %}> {{ option.label }}</label>
+                {% endfor %}
+            </fieldset>
+            {% else %}
+            <label class="form-label" for="custom-{{ field.key }}">{{ field.label }}{% if field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
+            {% if field.kind == 'textarea' %}
+            <textarea class="form-input" id="custom-{{ field.key }}" rows="3" maxlength="2000" data-custom-value-input
+                      aria-describedby="custom-{{ field.key }}-error"{% if field.required %} required{% endif %}></textarea>
+            {% elif field.kind == 'select' or field.kind == 'multi_select' or field.kind == 'checkbox' %}
+            <select class="form-input" id="custom-{{ field.key }}" data-custom-value-input aria-describedby="custom-{{ field.key }}-error"
+                    {% if field.kind == 'multi_select' %}multiple{% endif %}{% if field.required %} required{% endif %}>
+                {% if field.kind != 'multi_select' %}<option value="">Choose an option</option>{% endif %}
+                {% if field.kind == 'checkbox' %}
+                <option value="true">Yes</option><option value="false">No</option>
+                {% else %}
+                {% for option in field.options %}<option value="{{ option.key }}">{{ option.label }}</option>{% endfor %}
+                {% endif %}
+            </select>
+            {% else %}
+            <input class="form-input" id="custom-{{ field.key }}" data-custom-value-input aria-describedby="custom-{{ field.key }}-error"
+                   {% if field.kind == 'number' %}type="number" step="any"{% elif field.kind == 'date' %}type="date"{% else %}type="text" maxlength="500"{% endif %}
+                   {% if field.required %} required{% endif %}>
+            {% endif %}
+            {% endif %}
+            <p id="custom-{{ field.key }}-error" data-error-for="custom_values.{{ field.key }}" class="form-error" hidden></p>
+        </div>
+        {% endfor %}
+    </div>
+    {% if product_custom_defaults %}{{ product_custom_defaults|json_script:"product-custom-defaults" }}{% endif %}
+</fieldset>

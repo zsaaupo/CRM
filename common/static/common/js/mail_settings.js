@@ -33,7 +33,7 @@ if (panel) {
     const csrfToken = form.elements.namedItem("csrfmiddlewaretoken").value;
 
     const fieldNames = [
-        "mail_driver", "mail_host", "mail_port", "mail_address",
+        "mail_host", "mail_port", "mail_address",
         "mail_from_name", "username", "password", "encryption",
     ];
 
@@ -89,7 +89,6 @@ if (panel) {
 
     function applyState(data) {
         hasSavedPassword = Boolean(data.has_password);
-        form.elements.namedItem("mail_driver").value = data.mail_driver || "smtp";
         form.elements.namedItem("mail_host").value = data.mail_host || "";
         form.elements.namedItem("mail_port").value = data.mail_port ?? "";
         form.elements.namedItem("mail_address").value = data.mail_address || "";
@@ -210,7 +209,6 @@ if (panel) {
             if (!validateForm()) return;
 
             const payload = {
-                mail_driver: form.elements.namedItem("mail_driver").value,
                 mail_host: form.elements.namedItem("mail_host").value.trim(),
                 mail_port: Number(form.elements.namedItem("mail_port").value.trim()),
                 mail_address: form.elements.namedItem("mail_address").value.trim(),

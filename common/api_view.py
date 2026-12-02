@@ -114,8 +114,7 @@ class MailSettingsAPIView(BaseAPIMixin, APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         if partial and existing is not None:
-            for field in ('mail_driver', 'mail_host', 'mail_port', 'mail_address',
-                          'mail_from_name', 'username', 'encryption'):
+            for field in ('mail_host', 'mail_port', 'mail_address', 'mail_from_name', 'username', 'encryption'):
                 data.setdefault(field, getattr(existing, field))
         record = save_mail_setting(request.user, data)
         return Response({'message': 'Mail settings saved successfully.', **mail_settings_payload(record)})

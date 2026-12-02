@@ -2,11 +2,13 @@ from common.models import ProductStatus
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer, ImmutableCodeMixin
 from common.services.reorder import parse_product_reorder_levels, save_product_reorder_levels
 from people.models import Party
+from .custom_fields import display_value, normalize_value, save_values, visible_definitions
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 
@@ -72,18 +74,65 @@ class ProductSerializer(CatalogSerializer):
     status = serializers.SlugRelatedField(slug_field='code', queryset=ProductStatus.objects.all(), required=False)
     image = serializers.ImageField(required=False, allow_null=True)
     supplier = serializers.PrimaryKeyRelatedField(queryset=Party.all_objects.all(), required=False, allow_null=True)
+    custom_values = serializers.JSONField(write_only=True, required=False)
 
     def validate_product_type(self, value):
         if value.code == RAW_MATERIAL_TYPE:
             raise serializers.ValidationError('Use the Raw Material catalog to create raw materials.')
         return value
 
+    def validate(self, attrs):
+        submitted = attrs.pop('custom_values', {})
+        if not isinstance(submitted, dict):
+            raise serializers.ValidationError({'custom_values': 'Send custom fields as a JSON object.'})
+        attrs = super().validate(attrs)
+        user = getattr(self.context.get('request'), 'user', None)
+        fields = {field.key: field for field in visible_definitions(user)}
+        errors = {key: 'Unknown or unavailable custom field.' for key in submitted.keys() - fields.keys()}
+        existing = (
+            set(self.instance.custom_field_values.values_list('field_id', flat=True)) if self.instance and fields else set()
+        )
+        values = {}
+        for key, field in fields.items():
+            if key in submitted:
+                try:
+                    value = normalize_value(field.kind, field.options, submitted[key])
+                except DjangoValidationError as exc:
+                    errors[key] = exc.messages
+                    continue
+                values[field.pk] = value
+            elif self.instance is None and field.default_value is not None:
+                value = values[field.pk] = field.default_value
+            elif field.pk in existing:
+                continue
+            else:
+                value = None
+            if field.required and value is None:
+                errors[key] = 'This field is required.'
+        if errors:
+            raise serializers.ValidationError({'custom_values': errors})
+        if values:
+            attrs['custom_values'] = values
+        return attrs
+
+    def create(self, validated_data):
+        values = validated_data.pop('custom_values', {})
+        product = super().create(validated_data)
+        save_values(product, values)
+        return product
+
+    def update(self, instance, validated_data):
+        values = validated_data.pop('custom_values', {})
+        product = super().update(instance, validated_data)
+        save_values(product, values)
+        return product
+
     class Meta:
         model = Product
         fields = [
             'id', 'public_id', 'sku', 'name', 'barcode', 'product_type', 'status',
             'category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'image',
-            'manufacturer', 'manufacturer_part_number', 'attributes', 'currency',
+            'manufacturer', 'manufacturer_part_number', 'attributes', 'custom_values', 'currency',
             'cost_price', 'sale_price', 'promo_price', 'promo_start_date', 'promo_end_date',
             'minimum_sale_price', 'Whole_sale_price',
             'product_tax', 'is_returnable', 'is_featured', 'is_in_house_production', *AUDIT_FIELDS[1:],
@@ -122,6 +171,19 @@ class ProductDetailSerializer(ProductSerializer):
     currency_name = serializers.CharField(source='currency.name', read_only=True)
     variant_of_name = serializers.CharField(source='variant_of.name', read_only=True, default=None)
     variant_of_sku = serializers.CharField(source='variant_of.sku', read_only=True, default=None)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get('request'), 'user', None)
+        if user is None:
+            return data
+        entries = instance.custom_field_values.filter(field__in=visible_definitions(user)).select_related('field')
+        entries = list(entries.order_by('field_id'))
+        data['custom_values'] = {entry.field.key: entry.value for entry in entries}
+        data['custom_field_details'] = [
+            {'label': entry.field.label, 'value': display_value(entry.field, entry.value)} for entry in entries
+        ]
+        return data
 
     class Meta(ProductSerializer.Meta):
         fields = [*ProductSerializer.Meta.fields, 'product_type_name', 'status_name', 'category_name',

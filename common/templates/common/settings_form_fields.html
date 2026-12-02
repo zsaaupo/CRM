@@ -1,0 +1,20 @@
+{% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<div class="grid gap-4">
+    {% for field in form %}
+    <div>
+        {% if field.use_fieldset %}
+        <fieldset>
+            <legend class="form-label">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</legend>
+            {{ field }}
+        </fieldset>
+        {% elif field.field.widget.input_type == 'checkbox' %}
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+        {% else %}
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
+        {{ field }}
+        {% endif %}
+        {% if field.help_text %}<p id="{{ field.auto_id }}_helptext" class="section-description">{{ field.help_text }}</p>{% endif %}
+        {{ field.errors }}
+    </div>
+    {% endfor %}
+</div>

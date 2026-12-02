@@ -203,3 +203,49 @@ class Product(TimeStampedModel):
     def has_active_promo(self, date):
         from .services.services import product_is_promo_active
         return product_is_promo_active(self, date)
+
+
+class ProductCustomField(TimeStampedModel):
+    class Kind(models.TextChoices):
+        TEXT = 'text', 'Text'
+        NUMBER = 'number', 'Number'
+        TEXTAREA = 'textarea', 'Textarea'
+        SELECT = 'select', 'Select'
+        MULTI_SELECT = 'multi_select', 'Multi-select'
+        CHECKBOX = 'checkbox', 'Yes / No'
+        RADIO = 'radio', 'Radio buttons'
+        DATE = 'date', 'Date'
+
+    key = models.SlugField(max_length=40, unique=True)
+    label = models.CharField(max_length=120)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    options = models.JSONField(blank=True, default=list)
+    default_value = models.JSONField(blank=True, null=True)
+    grid_span = models.PositiveSmallIntegerField(default=6, validators=[MinValueValidator(1), MaxValueValidator(12)])
+    required = models.BooleanField(default=False)
+    admin_only = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['pk']
+        default_permissions = ('view', 'add', 'change')
+        permissions = [('access_admin_productcustomfields', 'Can access admin-only product custom fields')]
+        constraints = [
+            models.CheckConstraint(condition=Q(grid_span__gte=1, grid_span__lte=12),
+                                   name='inventory_product_field_grid_span_range'),
+        ]
+
+    def __str__(self):
+        return self.label
+
+
+class ProductCustomFieldValue(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='custom_field_values')
+    field = models.ForeignKey(ProductCustomField, on_delete=models.PROTECT)
+    value = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=['product', 'field'], name='inventory_one_value_per_product_field'),
+        ]

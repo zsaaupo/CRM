@@ -1,0 +1,39 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">Create SMS</p>
+            <h1 class="page-title">{{ page_label }}</h1>
+            <p class="page-description">Submitted {{ dispatch.created_at|date:"j M Y, H:i" }} via {{ dispatch.gateway.get_provider_display }}.</p>
+        </div>
+        <a class="primary-button compact-primary" href="{% url 'common_pages:create-sms' %}">New SMS</a>
+    </div>
+    <section class="users-panel">
+        <div class="users-toolbar">
+            <h2 class="section-title">Recipients</h2>
+            <a class="secondary-button" href="{% url 'common_pages:sms-dispatch' dispatch.pk %}">Refresh status</a>
+        </div>
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr><th scope="col">Mobile number</th><th scope="col">Status</th><th scope="col">Attempts</th></tr></thead>
+                <tbody>
+                    {% for recipient in dispatch.recipients.all %}
+                    <tr>
+                        <th scope="row">{{ recipient.masked_phone }}</th>
+                        <td>
+                            {{ recipient.get_status_display }}
+                            {% if recipient.status == "unknown" %}<p>Check the gateway history before resending.</p>
+                            {% elif recipient.status == "queued" and recipient.attempts %}<p>Retry scheduled after a gateway rate limit.</p>{% endif %}
+                        </td>
+                        <td>{{ recipient.attempts }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

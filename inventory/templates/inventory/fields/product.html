@@ -26,6 +26,7 @@
         {% include 'inventory/includes/field.html' with name='attributes' label='Specifications (JSON)' field_type='textarea' json_field=True value='{}' hint='Optional specifications, e.g. {"color": "blue", "size": "M"}.' only %}
     </div>
 </fieldset>
+{% if product_custom_fields %}{% include 'inventory/includes/product_custom_fields.html' %}{% endif %}
 <fieldset class="user-form-section">
     <legend class="section-title">Pricing</legend>
     <p class="section-description">Set catalog prices and tax defaults in the selected currency.</p>

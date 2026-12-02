@@ -94,6 +94,17 @@ class AttendancePageTests(TestCase):
                     self.assertEqual(response.status_code, 200, response.data)
                     self.assertEqual(response.data['check_out'], '2026-11-19T06:00:00+06:00')
 
+    def test_late_policy_list_opens_attendance_with_existing_permissions(self):
+        url = reverse('hrm_pages:attendance-policy-list')
+        self.grant('attendance', 'view')
+        self.assertNotContains(self.client.get(reverse('dashboard')), f'href="{url}"')
+        self.grant('attendance-policy', 'view')
+        page = self.client.get(url)
+        self.assertContains(page, 'aria-controls="hrm-submenu" aria-expanded="true"')
+        self.assertContains(page, 'aria-controls="hrm-attendance-submenu" aria-expanded="true"')
+        self.assertContains(page, 'aria-current="page">Late policy list')
+        self.assertNotContains(page, 'data-settings-toggle')
+
     def test_edit_options_keep_historical_choices_without_disclosing_archived_employees(self):
         self.grant('employee-schedule-assignment', 'add', 'view')
         assignment = EmployeeScheduleAssignment.objects.create(employee=self.employee, schedule=self.schedule,

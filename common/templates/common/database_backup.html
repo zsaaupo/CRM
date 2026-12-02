@@ -1,0 +1,43 @@
+{% extends "layouts/dashboard.html" %}
+{% load i18n %}
+{% block title %}{% translate "Backup database" %} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <p class="page-eyebrow">{% translate "Operations" %}</p><h1 class="page-title">{% translate "Backup database" %}</h1>
+            <p class="page-description">Encrypted SQLite database snapshots are available for seven days. Uploaded files are backed up separately.</p>
+        </div>
+        {% if can_create and supported %}<form method="post">{% csrf_token %}{{ form.request_id }}
+            <button class="primary-button compact-primary" type="submit">Create backup</button>
+        </form>{% endif %}
+    </div>
+    {% if form.errors %}<div class="form-error" role="alert">{{ form.errors }}</div>{% endif %}
+    {% if not supported %}<p class="section-description">Backups require a file-based SQLite database.</p>{% endif %}
+    <section class="users-panel">
+        <div class="users-toolbar"><h2 class="section-title">Backup jobs</h2><a class="secondary-button" href="{% url 'common_pages:database-backups' %}">Refresh status</a></div>
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr><th scope="col">Requested</th><th scope="col">Operator</th><th scope="col">Status</th><th scope="col">Size</th><th scope="col">Expires</th><th scope="col">Archive</th></tr></thead>
+                <tbody>{% for job in page %}
+                    <tr><th scope="row">{{ job.created_at|date:"j M Y, H:i" }}</th>
+                        <td>{{ job.requested_by.get_username|default:"—" }}</td>
+                        <td>{% if job.status == 'ready' and job.expires_at <= now %}Expired{% else %}{{ job.get_status_display }}{% endif %}{% if job.detail %}<p>{{ job.detail }}</p>{% endif %}</td>
+                        <td>{{ job.size|filesizeformat|default:"—" }}</td><td>{{ job.expires_at|date:"j M Y, H:i"|default:"—" }}</td>
+                        <td>{% if can_download and job.status == 'ready' and job.expires_at > now %}
+                            <a class="text-button" href="{% url 'common_pages:download-database-backup' job.pk %}">Download</a>
+                            <details><summary>SHA-256</summary><code class="break-all">{{ job.sha256 }}</code></details>
+                            {% endif %}</td></tr>
+                {% empty %}<tr><td colspan="6">No backups requested yet.</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        {% if page.paginator.num_pages > 1 %}
+        <nav class="users-pagination" aria-label="Backup pages">
+            {% if page.has_previous %}<a class="secondary-button" href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+            <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+            {% if page.has_next %}<a class="secondary-button" href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

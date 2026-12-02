@@ -1,6 +1,6 @@
-{% load static %}
+{% load static i18n %}
 <!DOCTYPE html>
-<html lang="en">
+{% get_current_language as language %}{% get_current_language_bidi as is_rtl %}<html lang="{{ language }}" dir="{{ is_rtl|yesno:'rtl,ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,7 +21,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="app-body min-h-screen antialiased">
-    <a href="#main-content" class="skip-link">Skip to content</a>
+    <a href="#main-content" class="skip-link">{% translate "Skip to content" %}</a>
     {% block header %}{% include "includes/header.html" %}{% endblock %}
 
     <main id="main-content" class="{% block main_class %}{% endblock %}">

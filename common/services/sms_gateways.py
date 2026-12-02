@@ -79,6 +79,11 @@ SMS_GATEWAYS = {
 class SMSGatewayError(Exception):
     """Raised when SMS cannot be submitted to the configured provider."""
 
+    def __init__(self, message, *, code='', log_id=None):
+        super().__init__(message)
+        self.code = code
+        self.log_id = log_id
+
 
 class _ProviderError(Exception):
     def __init__(self, message='SMS provider rejected the request.', code='provider_error'):
@@ -205,9 +210,13 @@ def _configured(record):
     return True
 
 
-def sms_gateway_is_configured():
+def configured_default_sms_gateway():
     record = SmsGatewaySetting.objects.filter(is_default=True).first()
-    return _configured(record)
+    return record if _configured(record) else None
+
+
+def sms_gateway_is_configured():
+    return configured_default_sms_gateway() is not None
 
 
 def get_sms_gateway_settings():
@@ -416,8 +425,8 @@ def _provider_result(provider, credentials, recipient, message):
     raise _ProviderError('Unsupported SMS provider.', 'unsupported_provider')
 
 
-def send_sms(to, message, *, purpose='system'):
-    """Submit one SMS through the default provider and log the safe delivery outcome."""
+def send_sms(to, message, *, purpose='system', gateway=None):
+    """Submit one SMS through the selected or default provider and log the outcome."""
     try:
         recipient = normalize_phone_number(to)
     except ValueError as exc:
@@ -425,7 +434,7 @@ def send_sms(to, message, *, purpose='system'):
     if not isinstance(message, str) or not message.strip():
         raise SMSGatewayError('SMS message cannot be blank.')
 
-    setting = SmsGatewaySetting.objects.filter(is_default=True).first()
+    setting = gateway if gateway is not None else SmsGatewaySetting.objects.filter(is_default=True).first()
     provider = setting.provider if setting else ''
     try:
         if setting is None:
@@ -436,19 +445,22 @@ def send_sms(to, message, *, purpose='system'):
     except (ValidationError, _ProviderError) as exc:
         code = exc.code if isinstance(exc, _ProviderError) else 'invalid_credentials'
         detail = str(exc) if isinstance(exc, _ProviderError) else 'Saved SMS gateway credentials are invalid.'
-        _log_delivery(
+        log = _log_delivery(
             setting=setting, provider=provider, recipient=recipient, purpose=purpose,
             status=SmsDeliveryLog.Status.FAILED, provider_code=code, detail=detail,
         )
-        raise SMSGatewayError('The SMS could not be submitted. Check the SMS gateway configuration and logs.') from None
+        raise SMSGatewayError(
+            'The SMS could not be submitted. Check the SMS gateway configuration and logs.',
+            code=code, log_id=log.pk,
+        ) from None
     except Exception:
-        _log_delivery(
+        log = _log_delivery(
             setting=setting, provider=provider, recipient=recipient, purpose=purpose,
             status=SmsDeliveryLog.Status.FAILED, provider_code='internal_error',
             detail='Unexpected error while submitting the SMS.',
         )
         logger.exception('Unexpected error while submitting SMS through provider %s.', provider or 'unconfigured')
-        raise SMSGatewayError('The SMS could not be submitted.') from None
+        raise SMSGatewayError('The SMS could not be submitted.', code='internal_error', log_id=log.pk) from None
 
     log = _log_delivery(
         setting=setting, provider=provider, recipient=recipient, purpose=purpose,

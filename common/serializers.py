@@ -164,7 +164,7 @@ class GatewayPayoutInput(serializers.Serializer):
 
 
 class MailSettingInput(serializers.Serializer):
-    mail_driver = serializers.ChoiceField(choices=MailSetting.Driver.choices)
+    mail_driver = serializers.ChoiceField(choices=MailSetting.Driver.choices, required=False)
     mail_host = serializers.CharField(max_length=255)
     mail_port = serializers.IntegerField(min_value=1, max_value=65535)
     mail_address = serializers.EmailField(max_length=254)

@@ -27,6 +27,7 @@ from .models import (
     quotation_valid_until,
 )
 from .permissions import CHALAN_ITEM_VIEW, ITEM_VIEW, PACKING_SLIP_VIEW, SOURCE_PERMISSIONS
+from .services.promotions import reprice_order_discounts
 from .services import (
     CENT, CHALAN_PRICE_FIELDS, ReturnCompleted, Status, available_actions, completed_orders,
     create_quotation, create_sales_return, lock_chalan, lock_order, replace_sales_lines,
@@ -78,7 +79,9 @@ class SalesOrderSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
     def update(self, instance, validated_data):
         current = lock_order(instance.pk, self.context['request'].user)
         self.instance = current
-        return super().update(current, self.validate(validated_data))
+        order = super().update(current, self.validate(validated_data))
+        reprice_order_discounts(order)
+        return order
 
 
 class SalesOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
@@ -95,7 +98,7 @@ class SalesOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSerializer
         model = SalesOrderItem
         fields = [
             'id', 'sales_order', 'line_number', 'product', 'description', 'unit',
-            'quantity', 'unit_price', 'discount_amount', 'tax_rate', 'net_amount',
+            'quantity', 'unit_price', 'discount_amount', 'promotion_amount', 'tax_rate', 'net_amount',
             'tax_amount', 'line_total', 'product_name', 'product_sku', 'unit_name', 'unit_code', *AUDIT_FIELDS[1:],
         ]
         read_only_fields = [*AUDIT_FIELDS, 'net_amount', 'tax_amount', 'line_total']
@@ -107,18 +110,22 @@ class SalesOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSerializer
 
     @transaction.atomic
     def create(self, validated_data):
-        lock_order(validated_data['sales_order'].pk, self.context['request'].user)
-        return super().create(validated_data)
+        order = lock_order(validated_data['sales_order'].pk, self.context['request'].user)
+        line = super().create(validated_data)
+        reprice_order_discounts(order, [line])
+        return line
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        lock_order(instance.sales_order_id, self.context['request'].user)
+        order = lock_order(instance.sales_order_id, self.context['request'].user)
         try:
             current = SalesOrderItem.objects.get(pk=instance.pk)
         except SalesOrderItem.DoesNotExist as exc:
             raise NotFound('Sales order item not found.') from exc
         self.instance = current
-        return super().update(current, self.validate(validated_data))
+        line = super().update(current, self.validate(validated_data))
+        reprice_order_discounts(order, [line])
+        return line
 
 
 class SalesOrderDetailSerializer(SalesOrderSerializer):
@@ -196,6 +203,8 @@ class SalesOrderCreateSerializer(NestedItemsValidationMixin, SalesOrderSerialize
             SalesOrderItem.objects.create(
                 sales_order=order, create_by=order.create_by, modified_by=order.modified_by, **item,
             )
+        if items:
+            reprice_order_discounts(order)
         return order
 
     @transaction.atomic
@@ -708,6 +717,7 @@ class LineInput(serializers.Serializer):
 
 class CartInput(serializers.Serializer):
     warehouse = serializers.IntegerField(min_value=1)
+    table = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     customer = serializers.IntegerField(min_value=1, allow_null=True, default=None)
     date = serializers.DateField(default=timezone.localdate)
     items = LineInput(many=True, allow_empty=False, max_length=200)
@@ -718,6 +728,8 @@ class CartInput(serializers.Serializer):
     tax_rate = serializers.DecimalField(7, 4, min_value=POS_ZERO, max_value=Decimal(100), allow_null=True, default=None)
 
     def validate(self, data):
+        if data.get('table') is None:
+            data.pop('table', None)
         if data['date'] > timezone.localdate():
             raise serializers.ValidationError('A sale date cannot be in the future.')
         if data['discount_type'] == 'percentage' and data['discount'] > 100:

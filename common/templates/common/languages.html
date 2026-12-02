@@ -1,0 +1,18 @@
+{% extends "layouts/dashboard.html" %}
+{% load i18n %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">{% if personal %}{% translate "My account" %}{% else %}{% translate "Settings" %}{% endif %}</p>
+            <h1 class="page-title">{{ page_label }}</h1>
+            {% if not personal %}<p class="page-description">{% translate "Choose the installed languages available in the workspace." %}</p>{% endif %}
+        </div>
+    </div>
+    <form method="post" class="user-form-card max-w-2xl">
+        {% csrf_token %}
+        {% include 'common/settings_form_fields.html' %}
+        {% if can_change %}<div class="user-form-actions"><button class="primary-button compact-primary" type="submit">{% translate "Save" %}</button></div>{% endif %}
+    </form>
+</div>
+{% endblock %}

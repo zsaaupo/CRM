@@ -1,0 +1,33 @@
+{% extends "layouts/dashboard.html" %}
+{% load i18n %}
+{% block title %}{% translate "Reward points" %} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">{% translate "Sales settings" %}</p><h1 class="page-title">{% translate "Reward points" %}</h1>
+            <p class="page-description">Points are calculated in {{ currency }} on completed sales after discounts and before tax and shipping.</p>
+        </div>
+    </div>
+    <form method="post" class="user-form-card max-w-2xl mb-6">
+        {% csrf_token %}
+        {% include 'common/settings_form_fields.html' %}
+        {% if can_change %}<div class="user-form-actions"><button class="primary-button compact-primary" type="submit">{% translate "Save" %}</button></div>{% endif %}
+    </form>
+    {% if awards %}
+    <section class="users-panel">
+        <div class="users-toolbar"><h2 class="section-title">Recent awards</h2></div>
+        <div class="users-table-scroll">
+            <table class="users-table">
+                <thead><tr><th scope="col">Customer</th><th scope="col">Sale</th><th scope="col">Earned</th><th scope="col">Reversed</th><th scope="col">Available</th><th scope="col">Expires</th></tr></thead>
+                <tbody>{% for award in awards %}
+                    <tr><th scope="row">{{ award.sale.customer.name }}</th><td>{{ award.sale.order_number }}</td>
+                        <td>{{ award.points }}</td><td>{{ award.reversed_points }}</td>
+                        <td>{% if award.expires_on > today %}{{ award.remaining_points }}{% else %}0{% endif %}</td>
+                        <td>{{ award.expires_on|date:"j M Y" }}</td></tr>
+                {% endfor %}</tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
