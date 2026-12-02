@@ -24,6 +24,14 @@
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>
             </svg>
         </button>
+        <button type="button" class="icon-button fullscreen-toggle" data-fullscreen-toggle aria-label="Enter full screen" aria-pressed="false" title="Enter full screen">
+            <svg class="fullscreen-icon-enter" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/>
+            </svg>
+            <svg class="fullscreen-icon-exit" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3v5H3M21 8h-5V3M16 21v-5h5M3 16h5v5"/>
+            </svg>
+        </button>
         <div class="user-menu" data-user-menu>
             <button type="button" class="user-menu-trigger" data-user-menu-toggle aria-expanded="false" aria-controls="user-dropdown" aria-label="Open account menu for {{ display_name }}">
                 {% include "includes/avatar.html" with image=profile.image initials=user_initials only %}
@@ -57,5 +65,5 @@
 
 {% block main_class %}workspace-main{% endblock %}
 {% block footer %}<footer class="workspace-footer">&copy; {% now "Y" %} eManager</footer>{% endblock %}
-{% block extra_js %}<script type="module" src="{% static 'account/js/workspace.js' %}"></script><script type="module" src="{% static 'common/js/reorder_alerts.js' %}"></script><script type="module" src="{% static 'report/js/download.js' %}"></script>
+{% block extra_js %}<script type="module" src="{% static 'js/fullscreen.js' %}"></script><script type="module" src="{% static 'account/js/workspace.js' %}"></script><script type="module" src="{% static 'common/js/reorder_alerts.js' %}"></script><script type="module" src="{% static 'report/js/download.js' %}"></script>
 {% block workspace_js %}{% endblock %}{% endblock %}
