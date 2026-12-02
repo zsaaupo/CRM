@@ -1,7 +1,6 @@
 import uuid
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal
 
-from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
@@ -55,28 +54,8 @@ class PurchaseOrder(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        from django.conf import settings
-
-        errors = {}
-        if self.supplier_id:
-            party_model = self._meta.get_field('supplier').related_model
-            eligible = party_model.objects.filter(pk=self.supplier_id, is_supplier=True).exists()
-            # Keep an existing historical link usable when only other order fields change.
-            unchanged = not eligible and self.pk is not None and type(self).objects.filter(
-                pk=self.pk, supplier_id=self.supplier_id,
-            ).exists()
-            if not eligible and not unchanged:
-                errors['supplier'] = 'Choose a non-deleted party marked as a supplier.'
-        if self.currency_id == settings.INVENTORY_BASE_CURRENCY and self.exchange_rate != Decimal('1'):
-            errors['exchange_rate'] = 'The base currency exchange rate must be 1.'
-        if self.payment_account_id:
-            from accounting.services import payment_account_error
-
-            error = payment_account_error(self.payment_account, self.warehouse_id)
-            if error:
-                errors['payment_account'] = error
-        if errors:
-            raise ValidationError(errors)
+        from .services.services import validate_purchase_order
+        validate_purchase_order(self)
 
     @property
     def subtotal(self):
@@ -97,15 +76,8 @@ class PurchaseOrder(TimeStampedModel):
         return self.payments.filter(purchase_return__isnull=True).values_list('amount', flat=True).first()
 
     def calculate_totals(self):
-        with localcontext() as context:
-            context.prec = 50
-            subtotal = tax = Decimal('0.0000')
-            if self.pk:
-                for item in self.items.all():
-                    net, item_tax, _ = item.calculate_amounts()
-                    subtotal += net
-                    tax += item_tax
-            return subtotal, tax, subtotal + tax + Decimal(self.shipping_cost)
+        from .services.services import calculate_purchase_order_totals
+        return calculate_purchase_order_totals(self)
 
     def __str__(self):
         return self.order_number
@@ -139,13 +111,8 @@ class PurchaseOrderItem(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self.product_id and self.unit_id:
-            try:
-                product = self.product
-            except self._meta.get_field('product').related_model.DoesNotExist:
-                return  # Foreign-key validation reports a missing product.
-            if self.unit_id != product.unit_id:
-                raise ValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
+        from .services.services import validate_purchase_order_item
+        validate_purchase_order_item(self)
 
     @property
     def net_amount(self):
@@ -160,12 +127,8 @@ class PurchaseOrderItem(TimeStampedModel):
         return self.calculate_amounts()[2]
 
     def calculate_amounts(self):
-        with localcontext() as context:
-            context.prec = 50
-            net = (Decimal(self.quantity) * Decimal(self.unit_price) - Decimal(self.discount_amount)).quantize(
-                MONEY_PRECISION, rounding=ROUND_HALF_UP)
-            tax = (net * Decimal(self.tax_rate) / Decimal('100')).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
-            return net, tax, net + tax
+        from .services.services import calculate_purchase_order_item_amounts
+        return calculate_purchase_order_item_amounts(self)
 
     def __str__(self):
         return f'{self.purchase_order.order_number} / {self.line_number}'
@@ -188,13 +151,8 @@ class PurchaseReturn(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        order = PurchaseOrder.objects.filter(pk=self.purchase_order_id).first()
-        if order is None:
-            return
-        if not order.is_received or order.warehouse_id is None:
-            raise ValidationError({'purchase_order': 'Choose a received purchase with a receiving warehouse.'})
-        if self.return_date and self.return_date < order.order_date:
-            raise ValidationError({'return_date': 'The return date cannot be before the purchase order date.'})
+        from .services.services import validate_purchase_return
+        validate_purchase_return(self)
 
     def __str__(self):
         return self.return_number
@@ -215,8 +173,5 @@ class PurchaseReturnItem(TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self.purchase_return_id and self.purchase_order_item_id:
-            item = PurchaseOrderItem.objects.filter(pk=self.purchase_order_item_id).first()
-            record = PurchaseReturn.objects.filter(pk=self.purchase_return_id).first()
-            if item and record and item.purchase_order_id != record.purchase_order_id:
-                raise ValidationError({'purchase_order_item': 'Choose an item from the original purchase order.'})
+        from .services.services import validate_purchase_return_item
+        validate_purchase_return_item(self)

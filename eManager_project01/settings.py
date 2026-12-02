@@ -23,6 +23,11 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+PAYMENT_GATEWAY_KEYS = tuple(key.strip() for key in os.getenv('PAYMENT_GATEWAY_KEYS', '').split(',') if key.strip())
+PAYMENT_CALLBACK_ORIGIN = os.getenv('PAYMENT_CALLBACK_ORIGIN', '').strip().rstrip('/')
+PAYMENT_SANDBOX_ENABLED = os.getenv('PAYMENT_SANDBOX_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
+PAYMENT_LIVE_WAREHOUSE = os.getenv('PAYMENT_LIVE_WAREHOUSE', '').strip()
+
 
 # Application definition
 
@@ -46,19 +51,27 @@ INSTALLED_APPS = [
     'report',
     'hrm',
     'accounting',
+    'audit_log',
+    'raw_material',
+    'task_management',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'common.error_response.APIErrorResponseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'audit_log.services.services.audit_request',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
 ROOT_URLCONF = 'eManager_project01.urls'
+
+REST_FRAMEWORK = {'EXCEPTION_HANDLER': 'common.error_response.drf_exception_handler'}
+CSRF_FAILURE_VIEW = 'common.error_response.csrf_failure'
 
 TEMPLATES = [
     {
@@ -71,6 +84,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'inventory.context_processors.inventory_navigation',
+                'raw_material.context_processors.raw_material_navigation',
                 'warehouse.context_processors.warehouse_navigation',
                 'purchase.context_processors.purchase_navigation',
                 'sale.context_processors.sale_navigation',
@@ -79,6 +93,7 @@ TEMPLATES = [
                 'accounting.context_processors.expense_navigation',
                 'common.context_processors.settings_navigation',
                 'report.context_processors.report_actions',
+                'report.context_processors.report_navigation',
             ],
         },
     },
@@ -106,7 +121,7 @@ LOGOUT_REDIRECT_URL = 'account_pages:login'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.getenv('CRM_SQLITE_PATH') or BASE_DIR / 'db.sqlite3',
     }
 }
 
@@ -143,6 +158,7 @@ USE_TZ = True
 
 # Exchange rates express base-currency units per one unit of the selected currency.
 INVENTORY_BASE_CURRENCY = os.environ.get('INVENTORY_BASE_CURRENCY', 'BDT').strip().upper()
+POS_STRICT_GIFT_CARD_OWNER = os.environ.get('POS_STRICT_GIFT_CARD_OWNER', 'true').strip().lower() in ('1', 'true', 'yes')
 
 
 # Static files (CSS, JavaScript, Images)
@@ -159,6 +175,8 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# Outbound mail uses database settings (common.MailSetting) when configured,
+# and falls back to .env / console configuration below when no DB record exists.
 
 MAILERS = {
     'default': {
@@ -183,6 +201,7 @@ if os.environ.get('EMAIL_HOST_USER') and os.environ.get('EMAIL_HOST_PASSWORD'):
         },
     }
 
+MAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
 DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')
     or os.environ.get('EMAIL_HOST_USER')

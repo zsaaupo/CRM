@@ -248,4 +248,4 @@ class RoleWarehouseAccessAPITests(TestCase):
         response = self.client.post(self.url, {'role': role.pk, 'user': self.actor.pk,
                                               'all_warehouses': True}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('user', response.data)
+        self.assertIn('user', response.data['errors'])

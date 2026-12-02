@@ -1,0 +1,159 @@
+﻿.\venv\Scripts\python.exe : Creating test database for alias 'default'...
+At line:2 char:1
++ .\venv\Scripts\python.exe manage.py test --noinput --parallel 8 2>&1  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Creating test d...as 'default'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+Cloning test database for alias 'default'...
+
+................Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Destroying test database for alias 'default'...
+
+Found 861 test(s).
+System check identified no issues (0 silenced).
+multiprocessing.pool.RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 58, in testPartExecutor
+    yield
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 691, in run
+    self._callTestMethod(testMethod)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 637, in _callTestMethod
+    result = method()
+  File "C:\CRM\account\tests\test_groups.py", line 128, in test_concurrent_duplicate_returns_validation_error
+    self.assertIn('name', response.data)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 1216, in assertIn
+    self.fail(self._formatMessage(msg, standardMsg))
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 772, in fail
+    raise self.failureException(msg)
+AssertionError: 'name' not found in {'code': 'validation_error', 'message': 'Check the highlighted fields.', 'errors': 
+{'name': ['A group with this name already exists.']}}
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\multiprocessing\pool.py", line 125, in worker
+    result = (True, func(*args, **kwds))
+                    ~~~~^^^^^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 496, in _run_subsuite
+    result = runner.run(subsuite)
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 387, in run
+    test(result)
+    ~~~~^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\suite.py", line 84, in __call__
+    return self.run(*args, **kwds)
+           ~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\suite.py", line 122, in run
+    test(result)
+    ~~~~^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\testcases.py", line 314, in __call__
+    self._setup_and_call(result)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\testcases.py", line 369, in _setup_and_call
+    super().__call__(result)
+    ~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 747, in __call__
+    return self.run(*args, **kwds)
+           ~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 690, in run
+    with outcome.testPartExecutor(self):
+         ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\contextlib.py", line 224, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 75, in testPartExecutor
+    _addError(self.result, test_case, exc_info)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\case.py", line 98, in _addError
+    result.addFailure(test, exc_info)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 317, in addFailure
+    self.check_picklable(test, err)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 233, in check_picklable
+    self._confirm_picklable(err)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 207, in _confirm_picklable
+    pickle.loads(pickle.dumps(obj))
+                 ~~~~~~~~~~~~^^^^^
+TypeError: cannot pickle 'traceback' object
+when serializing tuple item 2
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\CRM\manage.py", line 22, in <module>
+    main()
+    ~~~~^^
+  File "C:\CRM\manage.py", line 18, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\commands\test.py", line 24, in run_from_argv
+    super().run_from_argv(argv)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "C:\CRM\venv\Lib\site-packages\django\core\management\commands\test.py", line 63, in handle
+    failures = test_runner.run_tests(test_labels)
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 1133, in run_tests
+    result = self.run_suite(suite)
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 1060, in run_suite
+    return runner.run(suite)
+           ~~~~~~~~~~^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\runner.py", line 256, in run
+    test(result)
+    ~~~~^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\unittest\suite.py", line 84, in __call__
+    return self.run(*args, **kwds)
+           ~~~~~~~~^^^^^^^^^^^^^^^
+  File "C:\CRM\venv\Lib\site-packages\django\test\runner.py", line 586, in run
+    subsuite_index, events = test_results.next(timeout=0.1)
+                             ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\Dell\AppData\Local\Programs\Python\Python315\Lib\multiprocessing\pool.py", line 873, in next
+    raise value
+TypeError: cannot pickle 'traceback' object
+when serializing tuple item 2

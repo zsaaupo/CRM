@@ -1,11 +1,10 @@
 from django.urls import path
 
 from .api_views import (
-    PurchaseOrderDetailAPIView, PurchaseOrderItemDetailAPIView, PurchaseOrderItemListAPIView,
+    PurchaseEditOptionsAPIView, PurchaseImportOptionsAPIView, PurchaseOptionsAPIView, PurchaseOrderDetailAPIView,
+    PurchaseOrderImportAPIView, PurchaseOrderItemDetailAPIView, PurchaseOrderItemListAPIView,
     PurchaseOrderItemListCreateAPIView, PurchaseOrderItemUpdateAPIView, PurchaseOrderListAPIView,
-    PurchaseOptionsAPIView, PurchaseEditOptionsAPIView, PurchaseOrderListCreateAPIView, PurchaseOrderUpdateAPIView, PurchaseReceiveAPIView,
-)
-from .return_api import (
+    PurchaseOrderListCreateAPIView, PurchaseOrderUpdateAPIView, PurchaseReceiveAPIView,
     PurchaseReturnCompleteAPIView, PurchaseReturnDetailAPIView, PurchaseReturnListAPIView,
     PurchaseReturnListCreateAPIView, PurchaseReturnOptionsAPIView, PurchaseReturnUpdateAPIView,
 )
@@ -16,6 +15,8 @@ app_name = 'purchase'
 urlpatterns = [
     path('purchase-orders/options/', PurchaseOptionsAPIView.as_view(), name='purchase-options'),
     path('purchase-orders/edit-options/', PurchaseEditOptionsAPIView.as_view(), name='purchase-edit-options'),
+    path('purchase-orders/import/', PurchaseOrderImportAPIView.as_view(), name='purchase-order-import'),
+    path('purchase-orders/import/options/', PurchaseImportOptionsAPIView.as_view(), name='purchase-import-options'),
     path('purchase-orders/receive/', PurchaseReceiveAPIView.as_view(), name='purchase-order-receive'),
     path('purchase-orders/', PurchaseOrderListCreateAPIView.as_view(), name='purchase-order-list'),
     path('purchase-orders/list/', PurchaseOrderListAPIView.as_view(), name='purchase-order-list-view'),

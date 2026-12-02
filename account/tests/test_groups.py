@@ -95,7 +95,7 @@ class GroupListAPIViewTests(TestCase):
                     self.url, payload, format='json', HTTP_X_CSRFTOKEN=token,
                 )
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('name', response.data)
+                self.assertIn('name', response.data['errors'])
         self.assertEqual(Group.objects.count(), 1)
 
     def test_creation_does_not_assign_permissions_or_members(self):
@@ -125,7 +125,7 @@ class GroupListAPIViewTests(TestCase):
                 self.url, {'name': 'Teachers'}, format='json', HTTP_X_CSRFTOKEN=token,
             )
         self.assertEqual(response.status_code, 400)
-        self.assertIn('name', response.data)
+        self.assertIn('name', response.data['errors'])
         self.assertEqual(Group.objects.count(), 1)
 
     def test_permissions_are_prefetched_for_all_groups(self):

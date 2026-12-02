@@ -85,7 +85,7 @@ class AttendanceAPITests(TestCase):
             self.assertEqual(response.status_code, 201, response.data)
         response = self.client.post(url, {**payload, 'effective_from': '2026-11-10'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('effective_from', response.data)
+        self.assertIn('effective_from', response.data['errors'])
         pk = EmployeeScheduleAssignment.objects.get(effective_to__isnull=False).pk
         response = self.client.patch(reverse('hrm:employee-schedule-assignment-detail', args=[pk]),
                                      {'effective_to': None}, format='json')
@@ -105,12 +105,12 @@ class AttendanceAPITests(TestCase):
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 400)
         response = self.client.patch(detail, {'check_out': '2026-11-18T21:00:00+06:00'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('check_out', response.data)
+        self.assertIn('check_out', response.data['errors'])
         response = self.client.patch(detail, {'check_out': '2026-11-19T06:00:00+06:00'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         response = self.client.patch(detail, {'status': 'absent'}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('status', response.data)
+        self.assertIn('status', response.data['errors'])
         self.employee.delete()
         response = self.client.patch(detail, {'notes': 'Archived employee history'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)

@@ -165,7 +165,7 @@ class PurchasePageTests(TestCase):
                 payload['items'][1].update(change)
                 response = self.client.post(self.api_url, payload, format='json')
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn('items', response.data)
+                self.assertTrue(any(key.startswith('items.') for key in response.data['errors']))
                 self.assertFalse(PurchaseOrder.objects.exists())
                 self.assertFalse(PurchaseOrderItem.objects.exists())
         for change in [{'items': []}, {'exchange_rate': '2'}]:

@@ -18,8 +18,7 @@ from accounting.services import post_transaction, post_transfer
 from common.models import ProductStatus, TradeStatus
 from inventory.models import Currency, Product, ProductType, UnitOfMeasure
 from sale.models import SalesOrder, SalesOrderItem, SalesReturn, SalesReturnItem
-from sale.returns import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return
-from sale.services import complete_sale
+from sale.services import RETURN_CREATE, RETURN_EDIT, ReturnBusy, complete_return, complete_sale
 from warehouse.models import Stock, WareHouse
 from warehouse.tests.helpers import assign_warehouse_role
 
@@ -160,7 +159,7 @@ class SalesReturnTests(TestCase):
         )
         record = self.create_return()
         response = self.complete(record['id'], expected=400)
-        self.assertIn('amount', response)
+        self.assertIn('amount', response['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('4.876544'))
         self.assertFalse(SalesReturn.objects.get(pk=record['id']).is_completed)
@@ -220,11 +219,11 @@ class SalesReturnTests(TestCase):
     def test_completion_rechecks_warehouse_and_product_unit(self):
         record = self.create_return()
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=False)
-        self.assertIn('warehouse', self.complete(record['id'], expected=400))
+        self.assertIn('warehouse', self.complete(record['id'], expected=400)['errors'])
         WareHouse.objects.filter(pk=self.warehouse.pk).update(is_active=True)
         other_unit = UnitOfMeasure.objects.create(code='RETURN-BOX', name='Box')
         Product.objects.filter(pk=self.product.pk).update(unit=other_unit)
-        self.assertIn('items', self.complete(record['id'], expected=400))
+        self.assertIn('items', self.complete(record['id'], expected=400)['errors'])
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('4.876544'))
 

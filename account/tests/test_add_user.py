@@ -99,7 +99,7 @@ class AddUserAPIViewTests(APITestCase):
         upload = SimpleUploadedFile('avatar.png', b'not an image', content_type='image/png')
         response = self.client.post(self.url, {**self.data, 'image': upload}, format='multipart')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn('image', response.data)
+        self.assertIn('image', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertFalse(Account.objects.exists())
 
@@ -131,7 +131,7 @@ class AddUserAPIViewTests(APITestCase):
             with self.subTest(field=field):
                 response = self.client.post(self.url, {**self.data, **changes}, format='json')
                 self.assertEqual(response.status_code, 400, response.data)
-                self.assertIn(field, response.data)
+                self.assertIn(field, response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertFalse(Account.objects.exists())
 
@@ -140,7 +140,7 @@ class AddUserAPIViewTests(APITestCase):
             **self.data, 'email': 'CREATOR@EXAMPLE.COM',
         }, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('email', response.data)
+        self.assertIn('email', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
 
     def test_client_cannot_set_privileges_or_link_another_user(self):
@@ -159,7 +159,7 @@ class AddUserAPIViewTests(APITestCase):
         self.assertIsNone(user.account.otp)
 
     def test_account_save_failure_rolls_back_user_creation(self):
-        with patch('account.api_views.Account.objects.create', side_effect=IntegrityError('failure')):
+        with patch('account.services.services.Account.objects.create', side_effect=IntegrityError('failure')):
             with self.assertRaises(IntegrityError):
                 self.client.post(self.url, self.data, format='json')
         self.assertEqual(User.objects.count(), 1)
@@ -170,7 +170,7 @@ class AddUserAPIViewTests(APITestCase):
         with patch('account.serializers.SignUpSerializer.email_exists', return_value=False):
             response = self.client.post(self.url, self.data, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('email', response.data)
+        self.assertIn('email', response.data['errors'])
         self.assertEqual(User.objects.count(), 2)
         self.assertFalse(Account.objects.exists())
 

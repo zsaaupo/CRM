@@ -1,3 +1,5 @@
 {% include 'inventory/includes/field.html' with name='name' label='Name' required=True maxlength=100 only %}
 {% include 'inventory/includes/field.html' with name='code' label='Code' required=True maxlength=20 hint='Examples: PCS, KG, L, HOUR.' only %}
+{% include 'inventory/includes/field.html' with name='base_unit' label='Base unit' field_type='select' hint='Optional. Choose a root unit if this measure converts into it (e.g. KG for Grams).' only %}
+{% include 'inventory/includes/field.html' with name='conversion_factor' label='Conversion factor' field_type='number' required=True value='1' minimum='0.000001' step='0.000001' hint='How many base units equal 1 of this unit (e.g. 0.001 for Gram into KG).' only %}
 {% include 'inventory/includes/field.html' with name='is_active' label='Active' field_type='checkbox' checked=True only %}

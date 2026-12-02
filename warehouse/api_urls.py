@@ -1,15 +1,16 @@
 from django.urls import path
-from .activity import REPORTS
 
 from .api_views import (
-    StockDetailAPIView, StockListAPIView,
-    RoleWarehouseAccessDetailAPIView, RoleWarehouseAccessListAPIView,
-    RoleWarehouseAccessListCreateAPIView, RoleWarehouseAccessUpdateAPIView,
-    RoleWarehouseAccessOptionsAPIView,
-    WareHouseDetailAPIView, WareHouseListAPIView, WareHouseListCreateAPIView,
-    WareHouseUpdateAPIView,
-    WarehouseTransferListCreateAPIView, WarehouseTransferListAPIView, WarehouseTransferDetailAPIView,
-    WarehouseTransferUpdateAPIView, TransferCompleteAPIView, TransferOptionsAPIView, TransferEditOptionsAPIView,
+    AdjustmentCompleteAPIView, AdjustmentEditOptionsAPIView, AdjustmentOptionsAPIView, REPORTS,
+    RoleWarehouseAccessDetailAPIView, RoleWarehouseAccessListAPIView, RoleWarehouseAccessListCreateAPIView,
+    RoleWarehouseAccessOptionsAPIView, RoleWarehouseAccessUpdateAPIView, StockAdjustmentDetailAPIView,
+    StockAdjustmentListAPIView, StockAdjustmentListCreateAPIView, StockAdjustmentUpdateAPIView, StockChartAPIView,
+    StockCountDetailAPIView, StockCountFileAPIView, StockCountFinalizeAPIView, StockCountListAPIView,
+    StockCountOptionsAPIView, StockCountReportAPIView, StockDetailAPIView, StockListAPIView,
+    TransferCompleteAPIView, TransferEditOptionsAPIView, TransferOptionsAPIView, WareHouseDetailAPIView,
+    WareHouseListAPIView, WareHouseListCreateAPIView, WareHouseUpdateAPIView, WarehouseTransferDetailAPIView,
+    WarehouseTransferImportAPIView, WarehouseTransferListAPIView, WarehouseTransferListCreateAPIView,
+    WarehouseTransferUpdateAPIView,
 )
 
 
@@ -18,8 +19,23 @@ app_name = 'warehouse'
 urlpatterns = [
     *[path(f'reports/<int:warehouse_id>/{key}/', view.as_view(), name=f'report-{key}')
       for key, (_, view, _) in REPORTS.items()],
+    path('stock-counts/', StockCountListAPIView.as_view(), name='stock-count-list'),
+    path('stock-counts/options/', StockCountOptionsAPIView.as_view(), name='stock-count-options'),
+    path('stock-counts/<int:pk>/', StockCountDetailAPIView.as_view(), name='stock-count-detail'),
+    path('stock-counts/<int:pk>/initial-file/', StockCountFileAPIView.as_view(), name='stock-count-initial-file'),
+    path('stock-counts/<int:pk>/finalize/', StockCountFinalizeAPIView.as_view(), name='stock-count-finalize'),
+    path('stock-counts/<int:pk>/final-file/', StockCountFileAPIView.as_view(final=True), name='stock-count-final-file'),
+    path('stock-counts/<int:pk>/report/', StockCountReportAPIView.as_view(), name='stock-count-report'),
+    path('adjustments/options/', AdjustmentOptionsAPIView.as_view(), name='adjustment-options'),
+    path('adjustments/edit-options/', AdjustmentEditOptionsAPIView.as_view(), name='adjustment-edit-options'),
+    path('adjustments/complete/', AdjustmentCompleteAPIView.as_view(), name='adjustment-complete'),
+    path('adjustments/', StockAdjustmentListCreateAPIView.as_view(), name='adjustment-list'),
+    path('adjustments/list/', StockAdjustmentListAPIView.as_view(), name='adjustment-list-view'),
+    path('adjustments/<int:pk>/', StockAdjustmentDetailAPIView.as_view(), name='adjustment-detail'),
+    path('adjustments/<int:pk>/update/', StockAdjustmentUpdateAPIView.as_view(), name='adjustment-update'),
     path('transfers/options/', TransferOptionsAPIView.as_view(), name='transfer-options'),
     path('transfers/edit-options/', TransferEditOptionsAPIView.as_view(), name='transfer-edit-options'),
+    path('transfers/import/', WarehouseTransferImportAPIView.as_view(), name='transfer-import'),
     path('transfers/complete/', TransferCompleteAPIView.as_view(), name='transfer-complete'),
     path('transfers/', WarehouseTransferListCreateAPIView.as_view(), name='transfer-list'),
     path('transfers/list/', WarehouseTransferListAPIView.as_view(), name='transfer-list-view'),
@@ -31,6 +47,7 @@ urlpatterns = [
     path('role-warehouse-access/<int:pk>/', RoleWarehouseAccessDetailAPIView.as_view(), name='role-warehouse-access-detail'),
     path('role-warehouse-access/<int:pk>/update/', RoleWarehouseAccessUpdateAPIView.as_view(), name='role-warehouse-access-update'),
     path('stocks/list/', StockListAPIView.as_view(), name='stock-list'),
+    path('stocks/chart/', StockChartAPIView.as_view(), name='stock-chart'),
     path('stocks/<int:pk>/', StockDetailAPIView.as_view(), name='stock-detail'),
     path('warehouses/', WareHouseListCreateAPIView.as_view(), name='warehouse-list'),
     path('warehouses/list/', WareHouseListAPIView.as_view(), name='warehouse-list-view'),

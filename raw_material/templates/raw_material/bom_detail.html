@@ -1,0 +1,43 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+{% block title %}BOM details | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content" data-record-detail data-api-url="{{ detail_api_url }}" data-title-field="bom_code" data-login-url="{% url 'account_pages:login' %}">
+    <div class="page-heading">
+        <div class="min-w-0 max-w-full"><p class="page-eyebrow">Raw materials</p><h1 class="page-title break-all"><span data-record-title>BOM details</span><span class="text-emerald-600">.</span></h1><p class="page-description">Bill of Materials specification and component breakdown.</p></div>
+        <div class="flex flex-wrap gap-3">
+            <a href="{{ list_url }}" class="secondary-button">Back to BOMs <span aria-hidden="true">&rarr;</span></a>
+            {% if edit_url %}<a href="{{ edit_url }}" class="secondary-button">Edit BOM</a>{% endif %}
+            {% if produce_url %}<a href="{{ produce_url }}" class="primary-button compact-primary">Create production order</a>{% endif %}
+        </div>
+    </div>
+    {% include 'includes/detail_status.html' %}
+    <div data-record-content hidden>
+        <section class="user-form-card mb-6" aria-labelledby="bom-info-heading">
+            <h2 id="bom-info-heading" class="section-title mb-6">BOM information</h2>
+            <dl class="profile-grid">
+                {% include 'includes/detail_field.html' with name='bom_code' label='BOM code' only %}
+                {% include 'includes/detail_field.html' with name='name' label='Name' only %}
+                {% include 'includes/detail_field.html' with name='finished_product_sku' label='Finished product SKU' only %}
+                {% include 'includes/detail_field.html' with name='finished_product_name' label='Finished product' only %}
+                {% include 'includes/detail_field.html' with name='finished_product_unit' label='Finished unit' only %}
+                {% include 'includes/detail_field.html' with name='base_output_qty' label='Base output quantity' only %}
+                {% include 'includes/detail_field.html' with name='is_active' label='Active' kind='boolean' only %}
+                {% include 'includes/detail_field.html' with name='notes' label='Notes' full=True only %}
+            </dl>
+        </section>
+        <section class="users-panel mb-6" aria-labelledby="bom-components-heading"{% if can_view_components %} data-bom-items data-api-url="{{ items_api_url }}"{% endif %}>
+            <div class="users-toolbar"><div><h2 id="bom-components-heading" class="section-title">Components</h2><p class="mt-1 text-xs text-stone-400">Raw materials required per base output batch.</p></div></div>
+            {% if can_view_components %}
+            <p class="users-list-status" data-items-status role="status" aria-live="polite">Loading components...</p>
+            <div class="users-list-error" data-items-error role="alert" hidden><p data-items-error-message></p><button type="button" class="text-button mt-3" data-items-retry>Try again <span aria-hidden="true">&rarr;</span></button></div>
+            <p class="users-empty" data-items-empty hidden>No components added to this BOM.</p>
+            <div class="users-table-scroll" data-items-table hidden><table class="users-table"><caption class="sr-only">BOM components</caption><thead><tr><th scope="col">Line</th><th scope="col">Raw material</th><th scope="col">Unit</th><th scope="col">Qty / base</th><th scope="col">Wastage (%)</th><th scope="col">Basis</th><th scope="col">Issue multiple</th><th scope="col">Stock unit</th></tr></thead><tbody data-items-rows></tbody></table></div>
+            {% else %}<p class="users-list-status">You do not have permission to view BOM components.</p>{% endif %}
+        </section>
+        {% include 'includes/detail_audit.html' %}
+    </div>
+    <noscript><p class="form-error">Enable JavaScript to load BOM details.</p></noscript>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'raw_material/js/bom_detail.js' %}"></script>{% endblock %}

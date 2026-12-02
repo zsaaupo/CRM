@@ -1,5 +1,142 @@
 # Sales APIs and pages
 
+## Chalans
+
+Open **Sales → Chalan** at `/sale/chalans/` to create, view, or edit a standalone
+delivery record. Creating or editing a Chalan saves its details and product quantities.
+
+| Route under `/sale/api/chalans/` | Required role permissions |
+| --- | --- |
+| `GET /`, `GET list/`, `GET <id>/` | `sale.view_chalan`. Detail includes `items` with `sale.view_chalanitem`. |
+| `POST /` | `sale.add_chalan`, `sale.add_chalanitem` |
+| `PUT` or `PATCH` on `<id>/` or `<id>/update/` | `sale.change_chalan`, plus the item add, change, or delete permission for each action applied to the lines. |
+| `DELETE <id>/` | `sale.delete_chalan`, plus `sale.delete_chalanitem` if the Chalan has items. |
+| `GET options/` | `sale.add_chalan`, `sale.add_chalanitem` |
+| `GET edit-options/` | Chalan view and change, and item view, add, change, and delete permissions. |
+
+Create with a `customer`, `shipping_address`, `warehouse`, and at least one `items` entry.
+A user assigned to one warehouse can omit `warehouse` on create. Each line contains
+`line_number`, `product`, `unit`, `quantity`, and an optional `description`. On edit,
+omit `items` to keep existing lines, or send the full replacement list with `id` for
+each existing line to retain. The list supports `q` and `page`. All endpoints enforce
+the user's warehouse access.
+
+Once the linked delivery reaches `delivered`, the Chalan is read-only. The API
+returns `is_delivered` and rejects edits and deletions with HTTP 409. Deleting an
+eligible Chalan removes its items, packing slip, and delivery history in one transaction.
+
+Chalans use the regular Sales calculation. Send `currency`, `exchange_rate` and
+`shipping_cost` on the header, and `unit_price`, `discount_amount`, and `tax_rate`
+on each priced item. A foreign currency requires a positive rate. Amounts are in
+the Chalan currency. The API calculates `subtotal`, `tax_total`, and `grand_total`
+and returns `net_amount`, `tax_amount`, and `line_total` on item detail. Existing
+quantity-only records start with zero prices, discounts, tax rates and shipping.
+
+## Packing slips
+
+Use **Generate packing slip** on a Chalan with items and open **Sales → Packing slip list**
+at `/sale/packing-slips/`. Reprints use the Chalan's current items, prices, totals,
+and shipping details.
+
+| Route | Required role permissions |
+| --- | --- |
+| `GET /sale/api/packing-slips/` | `sale.view_chalan`, `sale.view_packingslip` |
+| `POST /sale/api/chalans/<chalan_id>/packing-slip/` | the PDF permissions below, plus `sale.add_packingslip` |
+| `GET /report/api/packing-slips/<slip_id>/pdf/` | `sale.view_chalan`, `sale.view_chalanitem`, `sale.view_packingslip` |
+
+Generation returns HTTP 201 for a new slip and 200 with the existing slip on retry.
+The list supports `q` and `page`. Each endpoint applies the Chalan warehouse scope.
+
+## Couriers and deliveries
+
+Create a courier at **Sales → Couriers → Create courier**. From a Chalan, choose
+**Assign courier** and enter the tracking number when available. Open **Track delivery**
+on the Chalan or select the record under **Sales → Deliveries** to record status updates.
+The delivery links to the Chalan's packing slip. Generate the slip before recording handover.
+The status history records the time, user, and optional note for each update.
+
+| Route | Required role permissions |
+| --- | --- |
+| `GET /sale/api/couriers/` or `/sale/api/couriers/<id>/` | `sale.view_courier` |
+| `POST /sale/api/couriers/` | `sale.add_courier` |
+| `PATCH /sale/api/couriers/<id>/` | `sale.change_courier` |
+| `GET /sale/api/deliveries/` or `/sale/api/deliveries/<id>/` | `sale.view_chalan`, `sale.view_delivery` |
+| `POST /sale/api/chalans/<id>/delivery/` | Delivery view permissions plus `sale.add_delivery` |
+| `PATCH /sale/api/deliveries/<id>/` or `POST /sale/api/deliveries/<id>/status/` | Delivery view permissions plus `sale.change_delivery` |
+
+Assignment accepts `courier` and optional `tracking_number`. Each Chalan has one
+delivery, and repeating the same assignment returns the existing record. Change
+the courier before handover and update the tracking number as needed. Status
+updates accept `status`, optional `note`, and optional `expected_status` to detect
+changes made since the page was loaded. Valid updates include handover, transit,
+delivery, failed delivery, retry, and return. Couriers are shared across warehouses.
+Delivery records follow the Chalan warehouse scope. The delivery list accepts `q`, `page`, and `status`.
+
+Handover deducts the Chalan quantities from its warehouse. While that stock is
+with the courier, the warehouse, products, units, and quantities are locked.
+Returning a delivery restores the stock deducted by its recorded handover.
+When marking a delivery `delivered`, send `payment_account` for a positive payment.
+The Chalan total is converted at its saved rate and posted to the account in the
+base currency. A zero-value Chalan can be delivered without a ledger entry.
+Each posting and its status update commit together. Earlier status records remain
+historical, and returns only restore stock deducted by this workflow.
+
+## Point of sale
+
+Open **Sales → Point of sale** at `/sale/pos/`. Cashiers need warehouse access and the
+`view_salesorder`, `view_salesorderitem`, `add_salesorder`, `add_salesorderitem`, and `change_salesorder`
+permissions. Quick customer creation uses the existing People add permission.
+
+The catalog lists active products in the base currency with positive stock at the selected warehouse.
+Mark products **Featured in POS** on the inventory form. Scanning matches an exact barcode first, then an exact SKU.
+The checkout uses the product price or its promotion for the transaction date. Decimal quantities use the product's own unit.
+The server quotes line discounts, then allocates the order discount and coupon before calculating tax.
+Product tax rates apply unless the cashier supplies an override. POS line amounts and tenders round to the currency cent.
+
+Cash needs an active cash account available to the sale warehouse. Card and cheque need a bank account and
+a reference for the externally accepted payment. Gift cards redeem their existing balance. For customer deposits,
+issue a **Customer deposit account** under **Sales → Gift cards**, choose the customer, and enter the amount
+already funded. Recharge that account for later deposits. At the till, select the customer to use their balance.
+Both stored-value tenders release the original liability. A return restores stored value first, then refunds
+the original collection accounts. Shipping is excluded from merchandise returns.
+
+| Route under `/sale/api/pos/` | Behavior |
+| --- | --- |
+| `GET catalog/`, `GET customers/` | Search available products or eligible customers. Catalog accepts warehouse, date, scan, q, category, brand, featured and page. |
+| `POST quote/` | Send warehouse, date, optional customer, items and adjustments. Returns server prices, totals and the quote fingerprint. |
+| `POST draft/` | Send a cart, UUID key and revision. Saves the cashier's cart without reserving stock or consuming funds. |
+| `POST checkout/` | Send the same cart, key, revision, quote fingerprint and tender allocations. Retry the original request after a timeout. |
+| `GET history/` | Show this cashier's recent tickets at the requested warehouse. |
+| `GET tickets/<uuid>/`, `POST tickets/<uuid>/` | Resume a draft or reopen its receipt. POST the current revision to discard a draft. |
+
+Checkout commits the sale, stock deduction, coupon use, tender postings and receipt together.
+A changed quote or conflicting ticket revision returns 409 so the cashier can review it before paying.
+
+## Coupons and gift cards
+
+Open **Sales → Coupons** or **Sales → Gift cards**. Each menu uses its corresponding sale model's view permission.
+Issuing requires add permission. Recharging, changing expiry and deactivating require change permission.
+The programs are shared across warehouses. A cashier with warehouse access and `sale.add_salesorder` can validate a presented code without access to the management list.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `POST /common/api/codes/generate/` | Send `{"purpose":"coupon"}` or `{"purpose":"gift_card"}` to receive a candidate in `code`. The database enforces uniqueness at issue. Other apps can register a model, field, length and alphabet in `common/services/code.py`. |
+| `GET/POST /sale/api/coupons/` | Create with `kind` (flat or percentage), `value`, `quantity` and optional `code`. One code has one shared use limit. Flat amounts use the base currency. |
+| `POST /sale/api/coupons/validate/` | Send `code` and eligible `subtotal` for a preview. Validation leaves the quantity available. |
+| `GET/POST /sale/api/gift-cards/` | Issue with `amount`, `expired_date`, optional 16-digit `card_no`, and optionally one of `customer_id` or `user_id`. Omit both owners to issue a bearer card. |
+| `POST /sale/api/gift-cards/<id>/recharge/` | Send a positive `amount`. Send a stable UUID `request_key` on issue and recharge to make retries safe. |
+| `POST /sale/api/gift-cards/<id>/expiry/` | Send the new `expired_date` as YYYY-MM-DD. The card is valid through that date. |
+| `POST /sale/api/gift-cards/validate/` | Send `card_no` and, for customer-owned cards, `customer_id`. Staff-owned cards are checked against the authenticated user. Owner checks default on via `POS_STRICT_GIFT_CARD_OWNER`. |
+| `POST /sale/api/{coupons,gift-cards}/deactivate/` | Send an `ids` array. Deactivating used gift cards is rejected. Financial history is retained. |
+| `GET /sale/gift-cards/<id>/card.png?download=1` | Download the visible card with its current balance and expiration date. |
+
+List endpoints accept `page`, `per_page` (10, 25, 50, all), `search`, `sort_by` and `sort_dir`.
+Include `payable_amount` in gift-card validation to preview `tender_amount` and `remaining_due` for split payment.
+Gift-card totals cover the filtered list. Exports include all columns and use the selected rows, or the entire current page when no rows are selected.
+
+POS checkout consumes coupons and stored-value tenders inside sale completion. Issue, recharge, redemption
+and refund each record a corresponding liability movement in accounting.
+
 Base path: `/sale/api/`. Session authentication and Django model permissions are
 required. Writes require a valid session cookie and `X-CSRFToken`. JSON, form
 and multipart parsers match the existing base APIs.
@@ -66,6 +203,27 @@ For the example, subtotal is 28, tax is 4.2 and grand total is 37.2.
 Nested creation requires add permission for both orders and items. Everything
 is saved in one transaction. Omitting items permits header-only API creation;
 when provided, items must be nonempty and cannot contain existing IDs.
+
+## Import a sale from CSV
+
+Open **Sales list → Import CSV** to download a template and upload the product
+lines for one sale. `GET /sale/api/sales-orders/import/` downloads the template.
+`POST /sale/api/sales-orders/import/` accepts `multipart/form-data` with `file`,
+`currency`, `exchange_rate`, `payment_account`, and any optional order header
+fields from the create API. `GET /sale/api/sales-orders/import/options/` returns
+the header choices for the import form. These routes use the same order and item
+add permissions and warehouse scope as regular sales creation.
+
+The UTF-8 CSV requires `sku` and `quantity`. Optional columns are `unit_price`,
+`discount_amount`, `tax_rate`, and `description`. Each SKU must match an existing
+product. A blank price uses the catalog price when the currencies match. Supply
+a price in the sale currency when they differ. A blank tax uses the catalog tax
+rate, and a blank discount uses zero. Each line uses its product unit, and the
+sale preserves file order. The limit is 1,000 product rows and 5 MB.
+
+An invalid file returns 400 with errors under `file`, including row numbers for
+invalid lines. A successful import returns 201 with `sales_order`. The order
+starts uncompleted. Completing it applies the stock deduction and payment.
 
 ## Update and delete
 

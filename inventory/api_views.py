@@ -1,18 +1,28 @@
+from io import BytesIO
+
 from common.models import ProductStatus
+from django.http import FileResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.shortcuts import get_object_or_404
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from account.permissions import HasRequiredPermissions
-from common.view import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
-from .models import Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from report.rendering import render_pdf
+from report.views import PDFRenderer
+from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .serializers import (
-    BrandSerializer, CurrencySerializer, ProductCategorySerializer, ProductSerializer,
-    ProductDetailSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
+    BrandSerializer, CurrencySerializer, PrintBarcodesSerializer, ProductCategorySerializer, ProductCreateSerializer,
+    ProductDetailSerializer, ProductSerializer, ProductTypeSerializer, StatusSerializer, UnitOfMeasureSerializer,
+)
+from .services.services import (
+    prepare_barcode_print_document, product_edit_form_options, product_form_options, search_products_for_barcode,
+    unit_of_measure_base_options,
 )
 
 
@@ -25,52 +35,34 @@ class ProductOptionsAPIView(APIView):
     required_permissions = ('inventory.add_product',)
     http_method_names = ['get', 'head', 'options']
 
-    def get_base_products(self):
-        return Product.objects.filter(variant_of__isnull=True)
-
     def get(self, request):
-        def choices(model, value_field='pk', include_code=False):
-            fields = [value_field, 'name'] + (['code'] if include_code and value_field != 'code' else [])
-            return [{'value': row[value_field],
-                     'label': f"{row['name']} ({row['code']})" if include_code else row['name']}
-                    for row in model.objects.order_by('name', 'pk').values(*fields)]
-
-        return Response({
-            'product_type': choices(ProductType, 'code'),
-            'status': choices(ProductStatus, 'code'),
-            'category': choices(ProductCategory),
-            'brand': choices(Brand),
-            'unit': choices(UnitOfMeasure, include_code=True),
-            'currency': choices(Currency, 'code', include_code=True),
-            'variant_of': [{'value': row['pk'], 'label': f"{row['sku']} — {row['name']}"}
-                           for row in self.get_base_products()
-                           .order_by('name', 'pk').values('pk', 'sku', 'name')],
-        })
+        return Response(product_form_options())
 
 
 class ProductEditOptionsAPIView(ProductOptionsAPIView):
     required_permissions = ('inventory.view_product', 'inventory.change_product')
 
     def get(self, request, pk):
-        self.product = get_object_or_404(Product, pk=pk)
-        return super().get(request)
-
-    def get_base_products(self):
-        if self.product.variants.exists():
-            return Product.objects.none()
-        return super().get_base_products().exclude(pk=self.product.pk)
+        return Response(product_edit_form_options(pk))
 
 
 class ProductListCreateAPIView(BaseListCreateAPIView):
     serializer_class = ProductSerializer
-    queryset = Product.objects.select_related('product_type', 'status', 'category', 'brand', 'unit', 'variant_of', 'currency')
+    queryset = Product.objects.regular_products().select_related(
+        'product_type', 'status', 'category', 'brand', 'unit', 'variant_of', 'currency',
+    )
     response_key = 'product'
     search_fields = ['name', 'sku', 'barcode', 'manufacturer', 'manufacturer_part_number']
+
+    def get_serializer_class(self):
+        return ProductCreateSerializer if self.request.method == 'POST' else ProductSerializer
 
 
 class ProductDetailAPIView(BaseDetailAPIView):
     serializer_class = ProductDetailSerializer
-    queryset = Product.objects.select_related('product_type', 'status', 'category', 'brand', 'unit', 'variant_of', 'currency')
+    queryset = Product.objects.regular_products().select_related(
+        'product_type', 'status', 'category', 'brand', 'unit', 'supplier', 'variant_of', 'currency',
+    )
 
 
 class ProductCategoryListCreateAPIView(BaseListCreateAPIView):
@@ -98,14 +90,25 @@ class BrandDetailAPIView(BaseDetailAPIView):
 
 class UnitOfMeasureListCreateAPIView(BaseListCreateAPIView):
     serializer_class = UnitOfMeasureSerializer
-    queryset = UnitOfMeasure.objects.all()
+    queryset = UnitOfMeasure.objects.select_related('base_unit')
     response_key = 'unit'
     search_fields = ['name', 'code']
 
 
 class UnitOfMeasureDetailAPIView(BaseDetailAPIView):
     serializer_class = UnitOfMeasureSerializer
-    queryset = UnitOfMeasure.objects.all()
+    queryset = UnitOfMeasure.objects.select_related('base_unit')
+
+
+@method_decorator(never_cache, name='dispatch')
+class UnitOfMeasureOptionsAPIView(APIView):
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [IsAuthenticated, HasRequiredPermissions]
+    required_permissions = ('inventory.view_unitofmeasure',)
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request, pk=None):
+        return Response(unit_of_measure_base_options(pk))
 
 
 class ProductTypeListCreateAPIView(BaseListCreateAPIView):
@@ -118,7 +121,7 @@ class ProductTypeListCreateAPIView(BaseListCreateAPIView):
 class ProductTypeDetailAPIView(BaseDetailAPIView):
     serializer_class = ProductTypeSerializer
     queryset = ProductType.objects.all()
-    protected_codes = ('goods',)
+    protected_codes = ('goods', RAW_MATERIAL_TYPE)
 
 
 class StatusListCreateAPIView(BaseListCreateAPIView):
@@ -136,7 +139,7 @@ class StatusDetailAPIView(BaseDetailAPIView):
 
 class ProductListAPIView(BaseListAPIView):
     serializer_class = ProductSerializer
-    queryset = Product.objects.select_related('product_type', 'status', 'category', 'brand', 'unit', 'variant_of', 'currency')
+    queryset = ProductListCreateAPIView.queryset
     search_fields = ['name', 'sku', 'barcode', 'manufacturer', 'manufacturer_part_number']
 
 
@@ -220,3 +223,37 @@ class StatusUpdateAPIView(BaseUpdateAPIView):
 class CurrencyUpdateAPIView(BaseUpdateAPIView):
     serializer_class = CurrencySerializer
     queryset = CurrencyDetailAPIView.queryset
+
+
+# ==============================================================================
+# Barcode Search & Printing (merged from barcode_views.py)
+# ==============================================================================
+
+@method_decorator(never_cache, name='dispatch')
+class BarcodeSearchAPIView(BaseAPIMixin, APIView):
+    required_permissions = ('inventory.view_product',)
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request):
+        return Response(search_products_for_barcode(
+            request.query_params.get('q', ''),
+            exact=request.query_params.get('exact') == '1',
+        ))
+
+
+@method_decorator(never_cache, name='dispatch')
+class PrintBarcodesAPIView(BaseAPIMixin, APIView):
+    required_permissions = ('inventory.view_product',)
+    http_method_names = ['post', 'options']
+    parser_classes = [JSONParser]
+    renderer_classes = [JSONRenderer, PDFRenderer]
+
+    def post(self, request):
+        serializer = PrintBarcodesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        document = prepare_barcode_print_document(serializer.validated_data)
+        pdf = render_pdf(document, 'inventory/barcode_pdf.html', stylesheet=None)
+        response = FileResponse(BytesIO(pdf), filename='barcode-labels.pdf', content_type='application/pdf')
+        response['Cache-Control'] = 'private, no-store, max-age=0'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response

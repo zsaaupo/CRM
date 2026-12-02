@@ -3,12 +3,16 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
+from accounting.models import base_currency
 from common.models import TradeStatus, TimeStampedModel
+from inventory.models import RAW_MATERIAL_TYPE
 
 
 MONEY_PRECISION = Decimal('0.0001')
@@ -16,6 +20,26 @@ MONEY_PRECISION = Decimal('0.0001')
 
 def generate_order_number():
     return f'SO-{uuid.uuid4().hex.upper()}'
+
+
+def generate_chalan_number():
+    return f'CH-{uuid.uuid4().hex.upper()}'
+
+
+def generate_packing_slip_number():
+    return f'PS-{uuid.uuid4().hex.upper()}'
+
+
+def validate_sales_product_line(line):
+    if line.product_id and line.unit_id:
+        try:
+            product = line.product
+        except line._meta.get_field('product').related_model.DoesNotExist:
+            return
+        if product.product_type_id == RAW_MATERIAL_TYPE:
+            raise ValidationError({'product': 'Choose a sellable product.'})
+        if line.unit_id != product.unit_id:
+            raise ValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
 
 
 class SalesTotals:
@@ -31,19 +55,21 @@ class SalesTotals:
     def grand_total(self):
         return self.calculate_totals()[2]
 
-    def calculate_totals(self):
+    def calculate_totals(self, *, items=None):
+        if items is None:
+            items = self.items.all() if self.pk else ()
         with localcontext() as context:
             context.prec = 50
             subtotal = tax = Decimal('0.0000')
-            if self.pk:
-                for item in self.items.all():
-                    net, item_tax, _ = item.calculate_amounts()
-                    subtotal += net
-                    tax += item_tax
+            for item in items:
+                net, item_tax, _ = item.calculate_amounts()
+                subtotal += net
+                tax += item_tax
             return subtotal, tax, subtotal + tax + Decimal(self.shipping_cost)
 
 
 class SalesLineAmounts:
+    amount_precision = MONEY_PRECISION
     @property
     def net_amount(self):
         return self.calculate_amounts()[0]
@@ -60,19 +86,13 @@ class SalesLineAmounts:
         with localcontext() as context:
             context.prec = 50
             net = (Decimal(self.quantity) * Decimal(self.unit_price) - Decimal(self.discount_amount)).quantize(
-                MONEY_PRECISION, rounding=ROUND_HALF_UP)
-            tax = (net * Decimal(self.tax_rate) / Decimal('100')).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
+                self.amount_precision, rounding=ROUND_HALF_UP)
+            tax = (net * Decimal(self.tax_rate) / Decimal('100')).quantize(self.amount_precision, rounding=ROUND_HALF_UP)
             return net, tax, net + tax
 
     def clean(self):
         super().clean()
-        if self.product_id and self.unit_id:
-            try:
-                product = self.product
-            except self._meta.get_field('product').related_model.DoesNotExist:
-                return
-            if self.unit_id != product.unit_id:
-                raise ValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
+        validate_sales_product_line(self)
 
 
 class SalesOrder(SalesTotals, TimeStampedModel):
@@ -142,6 +162,12 @@ class SalesOrder(SalesTotals, TimeStampedModel):
 
 
 class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
+    pos_line = models.BooleanField(default=False, editable=False)
+
+    @property
+    def amount_precision(self):
+        return Decimal('0.01') if self.pos_line else MONEY_PRECISION
+
     sales_order = models.ForeignKey(SalesOrder, on_delete=models.PROTECT, related_name='items')
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='sales_order_items')
@@ -171,8 +197,203 @@ class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
         return f'{self.sales_order.order_number} / {self.line_number}'
 
 
+class Chalan(SalesTotals, TimeStampedModel):
+    chalan_number = models.CharField(max_length=50, unique=True, default=generate_chalan_number, editable=False)
+    customer = models.ForeignKey('people.Party', on_delete=models.PROTECT, related_name='chalans')
+    warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, related_name='chalans')
+    currency = models.ForeignKey('inventory.Currency', to_field='code', on_delete=models.PROTECT,
+                                 related_name='chalans', default=base_currency)
+    exchange_rate = models.DecimalField(max_digits=20, decimal_places=8, default=Decimal('1'),
+                                        validators=[MinValueValidator(Decimal('0.00000001'))],
+                                        help_text='Snapshot: base-currency units per one Chalan-currency unit.')
+    shipping_cost = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+                                        validators=[MinValueValidator(0)])
+    chalan_date = models.DateField(default=timezone.localdate)
+    expected_delivery_date = models.DateField(null=True, blank=True)
+    customer_reference = models.CharField(max_length=100, blank=True)
+    recipient_name = models.CharField(max_length=150, blank=True)
+    recipient_phone = models.CharField(max_length=32, blank=True)
+    shipping_address = models.TextField()
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-chalan_date', '-pk']
+        constraints = [
+            models.CheckConstraint(condition=Q(exchange_rate__gt=0), name='sale_chalan_rate_positive'),
+            models.CheckConstraint(condition=Q(shipping_cost__gte=0), name='sale_chalan_shipping_nonneg'),
+            models.CheckConstraint(
+                condition=Q(expected_delivery_date__isnull=True) | Q(expected_delivery_date__gte=F('chalan_date')),
+                name='sale_chalan_dates_valid',
+                violation_error_message='Expected delivery date must be on or after the Chalan date.',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.customer_id:
+            parties = self._meta.get_field('customer').related_model.objects
+            if not parties.filter(pk=self.customer_id, is_customer=True).exists() and not self._keeps('customer'):
+                errors['customer'] = 'Choose a non-deleted party marked as a customer.'
+        if self.warehouse_id:
+            warehouses = self._meta.get_field('warehouse').related_model.objects
+            if not warehouses.filter(pk=self.warehouse_id, is_active=True).exists() and not self._keeps('warehouse'):
+                errors['warehouse'] = 'Choose an active warehouse.'
+        if self.currency_id == base_currency() and self.exchange_rate != Decimal('1'):
+            errors['exchange_rate'] = 'The base currency exchange rate must be 1.'
+        if errors:
+            raise ValidationError(errors)
+
+    def _keeps(self, field):
+        key = f'{field}_id'
+        return self.pk is not None and type(self).objects.filter(pk=self.pk, **{key: getattr(self, key)}).exists()
+
+    @property
+    def is_delivered(self):
+        delivery = getattr(self, 'delivery', None)
+        return delivery is not None and delivery.status == DeliveryStatus.DELIVERED
+
+    @property
+    def stock_in_transit(self):
+        delivery = getattr(self, 'delivery', None)
+        return (delivery is not None and delivery.stock_deducted_at is not None
+                and delivery.status in (DeliveryStatus.HANDED_OVER, DeliveryStatus.IN_TRANSIT, DeliveryStatus.FAILED))
+
+    @property
+    def is_delete_locked(self):
+        return self.is_delivered or self.stock_in_transit
+
+    def __str__(self):
+        return self.chalan_number
+
+
+class ChalanItem(SalesLineAmounts, TimeStampedModel):
+    chalan = models.ForeignKey(Chalan, on_delete=models.PROTECT, related_name='items')
+    line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='chalan_items')
+    unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='chalan_items')
+    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
+    unit_price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+                                     validators=[MinValueValidator(0)])
+    discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+                                          validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
+    tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
+                                   validators=[MinValueValidator(0), MaxValueValidator(100)])
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['line_number', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['chalan', 'line_number'], name='sale_chalan_line_unique'),
+            models.CheckConstraint(condition=Q(line_number__gt=0), name='sale_chalan_line_positive'),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name='sale_chalan_quantity_positive'),
+            models.CheckConstraint(condition=Q(unit_price__gte=0, discount_amount__gte=0),
+                                   name='sale_chalan_item_prices_nonneg'),
+            models.CheckConstraint(condition=Q(discount_amount__lte=F('quantity') * F('unit_price')),
+                                   name='sale_chalan_item_discount_bounds'),
+            models.CheckConstraint(condition=Q(tax_rate__gte=0, tax_rate__lte=100), name='sale_chalan_item_tax_bounds'),
+        ]
+
+    def __str__(self):
+        return f'{self.chalan.chalan_number} / {self.line_number}'
+
+
+class PackingSlip(TimeStampedModel):
+    chalan = models.OneToOneField(Chalan, on_delete=models.PROTECT, related_name='packing_slip')
+    slip_number = models.CharField(max_length=50, unique=True, default=generate_packing_slip_number, editable=False)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        default_permissions = ('view', 'add')
+
+    def __str__(self):
+        return self.slip_number
+
+
+class Courier(TimeStampedModel):
+    name = models.CharField(max_length=150)
+    contact_person = models.CharField(max_length=150, blank=True)
+    phone = models.CharField(max_length=32, blank=True)
+    email = models.EmailField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['name', 'pk']
+        default_permissions = ('view', 'add', 'change')
+        constraints = [models.UniqueConstraint(Lower(Trim('name')), name='sale_courier_name_unique',
+                                               violation_error_message='A courier with this name already exists.')]
+
+    def clean(self):
+        super().clean()
+        self.name = (self.name or '').strip()
+        if not self.name:
+            raise ValidationError({'name': 'Enter a courier name.'})
+
+    def __str__(self):
+        return self.name
+
+
+class DeliveryStatus(models.TextChoices):
+    ASSIGNED = 'assigned', 'Assigned'
+    HANDED_OVER = 'handed_over', 'Handed over'
+    IN_TRANSIT = 'in_transit', 'In transit'
+    DELIVERED = 'delivered', 'Delivered'
+    FAILED = 'failed', 'Failed delivery'
+    RETURNED = 'returned', 'Returned'
+    CANCELLED = 'cancelled', 'Cancelled'
+
+
+class Delivery(TimeStampedModel):
+    chalan = models.OneToOneField(Chalan, on_delete=models.PROTECT, related_name='delivery')
+    courier = models.ForeignKey(Courier, on_delete=models.PROTECT, related_name='deliveries')
+    tracking_number = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=12, choices=DeliveryStatus.choices, default=DeliveryStatus.ASSIGNED,
+                              editable=False)
+    stock_deducted_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ['-updated_at', '-pk']
+        default_permissions = ('view', 'add', 'change')
+        constraints = [models.CheckConstraint(condition=Q(status__in=DeliveryStatus.values),
+                                              name='sale_delivery_status_valid')]
+
+    @property
+    def chalan_number(self):
+        return self.chalan.chalan_number
+
+    def __str__(self):
+        return self.chalan_number
+
+
+class DeliveryStatusUpdate(models.Model):
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name='status_updates')
+    status = models.CharField(max_length=12, choices=DeliveryStatus.choices)
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    create_by = models.CharField(max_length=255)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=Q(status__in=DeliveryStatus.values),
+                                              name='sale_delivery_update_status_valid')]
+
+
 def generate_return_number():
     return f'SR-{uuid.uuid4().hex.upper()}'
+
+
+class POSTicket(models.Model):
+    key = models.UUIDField(primary_key=True)
+    cashier = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT)
+    order = models.OneToOneField(SalesOrder, null=True, on_delete=models.PROTECT, related_name='pos_ticket')
+    revision = models.PositiveIntegerField(default=0)
+    cancelled = models.BooleanField(default=False)
+    cart = models.JSONField(default=dict)
+    receipt = models.JSONField(default=dict)
+    request_digest = models.CharField(max_length=64, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class SalesReturn(TimeStampedModel):
@@ -343,3 +564,86 @@ class SalesQuotationItem(SalesLineAmounts, TimeStampedModel):
 
     def __str__(self):
         return f'{self.quotation} / {self.line_number}'
+
+
+# Coupons & gift cards
+
+
+class Coupon(models.Model):
+    class Kind(models.TextChoices):
+        FLAT = 'flat', 'Flat amount'
+        PERCENT = 'percentage', 'Percentage'
+
+    code = models.CharField(max_length=40, unique=True)
+    kind = models.CharField(max_length=10, choices=Kind)
+    value = models.DecimalField(max_digits=12, decimal_places=2)
+    quantity = models.PositiveIntegerField()
+    used = models.PositiveIntegerField(default=0, editable=False)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0, used__lte=F('quantity')), name='coupon_usage_limit'),
+            models.CheckConstraint(condition=Q(value__gt=0) & (Q(kind='flat') | Q(kind='percentage', value__lte=100)),
+                                   name='coupon_discount_range'),
+        ]
+
+
+class CouponRedemption(models.Model):
+    coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT)
+    sale = models.OneToOneField('sale.SalesOrder', on_delete=models.PROTECT)
+    discount = models.DecimalField(max_digits=18, decimal_places=4)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class GiftCard(models.Model):
+    is_deposit = models.BooleanField(default=False)
+    card_no = models.CharField(max_length=16, unique=True)
+    customer = models.ForeignKey('people.Party', null=True, blank=True, on_delete=models.PROTECT)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    expense = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    expired_date = models.DateField()
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='issued_gift_cards')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def balance(self):
+        return self.amount - self.expense
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0, expense__gte=0, expense__lte=F('amount')),
+                                   name='gift_card_balance_valid'),
+            models.CheckConstraint(condition=Q(customer__isnull=True) | Q(user__isnull=True), name='gift_card_one_owner'),
+            models.UniqueConstraint(fields=['customer'], condition=Q(is_deposit=True), name='pos_one_customer_deposit'),
+            models.CheckConstraint(condition=Q(is_deposit=False) | Q(customer__isnull=False), name='pos_deposit_customer'),
+        ]
+
+
+class GiftCardTransaction(models.Model):
+    class Kind(models.TextChoices):
+        ISSUE = 'issue', 'Issued'
+        RECHARGE = 'recharge', 'Recharged'
+        REDEEM = 'redeem', 'Redeemed'
+        REFUND = 'refund', 'Refunded'
+
+    card = models.ForeignKey(GiftCard, related_name='entries', on_delete=models.PROTECT)
+    kind = models.CharField(max_length=10, choices=Kind)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=12, decimal_places=2)
+    request_key = models.UUIDField(unique=True)
+    sale = models.ForeignKey('sale.SalesOrder', null=True, on_delete=models.PROTECT)
+    sale_return = models.ForeignKey('sale.SalesReturn', null=True, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0, balance_after__gte=0), name='gift_entry_amount_valid'),
+            models.UniqueConstraint(fields=['card', 'sale'], condition=Q(kind='redeem'), name='gift_once_per_sale'),
+            models.UniqueConstraint(fields=['card', 'sale_return'], condition=Q(kind='refund'), name='gift_once_per_return'),
+        ]

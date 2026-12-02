@@ -16,7 +16,7 @@ class AccountImageAPITests(APITestCase):
     def setUp(self):
         media_root = self.enterContext(TemporaryDirectory())
         self.enterContext(override_settings(MEDIA_ROOT=media_root))
-        self.enterContext(patch('account.api_views.thread_send_email'))
+        self.enterContext(patch('account.services.services.thread_send_email'))
         self.client = APIClient(enforce_csrf_checks=True)
         self.data = {
             'full_name': 'Profile Picture User',
@@ -29,7 +29,7 @@ class AccountImageAPITests(APITestCase):
         content = BytesIO()
         Image.new('RGB', (2, 2)).save(content, format='PNG')
         upload = SimpleUploadedFile('picture.png', content.getvalue(), content_type='image/png')
-        with patch('account.api_views.generate_otp', return_value='A1B2C3'):
+        with patch('account.services.services.generate_otp', return_value='A1B2C3'):
             signup = self.client.post(reverse('account:signup'),
                                       {**self.data, 'image': upload}, format='multipart')
         self.assertEqual(signup.status_code, 201, signup.data)

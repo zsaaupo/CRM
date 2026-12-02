@@ -1,0 +1,26 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            {% if group %}<a class="text-button" href="{% url 'task_management:groups' %}">Task groups</a>{% endif %}
+            <h1 class="page-title">{{ page_label }}</h1>
+        </div>
+        {% if can_add %}<a class="primary-button compact-primary" href="{% url 'task_management:add' %}">Add task</a>{% endif %}
+    </div>
+    <section class="users-panel" aria-label="{{ page_label }}">
+        <div class="users-toolbar">
+            <form method="get" role="search" class="users-search">
+                {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}
+                <label for="task-search" class="sr-only">Search by task title</label>
+                <input id="task-search" name="q" type="search" value="{{ request.GET.q }}" class="form-input" placeholder="Search by title">
+                <button class="secondary-button" type="submit">Search</button>
+            </form>
+        </div>
+        {% include "task_management/task_table.html" %}
+        {% include "task_management/pagination.html" %}
+    </section>
+</div>
+{% endblock %}

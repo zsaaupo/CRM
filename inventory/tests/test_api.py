@@ -175,7 +175,7 @@ class InventoryAPITests(TestCase):
         data.update(sku='IMAGE-002', image=SimpleUploadedFile('bad.png', b'invalid', content_type='image/png'))
         response = self.client.post(reverse('inventory:product-list'), data, format='multipart')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('image', response.data)
+        self.assertIn('image', response.data['errors'])
         self.assertFalse(Product.objects.filter(sku='IMAGE-002').exists())
 
     def test_case_insensitive_duplicates_are_validation_errors(self):

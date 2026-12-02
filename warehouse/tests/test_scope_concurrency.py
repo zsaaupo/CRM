@@ -18,7 +18,7 @@ from purchase.models import PurchaseOrder, PurchaseOrderItem
 from purchase.services import PurchaseBusy, receive_purchase
 from sale.models import SalesOrder, SalesOrderItem
 from sale.services import SaleBusy, complete_sale
-from warehouse.access import WarehouseAccessBusy
+from warehouse.services import WarehouseAccessBusy
 from warehouse.api_views import RoleWarehouseAccessUpdateAPIView
 from warehouse.models import Stock, RoleWarehouseAccess, WareHouse
 

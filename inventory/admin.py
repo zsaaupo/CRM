@@ -1,7 +1,9 @@
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 
-from .models import Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
+from people.models import Party
+from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 
 
 class CatalogAdmin(admin.ModelAdmin):
@@ -35,7 +37,7 @@ class ProductLookupAdmin(CatalogAdmin):
 
 @admin.register(ProductType)
 class ProductTypeAdmin(ProductLookupAdmin):
-    default_codes = ('goods',)
+    default_codes = ('goods', RAW_MATERIAL_TYPE)
 
 
 @admin.register(ProductCategory)
@@ -79,8 +81,24 @@ class ProductAdmin(CatalogAdmin):
     readonly_fields = ['public_id', *CatalogAdmin.readonly_fields]
     fieldsets = [
         ('Identification', {'fields': ('sku', 'name', 'barcode', 'public_id', 'product_type', 'status')}),
-        ('Classification and content', {'fields': ('category', 'brand', 'unit', 'variant_of', 'description', 'image', 'manufacturer', 'manufacturer_part_number', 'attributes')}),
+        ('Classification and content', {'fields': ('category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'image', 'manufacturer', 'manufacturer_part_number', 'attributes')}),
         ('Pricing and tax', {'fields': ('currency', 'cost_price', 'sale_price', 'minimum_sale_price', 'Whole_sale_price', 'product_tax', 'is_returnable')}),
+            ('Label promotion', {'fields': ('promo_price', 'promo_start_date', 'promo_end_date', 'is_featured')}),
         ('Audit', {'fields': ('create_by', 'modified_by', 'created_at', 'updated_at'), 'classes': ('collapse',)}),
     ]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).regular_products()
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if 'product_type' in form.base_fields:
+            field = form.base_fields['product_type']
+            field.queryset = field.queryset.exclude(code=RAW_MATERIAL_TYPE)
+        if 'supplier' in form.base_fields:
+            current = obj.supplier_id if obj else None
+            form.base_fields['supplier'].queryset = Party.all_objects.filter(
+                Q(is_deleted=False, is_supplier=True) | Q(pk=current),
+            )
+        return form
 

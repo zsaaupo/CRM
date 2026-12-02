@@ -1,0 +1,41 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div>
+            <h1 class="page-title">{{ page_label }}</h1>
+            {% if task %}<p class="page-description">{{ task.title }}</p>{% endif %}
+        </div>
+    </div>
+    <form method="post" class="users-panel p-6">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="grid gap-4">
+            {% for field in form %}
+                {% if field.name != "confirm_open_subtasks" %}
+                <div>
+                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<p id="{{ field.auto_id }}_helptext" class="mt-1 text-sm text-stone-500">{{ field.help_text }}</p>{% endif %}
+                    {% if field.errors %}<div class="form-error" role="alert">{{ field.errors }}</div>{% endif %}
+                </div>
+                {% endif %}
+            {% endfor %}
+            {% if form.confirm_open_subtasks.errors or has_open_subtasks %}
+            <div>
+                {% if form.confirm_open_subtasks.errors %}<div class="form-error" role="alert">{{ form.confirm_open_subtasks.errors }}</div>{% endif %}
+                <label class="form-label" for="{{ form.confirm_open_subtasks.id_for_label }}">{{ form.confirm_open_subtasks }} {{ form.confirm_open_subtasks.label }}</label>
+            </div>
+            {% endif %}
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+            <button type="submit" class="primary-button compact-primary">Save</button>
+            {% if task %}<a class="secondary-button" href="{% url 'task_management:detail' task.pk %}">Cancel</a>
+            {% elif status_settings %}<a class="secondary-button" href="{% url 'task_management:status-list' %}">Cancel</a>
+            {% else %}<a class="secondary-button" href="{% url 'task_management:responsibility' %}">Cancel</a>{% endif %}
+        </div>
+    </form>
+</div>
+{% endblock %}

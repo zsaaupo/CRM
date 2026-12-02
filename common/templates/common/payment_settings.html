@@ -1,0 +1,14 @@
+{% extends 'layouts/dashboard.html' %}
+{% load static %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content" id="payment-settings" data-page="{{ settings_key }}" data-url="{{ payment_api_url }}"
+     data-change="{{ can_change|yesno:'yes,no' }}" data-add="{{ can_add_scope|yesno:'yes,no' }}"
+     data-payout="{{ can_match_payout|yesno:'yes,no' }}">
+    {% csrf_token %}
+    <header class="page-heading"><div><p class="page-eyebrow">Settings</p><h1 class="page-title">{{ page_label }}</h1></div></header>
+    <p id="payment-settings-status" class="form-status mb-4" role="status" hidden></p>
+    <div id="payment-settings-content" aria-live="polite"></div>
+</div>
+{% endblock %}
+{% block workspace_js %}<script type="module" src="{% static 'common/js/payment_settings.js' %}"></script>{% endblock %}

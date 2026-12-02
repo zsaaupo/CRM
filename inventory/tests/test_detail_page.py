@@ -5,6 +5,8 @@ from django.urls import reverse
 
 from inventory.models import Brand, Product, ProductCategory, UnitOfMeasure
 from inventory.serializers import ProductDetailSerializer
+from warehouse.models import WareHouse
+from warehouse.tests.helpers import assign_warehouse_role
 
 
 class ProductDetailPageTests(TestCase):
@@ -95,3 +97,47 @@ class ProductDetailPageTests(TestCase):
         role.permissions.clear()
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(self.client.get(self.api_url).status_code, 403)
+
+    def test_reorder_controls_follow_warehouse_scope_and_role_permissions(self):
+        main = WareHouse.objects.create(name='Main stock room')
+        branch = WareHouse.objects.create(name='Separate branch')
+        add_url = reverse('inventory_pages:add-product')
+        edit_url = reverse('inventory_pages:edit-product', args=[self.product.pk])
+        level_url = reverse('inventory:product-reorder-level', args=[self.product.pk, main.pk])
+        alerts_url = reverse('common:reorder-alert-list')
+        self.grant('view', 'add', 'change')
+        page = self.client.get(self.url)
+        self.assertNotContains(page, 'data-reorder-alerts-toggle')
+        self.assertNotContains(page, f'data-alerts-url="{alerts_url}"')
+        self.assertNotContains(page, 'data-product-reorder-form')
+        self.assertNotContains(self.client.get(add_url), 'data-reorder-level-group')
+
+        access = assign_warehouse_role(self.user, warehouse=main)
+        access.role.permissions.add(*Permission.objects.filter(codename__in=['view_product', 'view_rawmaterial']))
+        page = self.client.get(self.url)
+        self.assertContains(page, 'data-reorder-alerts-toggle')
+        self.assertContains(page, f'data-alerts-url="{alerts_url}"')
+        self.assertNotContains(page, 'data-product-reorder-form')
+        self.assertNotContains(self.client.get(add_url), 'data-reorder-level-group')
+
+        access.role.permissions.add(*Permission.objects.filter(codename__in=['view_stock', 'add_product']))
+        page = self.client.get(self.url)
+        self.assertContains(page, 'data-reorder-alerts-toggle')
+        self.assertContains(page, f'data-alerts-url="{alerts_url}"')
+        self.assertContains(page, f'data-level-url="{level_url}"')
+        self.assertNotContains(page, reverse('inventory:product-reorder-level', args=[self.product.pk, branch.pk]))
+        self.assertNotContains(page, 'data-reorder-save')
+
+        add_page = self.client.get(add_url)
+        self.assertContains(add_page, 'data-reorder-level-group')
+        self.assertContains(add_page, f'data-reorder-warehouse-id="{main.pk}"')
+        self.assertNotContains(add_page, f'data-reorder-warehouse-id="{branch.pk}"')
+        self.assertNotContains(add_page, 'data-product-reorder-form')
+        self.assertNotContains(add_page, '/static/inventory/js/product_reorder_levels.js')
+
+        access.role.permissions.add(Permission.objects.get(content_type__app_label='inventory',
+                                                           codename='change_product'))
+        for url in (self.url, edit_url):
+            page = self.client.get(url)
+            self.assertContains(page, 'data-reorder-save')
+            self.assertContains(page, '/static/inventory/js/product_reorder_levels.js')

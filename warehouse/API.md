@@ -1,6 +1,6 @@
 # Warehouse APIs
 
-Warehouse APIs reuse the generic views in `common/view.py` and the shared
+Warehouse APIs reuse the generic views in `../common/views.py` and the shared
 serializer validation in `common/serializers.py`.
 All endpoints require SessionAuthentication, IsAuthenticated, and
 HasRequiredPermissions. Writes require the current X-CSRFToken header.
@@ -206,8 +206,10 @@ unauthorized API/page requests return 403.
 | URL | Methods | Purpose |
 | --- | --- | --- |
 | `/warehouse/api/stocks/list/` | GET, HEAD, OPTIONS | Read stock balances |
+| `/warehouse/api/stocks/chart/` | GET, HEAD, OPTIONS | Stock value summaries by product category |
 | `/warehouse/api/stocks/<id>/` | GET, HEAD, OPTIONS | Read one stock record |
 | `/warehouse/stocks/` | GET | Stock list page |
+| `/warehouse/stocks/chart/` | GET | Stock chart page |
 | `/warehouse/stocks/<id>/` | GET | Stock details page |
 
 The list reuses the current table design, search and 20-row pagination. It shows
@@ -228,6 +230,28 @@ product name/SKU, six-decimal quantity, unit name/code and audit fields. Related
 labels are loaded in the stock query. Purchase receipts update the existing
 Stock balance, so the next list/detail request shows the new quantity.
 
+The stock chart API also requires `warehouse.view_stock` and the user's
+warehouse scope. Without `?warehouse=<id>`, it returns a specific-warehouse
+role's assigned branch or aggregates all branches for an all-warehouse role.
+All-warehouse users may select one branch with that filter; out-of-scope
+branches return 404 and invalid IDs return 400.
+
+The response contains base-currency totals for stock at catalog selling price
+(`quantity × sale_price`), estimated cost (`quantity × cost_price`), and
+estimated profit (selling value minus cost). Product currency exchange rates
+convert values to `INVENTORY_BASE_CURRENCY`. Stock in currencies
+without a configured rate is excluded and listed in
+`missing_exchange_rate_currencies`. These are current catalog-price estimates,
+not FIFO or weighted-average valuations of received purchase costs. Estimated
+profit excludes tax and operating costs. `total_items` counts distinct products
+with positive stock; `total_quantity` adds their quantities, and
+`quantity_unit_count` reports how many different product units are represented.
+The page shows total items and quantity above one pie with slices for stock value
+by price, stock value by cost and estimated profit. Since a pie cannot represent
+a zero or negative profit slice, it is omitted and called out in a warning.
+All-warehouse users can switch between All branches and individual branches in
+the page dropdown.
+
 Warehouse assignments are configured from Roles → Manage permissions. There is
 no separate warehouse-assignment navbar entry or page. The options endpoint
 requires a role parameter.
@@ -247,6 +271,7 @@ deleted, including through the dedicated update endpoint.
 | `/warehouse/api/transfers/<id>/` | GET, PUT, PATCH, DELETE | Read, edit or delete a draft |
 | `/warehouse/api/transfers/<id>/update/` | PUT, PATCH | Update a draft |
 | `/warehouse/api/transfers/options/` | GET | Creation choices; requires add permission |
+| `/warehouse/api/transfers/import/` | GET, POST | Download the CSV template or import a draft |
 | `/warehouse/api/transfers/edit-options/` | GET | Editing choices; requires view/change permissions |
 | `/warehouse/api/transfers/complete/` | POST | Move stock once and lock the transfer |
 
@@ -261,6 +286,16 @@ Create example:
 The transfer date defaults to today. Transfer numbers and audit values are
 server-controlled; sending `is_completed` through draft CRUD cannot complete it.
 Create returns a `warehouse_transfer` object; updates return the saved object.
+
+To import a draft, send `multipart/form-data` to `/warehouse/api/transfers/import/`
+with `source_warehouse`, `destination_warehouse`, optional `transfer_date` and
+`notes`, and a UTF-8 CSV upload in `file`. Use `sku` and `quantity` as the column
+headers. Each row becomes one product line in file order. SKUs must match existing
+products exactly, and quantities use each product's unit. The upload supports
+up to 1,000 product rows and 5 MB. Invalid rows return 400 with their CSV row
+numbers under `file`. A successful import returns 201 with the usual
+`warehouse_transfer` object. Both the template and import require add permission
+and all-warehouse access.
 
 Complete example:
 
@@ -306,3 +341,48 @@ Repeated products are combined before stock checks, and a failure on any line
 rolls back every product. The create/edit page supports Add item and Remove item;
 details show a product table. Existing single-product transfers are migrated
 to one line, preserving audit values and completion state without moving stock.
+
+## Stock counts
+
+Warehouses → Stock counts lists pending and finalized counts. Create a full
+snapshot of an active warehouse or choose category, brand, or both for a
+partial count. Each snapshot includes eligible SKUs with zero balances and
+freezes their quantities, units, costs, and currencies.
+
+| URL | Methods | Purpose |
+| --- | --- | --- |
+| `/warehouse/api/stock-counts/` | GET, POST | Search, sort, and list counts or create a snapshot |
+| `/warehouse/api/stock-counts/options/` | GET | Active warehouse, category, and brand choices |
+| `/warehouse/api/stock-counts/<id>/` | GET | Snapshot details |
+| `/warehouse/api/stock-counts/<id>/initial-file/` | GET | Download the initial CSV |
+| `/warehouse/api/stock-counts/<id>/finalize/` | POST | Validate counts and finalize once |
+| `/warehouse/api/stock-counts/<id>/final-file/` | GET | Download the counted CSV |
+| `/warehouse/api/stock-counts/<id>/report/` | GET | Read the finalized reconciliation |
+
+Create with `warehouse`, `count_type` (`full` or `partial`), optional `category`
+and `brand` IDs, and optional `blind_count`. The list accepts `q`, `ordering`,
+`page`, and `page_size` (`10`, `25`, `50`, or `all`).
+
+Finalize with multipart `file` or a JSON `items` array containing one
+`{"sku":"A-100","counted_qty":"0"}` entry for each snapshot SKU. Counted
+quantities support six decimal places. The CSV headings are Product Name,
+Product Code, IMEI or Serial Numbers, Expected, and Counted. Save as UTF-8.
+
+Reading requires `warehouse.view_stockcount`. Creating and finalizing also
+require `warehouse.add_stockcount` and `warehouse.change_stockcount`, respectively.
+Every route uses the current user's warehouse scope. Pass `create_adjustment: true`
+with stock adjustment add permission to save a linked draft for the differences
+in the same transaction as finalization. Completing the adjustment applies the
+stock changes. `post_adjustment: true` returns a validation error. A retry of
+a successful submission returns `finalized_now: false`.
+
+In the stock count page, Finalize opens an adjustment review when any SKU differs
+from the snapshot. **Create adjustment** saves the count and a draft, then opens
+the final report. **Cancel** saves the count and returns to the list. Blind counts
+save the submitted quantities before revealing differences.
+
+The Final Report page offers **Create Draft Adjustment** for a finalized count
+with SKU differences. Stock count view and stock adjustment add permissions
+allow draft creation. The report links to the draft. Complete it from Stock
+Adjustments to apply its quantities. Completion checks for stock movement
+since the count on the affected SKUs. Deleting the draft clears the report link.

@@ -1,6 +1,6 @@
 from .models import TradeStatus
 from .serializers import TradeStatusSerializer
-from .view import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from .views import BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
 
 
 class TradeStatusListCreateAPIView(BaseListCreateAPIView):

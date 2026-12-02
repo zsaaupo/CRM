@@ -1,0 +1,30 @@
+{% if product_reorder_warehouses %}
+<section class="user-form-card product-reorder-levels" aria-labelledby="product-reorder-heading" data-product-reorder-levels>
+    <h2 id="product-reorder-heading" class="section-title">Reorder level</h2>
+    {% if can_change_product_reorder_level %}
+    <p id="product-reorder-hint" class="section-description">Enter the quantity that triggers an alert for this warehouse. Leave it blank to turn alerts off.</p>
+    {% endif %}
+    <form data-product-reorder-form>
+        {% if can_change_product_reorder_level %}{% csrf_token %}{% endif %}
+        <div class="product-reorder-controls">
+            <label>
+                <span class="form-label">Warehouse</span>
+                <select class="form-input" name="warehouse" data-reorder-warehouse>
+                    {% for warehouse in product_reorder_warehouses %}
+                    <option value="{{ warehouse.pk }}" data-level-url="{% url 'inventory:product-reorder-level' product_reorder_pk warehouse.pk %}">{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                <span class="form-label">Quantity</span>
+                <input class="form-input" name="reorder_level" type="number" min="0" max="999999999999.999999" step="0.000001" placeholder="No level set" data-reorder-level{% if can_change_product_reorder_level %} aria-describedby="product-reorder-hint"{% else %} readonly{% endif %} disabled>
+            </label>
+            {% if can_change_product_reorder_level %}
+            <button class="primary-button compact-primary" type="submit" data-reorder-save disabled>Save reorder level</button>
+            {% endif %}
+        </div>
+        <p class="product-reorder-status" data-reorder-status role="status" hidden></p>
+        <button type="button" class="secondary-button product-reorder-retry" data-reorder-retry hidden>Try loading again</button>
+    </form>
+</section>
+{% endif %}

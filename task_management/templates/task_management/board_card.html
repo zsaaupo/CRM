@@ -1,0 +1,48 @@
+<article class="task-card" data-task-card="{{ card.task.pk }}">
+    {% if card.task.parent_id or card.task.group %}
+    <div class="task-card-meta">
+        {% if card.task.parent_id %}<span class="task-card-kind">Subtask</span>{% endif %}
+        {% if card.task.group %}<span>{{ card.task.group }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <h3 data-card-title>{{ card.task.title }}</h3>
+    {% if card.show_parent %}
+        <p class="task-card-parent">Part of <a href="{% url 'task_management:detail' card.task.parent_id %}">{{ card.task.parent.title }}</a></p>
+    {% endif %}
+    <div class="task-card-assignee">
+        {% include "includes/avatar.html" with image=card.task.assigned_to.account.image initials=card.assignee_initials only %}
+        <div>
+            <div class="task-card-assignee-name">{{ card.assignee }}</div>
+            {% if card.assignee_username != card.assignee %}<div class="task-card-assignee-username">{{ card.assignee_username }}</div>{% endif %}
+        </div>
+    </div>
+    <div class="task-card-footer">
+        {% if card.can_change_status %}
+        <label class="sr-only" for="task-status-{{ card.task.pk }}">Status for {{ card.task.title }}</label>
+        <select class="form-input task-card-status" id="task-status-{{ card.task.pk }}"
+                data-board-status data-current-status="{{ card.task.status_id }}" data-status-url="{% url 'task_management_api:change-status' card.task.pk %}"
+                {% if card.limited %}aria-describedby="task-status-help-{{ card.task.pk }}"{% endif %}>
+            {% for option in card.options %}
+                <option value="{{ option.status.pk }}"{% if option.selected %} selected{% endif %}{% if option.disabled %} disabled{% endif %}>{{ option.status.name }}</option>
+            {% endfor %}
+        </select>
+        {% if card.limited %}<span class="sr-only" id="task-status-help-{{ card.task.pk }}">Some statuses are locked by the positions of the parent task or subtasks.</span>{% endif %}
+        <noscript><a href="{% url 'task_management:change-status' card.task.pk %}">Update status</a></noscript>
+        {% endif %}
+        <div class="task-card-actions">
+            <a class="icon-button" href="{% url 'task_management:detail' card.task.pk %}" aria-label="View {{ card.task.title }}" title="View {{ card.task.title }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+            </a>
+            {% if card.can_edit %}
+            <a class="icon-button" href="{% url 'task_management:edit' card.task.pk %}" aria-label="Edit {{ card.task.title }}" title="Edit {{ card.task.title }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5"/></svg>
+            </a>
+            {% endif %}
+            {% if card.can_archive %}
+            <button class="icon-button inventory-delete-button" type="button" data-board-delete="{% url 'task_management_api:detail' card.task.pk %}" aria-label="Delete {{ card.task.title }}" title="Delete {{ card.task.title }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+</article>

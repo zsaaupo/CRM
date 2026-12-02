@@ -121,7 +121,7 @@ class LeadTests(TestCase):
             'name': ' ', 'status': 'unknown', 'assigned_to': self.inactive_user.pk, 'expected_value': '-1',
         }, format='json')
         self.assertEqual(invalid.status_code, 400, invalid.data)
-        self.assertEqual(set(invalid.data), {'name', 'status', 'assigned_to', 'expected_value'})
+        self.assertEqual(set(invalid.data['errors']), {'name', 'status', 'assigned_to', 'expected_value'})
 
         existing = Lead.objects.create(name='Existing lead', assigned_to=self.inactive_user)
         options = self.client.get(reverse('people:lead-edit-options', args=[existing.pk])).data

@@ -62,7 +62,7 @@ class ExpenseTests(TestCase):
             with self.subTest(amount=amount):
                 response = self.client.post(self.list_url, self.payload(amount=amount), format='json')
                 self.assertEqual(response.status_code, 400)
-                self.assertIn('amount', response.data)
+                self.assertIn('amount', response.data['errors'])
         response = self.client.patch(detail, {'amount': '18.0001'}, format='json')
         self.assertEqual(response.status_code, 200)
         expense.refresh_from_db()
@@ -95,7 +95,7 @@ class ExpenseTests(TestCase):
         self.assertEqual((result['count'], result['total_amount']), (0, '0.0000'))
         response = self.client.get(self.list_url, {'from_date': self.today.isoformat(), 'to_date': yesterday.isoformat()})
         self.assertEqual(response.status_code, 400)
-        self.assertIn('to_date', response.data)
+        self.assertIn('to_date', response.data['errors'])
 
     def test_category_crud_blocks_duplicates_and_preserves_expense_history(self):
         self.assertEqual(self.client.get(self.categories_url).status_code, 403)

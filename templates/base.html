@@ -5,12 +5,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem("emanager-theme") === "dark" ? "dark" : "light";
+                document.documentElement.dataset.theme = theme;
+                var meta = document.querySelector('meta[name="color-scheme"]');
+                if (meta) meta.setAttribute("content", theme);
+            } catch (e) {}
+        })();
+    </script>
     <title>{% block title %}eManager{% endblock %}</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="{% static 'css/custom.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
-<body class="min-h-screen bg-stone-50 font-sans text-stone-900 antialiased">
+<body class="app-body min-h-screen antialiased">
     <a href="#main-content" class="skip-link">Skip to content</a>
     {% block header %}{% include "includes/header.html" %}{% endblock %}
 
@@ -19,6 +29,9 @@
         {% block content %}{% endblock %}
     </main>
 
+    {% block footer %}{% endblock %}
+    <script type="module" src="{% static 'js/branding.js' %}"></script>
+    <script type="module" src="{% static 'js/theme.js' %}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

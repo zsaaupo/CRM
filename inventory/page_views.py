@@ -1,8 +1,16 @@
 from django.core.exceptions import ImproperlyConfigured
 from django.conf import settings
 from django.urls import reverse
+from rest_framework.exceptions import PermissionDenied
 
 from account.page_views import ProtectedAccountPageView
+from account.permissions import has_role_permissions
+from common.services.reorder import (
+    PRODUCT_ALERT_PERMISSIONS, PRODUCT_REORDER_ADD_PERMISSIONS, PRODUCT_REORDER_EDIT_PERMISSIONS,
+)
+from warehouse.models import WareHouse
+from warehouse.scope import scoped_queryset, warehouse_scope
+from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS
 from .catalog import RESOURCE_MAP
 
 
@@ -61,8 +69,40 @@ class InventoryPageView(ProtectedAccountPageView):
 class InventoryListPageView(InventoryPageView):
     template_name = 'inventory/list.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if self.resource_key == 'product':
+            context.update({
+                'secondary_url': reverse('inventory_pages:print-barcodes'),
+                'secondary_label': 'Print barcodes',
+            })
+        return context
 
-class ProductDetailPageView(InventoryPageView):
+
+class ProductReorderLevelsMixin:
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        required = PRODUCT_REORDER_ADD_PERMISSIONS if self.mode == 'add' else PRODUCT_ALERT_PERMISSIONS
+        if self.resource_key != 'product' or not has_role_permissions(user, required):
+            return context
+        try:
+            scope = warehouse_scope(user)
+        except PermissionDenied:
+            return context
+
+        context['product_reorder_warehouses'] = scoped_queryset(
+            WareHouse.objects.filter(is_active=True).order_by('name', 'pk'), scope, 'pk',
+        )
+        if self.mode != 'add':
+            context.update({
+                'product_reorder_pk': self.kwargs['pk'],
+                'can_change_product_reorder_level': has_role_permissions(user, PRODUCT_REORDER_EDIT_PERMISSIONS),
+            })
+        return context
+
+
+class ProductDetailPageView(ProductReorderLevelsMixin, InventoryPageView):
     template_name = 'inventory/product_detail.html'
     resource_key = 'product'
     mode = 'detail'
@@ -78,7 +118,7 @@ class ProductDetailPageView(InventoryPageView):
         return context
 
 
-class InventoryAddPageView(InventoryPageView):
+class InventoryAddPageView(ProductReorderLevelsMixin, InventoryPageView):
     template_name = 'inventory/add.html'
     mode = 'add'
 
@@ -90,7 +130,11 @@ class InventoryAddPageView(InventoryPageView):
             'form_heading': f'Add {self.resource.singular}',
             'save_label': f'Add {self.resource.singular}',
             'base_currency': settings.INVENTORY_BASE_CURRENCY,
-            'options_api_url': reverse('inventory:product-options') if self.resource_key == 'product' else '',
+            'options_api_url': (
+                reverse('inventory:product-options') if self.resource_key == 'product'
+                else reverse('inventory:unit-options') if self.resource_key == 'unit'
+                else ''
+            ),
         })
         return context
 
@@ -110,4 +154,29 @@ class InventoryEditPageView(InventoryAddPageView):
         })
         if self.resource_key == 'product':
             context['options_api_url'] = reverse('inventory:product-edit-options', args=[self.kwargs['pk']])
+        elif self.resource_key == 'unit':
+            context['options_api_url'] = reverse('inventory:unit-edit-options', args=[self.kwargs['pk']])
         return context
+
+
+# ==============================================================================
+# Barcode Printing Page (merged from barcode_views.py)
+# ==============================================================================
+
+class PrintBarcodesPageView(ProtectedAccountPageView):
+    template_name = 'inventory/print_barcodes.html'
+    permission_required = ('inventory.view_product',)
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            'page_section': 'inventory',
+            'inventory_mode': 'print-barcodes',
+            'page_label': 'Print barcodes',
+            'presets': [(key, name) for key, (name, _) in PRESETS.items()],
+            'label_fields': LABEL_FIELDS,
+            'custom_dimensions': CUSTOM_DIMENSIONS,
+            'max_labels': MAX_LABELS,
+            'search_url': reverse('inventory:barcode-search'),
+            'print_url': reverse('inventory:print-barcodes'),
+        }

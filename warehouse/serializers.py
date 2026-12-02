@@ -1,14 +1,25 @@
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Prefetch
-from django.utils import timezone
+from django.utils.functional import cached_property
 from rest_framework import serializers
 
-from .access import check_assignment_scope, lock_assignment_write
-from .models import Stock, RoleWarehouseAccess, WareHouse, WarehouseTransfer, WarehouseTransferItem
-from .scope import WarehouseScopedSerializerMixin, lock_warehouse_scope, warehouse_scope
-from .services import check_transfer_warehouses, lock_transfer, require_transfer_permission, TransferCompleted
+from account.permissions import has_role_permissions
+from common.serializers import AUDIT_FIELDS, CatalogSerializer
+
+from .models import (
+    RoleWarehouseAccess, Stock, StockAdjustment, StockAdjustmentItem, StockCount, WareHouse, WarehouseTransfer,
+    WarehouseTransferItem,
+)
+from .scope import WarehouseScopedSerializerMixin, warehouse_scope
+from .services import (
+    CountEntry, TransferCompleted, check_assignment_scope, check_transfer_warehouses, create_warehouse_transfer,
+    lock_assignment_write, lock_editable_adjustment, parse_count_file, parse_transfer_csv_items,
+    save_adjustment_items, saved_adjustment_record, update_warehouse_transfer,
+)
+
+
+# Warehouses & stock
 
 
 class WareHouseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
@@ -39,6 +50,13 @@ class StockReadSerializer(serializers.ModelSerializer):
 class StockFilterSerializer(serializers.Serializer):
     warehouse = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False)
     product = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False)
+
+
+class StockChartFilterSerializer(serializers.Serializer):
+    warehouse = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False)
+
+
+# Warehouse transfers
 
 
 class WarehouseTransferLineSerializer(serializers.ModelSerializer):
@@ -108,9 +126,11 @@ class WarehouseTransferSerializer(CatalogSerializer):
                 self.instance is None or warehouse.pk != getattr(self.instance, f'{name}_id')
             ):
                 raise serializers.ValidationError({name: 'Choose an active warehouse.'})
-        check_transfer_warehouses(scope,
+        check_transfer_warehouses(
+            scope,
             warehouses['source_warehouse'].pk if warehouses['source_warehouse'] else None,
-            warehouses['destination_warehouse'].pk if warehouses['destination_warehouse'] else None)
+            warehouses['destination_warehouse'].pk if warehouses['destination_warehouse'] else None,
+        )
         return super().validate(attrs)
 
     def validate(self, attrs):
@@ -129,52 +149,44 @@ class WarehouseTransferSerializer(CatalogSerializer):
         return WarehouseTransfer.objects.select_related('source_warehouse', 'destination_warehouse').prefetch_related(
             Prefetch('items', queryset=WarehouseTransferItem.objects.select_related('product', 'unit'))).get(pk=record.pk)
 
-    @transaction.atomic
     def create(self, validated_data):
-        actor = self.context['request'].user
-        lock_warehouse_scope(actor)
-        require_transfer_permission(actor, 'add')
-        items = validated_data.pop('items')
-        self.validate_items(items)
-        record = super().create(self.validate_header(validated_data))
-        for item in items:
-            WarehouseTransferItem.objects.create(transfer=record, create_by=record.create_by,
-                modified_by=record.modified_by, **item)
-        return self.loaded_record(record)
+        return create_warehouse_transfer(
+            self.context['request'].user,
+            validated_data,
+            self.validate_items,
+            self.validate_header,
+            lambda values: super(WarehouseTransferSerializer, self).create(values),
+            self.loaded_record,
+        )
 
-    @transaction.atomic
     def update(self, instance, validated_data):
-        self.instance = lock_transfer(instance.pk, self.context['request'].user)
-        items = validated_data.pop('items', None)
-        validated_data = self.validate_header(validated_data)
-        if items is not None:
-            self.validate_items(items)
-            existing = {item.pk: item for item in self.instance.items.all()}
-            ids = [item['id'] for item in items if 'id' in item]
-            if any(pk not in existing for pk in ids):
-                raise serializers.ValidationError({'items': 'Every item ID must belong to this transfer.'})
-            self.instance.items.filter(pk__in=set(existing) - set(ids)).delete()
-            changed = {item['id'] for item in items if 'id' in item and any(
-                getattr(existing[item['id']], key + '_id' if key in ('product', 'unit') else key)
-                != (value.pk if key in ('product', 'unit') else value)
-                for key, value in item.items() if key != 'id')}
-            # Temporary line numbers allow swaps while preserving item IDs and creation audit.
-            occupied = {existing[pk].line_number for pk in ids} | {item['line_number'] for item in items}
-            temporary = 1
-            for pk in sorted(changed):
-                while temporary in occupied:
-                    temporary += 1
-                self.instance.items.filter(pk=pk).update(line_number=temporary)
-                occupied.add(temporary)
-            actor = self.context['request'].user.get_username()
-            for item in items:
-                values = {key: value for key, value in item.items() if key != 'id'}
-                if 'id' not in item:
-                    WarehouseTransferItem.objects.create(transfer=self.instance, create_by=actor, modified_by=actor, **values)
-                elif item['id'] in changed:
-                    self.instance.items.filter(pk=item['id']).update(**values, modified_by=actor, updated_at=timezone.now())
-        record = super().update(self.instance, validated_data)
-        return self.loaded_record(record)
+        def set_instance(current):
+            self.instance = current
+
+        return update_warehouse_transfer(
+            instance,
+            self.context['request'].user,
+            validated_data,
+            set_instance,
+            self.validate_items,
+            self.validate_header,
+            lambda current, values: super(WarehouseTransferSerializer, self).update(current, values),
+            self.loaded_record,
+        )
+
+
+class TransferCSVItemsField(serializers.FileField):
+    def to_internal_value(self, data):
+        quantity_field = WarehouseTransferLineSerializer().fields['quantity']
+        return parse_transfer_csv_items(super().to_internal_value(data), quantity_field)
+
+
+class WarehouseTransferImportSerializer(WarehouseTransferSerializer):
+    items = WarehouseTransferLineSerializer(many=True, read_only=True)
+    file = TransferCSVItemsField(source='items', write_only=True)
+
+    class Meta(WarehouseTransferSerializer.Meta):
+        fields = [*WarehouseTransferSerializer.Meta.fields, 'file']
 
 
 class TransferCompleteSerializer(serializers.Serializer):
@@ -185,6 +197,9 @@ class TransferCompleteSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError('Set is_completed to true to complete the transfer.')
         return value
+
+
+# Role warehouse access
 
 
 class RoleWarehouseAccessSerializer(CatalogSerializer):
@@ -208,17 +223,19 @@ class RoleWarehouseAccessSerializer(CatalogSerializer):
             raise serializers.ValidationError({'user': 'Warehouse access belongs to a role. Supply the role field.'})
         return super().validate(attrs)
 
+    def get_actor(self):
+        return self.context.get('actor') or self.context['request'].user
+
     @transaction.atomic
     def create(self, validated_data):
-        actor = self.context['request'].user
-        scope, _ = lock_assignment_write(actor, validated_data['role'].pk)
+        scope, _ = lock_assignment_write(self.get_actor(), validated_data['role'].pk)
         warehouse = validated_data.get('warehouse')
         check_assignment_scope(scope, warehouse.pk if warehouse else None, validated_data.get('all_warehouses', False))
         return super().create(validated_data)
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        scope, current = lock_assignment_write(self.context['request'].user, instance.role_id, instance.pk)
+        scope, current = lock_assignment_write(self.get_actor(), instance.role_id, instance.pk)
         self.instance = current
         validated_data = self.validate(validated_data)
         warehouse = validated_data.get('warehouse', current.warehouse)
@@ -231,3 +248,181 @@ class RoleWarehouseAccessFilterSerializer(serializers.Serializer):
     role = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False)
     warehouse = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False)
     all_warehouses = serializers.BooleanField(required=False)
+
+
+class RoleWarehouseAccessOptionsFilterSerializer(serializers.Serializer):
+    role = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+
+
+# Stock adjustments
+
+
+ADJUSTMENT_RECORDS = StockAdjustment.objects.select_related('warehouse').prefetch_related(Prefetch(
+    'items', queryset=StockAdjustmentItem.objects.select_related('product', 'unit'),
+))
+
+
+class StockAdjustmentLineSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(required=False, min_value=1, max_value=9223372036854775807)
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_sku = serializers.CharField(source='product.sku', read_only=True)
+    unit_code = serializers.CharField(source='unit.code', read_only=True)
+
+    class Meta:
+        model = StockAdjustmentItem
+        fields = ['id', 'line_number', 'product', 'product_name', 'product_sku', 'unit', 'unit_code', 'operation', 'quantity']
+        read_only_fields = ['line_number', 'unit']
+
+    def validate(self, attrs):
+        # Including items in a PATCH replaces the line selection, so each supplied line is complete.
+        missing = {'product', 'operation', 'quantity'} - attrs.keys()
+        if missing:
+            raise serializers.ValidationError({field: 'This field is required.' for field in sorted(missing)})
+        return attrs
+
+
+class StockAdjustmentSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
+    warehouse_name = serializers.CharField(source='warehouse.name', read_only=True)
+    items = StockAdjustmentLineSerializer(many=True, required=False, allow_empty=False)
+    item_count = serializers.SerializerMethodField()
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StockAdjustment
+        fields = ['id', 'adjustment_number', 'adjustment_date', 'warehouse', 'warehouse_name', 'notes',
+                  'is_completed', 'status_label', 'completed_at', 'item_count', 'items', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'adjustment_number', 'is_completed', 'completed_at']
+        extra_kwargs = {'warehouse': {'required': False}}
+
+    def get_item_count(self, record):
+        return len(record.items.all())
+
+    def get_status_label(self, record):
+        return 'Completed' if record.is_completed else 'Draft'
+
+    def validate_items(self, items):
+        ids = [item['id'] for item in items if 'id' in item]
+        if self.instance is None and ids:
+            raise serializers.ValidationError('New adjustment lines must not include existing IDs.')
+        if len(set(ids)) != len(ids):
+            raise serializers.ValidationError('Line IDs must be unique within the adjustment.')
+        return items
+
+    def validate(self, attrs):
+        items = attrs.pop('items', None)
+        if self.instance is None and items is None:
+            raise serializers.ValidationError({'items': 'Add at least one product.'})
+        attrs = super().validate(attrs)
+        warehouse = attrs.get('warehouse', getattr(self.instance, 'warehouse', None))
+        if warehouse and not warehouse.is_active and warehouse.pk != getattr(self.instance, 'warehouse_id', None):
+            raise serializers.ValidationError({'warehouse': 'Choose an active warehouse.'})
+        if (self.instance and 'warehouse' in attrs and warehouse.pk != self.instance.warehouse_id
+                and StockCount.objects.filter(adjustment=self.instance).exists()):
+            raise serializers.ValidationError({'warehouse': 'Use the warehouse from the stock count.'})
+        if items is not None:
+            attrs['items'] = items
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        items = validated_data.pop('items')
+        record = super().create(validated_data)
+        save_adjustment_items(record, items, record.create_by)
+        return saved_adjustment_record(ADJUSTMENT_RECORDS, record.pk, items)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        actor = self.context['request'].user
+        self.instance = lock_editable_adjustment(instance.pk, warehouse_scope(actor))
+        validated_data = self.validate(validated_data)
+        items = validated_data.pop('items', None)
+        record = super().update(self.instance, validated_data)
+        if items is not None:
+            save_adjustment_items(record, items, actor.get_username())
+        return saved_adjustment_record(ADJUSTMENT_RECORDS, record.pk, items)
+
+
+class AdjustmentCompleteSerializer(serializers.Serializer):
+    adjustment_id = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+    is_completed = serializers.BooleanField(default=True)
+
+    def validate_is_completed(self, value):
+        if not value:
+            raise serializers.ValidationError('Set is_completed to true to complete the adjustment.')
+        return value
+
+
+# Stock counts
+
+
+class StockCountCreateSerializer(serializers.Serializer):
+    warehouse = serializers.IntegerField(min_value=1, max_value=9223372036854775807, source='warehouse_id')
+    count_type = serializers.ChoiceField(choices=StockCount.Type.choices)
+    category = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False, allow_null=True,
+                                        source='category_id')
+    brand = serializers.IntegerField(min_value=1, max_value=9223372036854775807, required=False, allow_null=True,
+                                     source='brand_id')
+    blind_count = serializers.BooleanField(default=False)
+
+
+class StockCountSerializer(serializers.ModelSerializer):
+    count_type_label = serializers.CharField(source='get_count_type_display')
+    status_label = serializers.CharField(source='get_status_display')
+    adjustment_number = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StockCount
+        fields = (
+            'id', 'reference_no', 'warehouse', 'warehouse_name', 'count_type', 'count_type_label',
+            'category', 'category_name', 'brand', 'brand_name', 'blind_count', 'total_items',
+            'status', 'status_label', 'create_by', 'created_at', 'finalized_by', 'finalized_at', 'adjustment_number',
+        )
+
+    @cached_property
+    def can_view_adjustment(self):
+        return has_role_permissions(self.context['request'].user, ('warehouse.view_stockadjustment',))
+
+    def get_adjustment_number(self, count):
+        if count.adjustment_id and self.can_view_adjustment:
+            return count.adjustment.adjustment_number
+        return None
+
+
+class InlineCountSerializer(serializers.Serializer):
+    sku = serializers.CharField(max_length=64)
+    counted_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=0)
+    expected_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=0, required=False)
+
+
+class StockCountFinalizeSerializer(serializers.Serializer):
+    file = serializers.FileField(required=False)
+    items = InlineCountSerializer(many=True, required=False, allow_empty=False)
+    create_adjustment = serializers.BooleanField(default=False)
+    post_adjustment = serializers.BooleanField(required=False, write_only=True)
+
+    def validate(self, attrs):
+        if attrs.pop('post_adjustment', False):
+            raise serializers.ValidationError({'post_adjustment': 'Use create_adjustment to create a draft adjustment.'})
+        if ('file' in attrs) == ('items' in attrs):
+            raise serializers.ValidationError('Upload a CSV or submit inline counts. Choose one input method.')
+        if 'file' in attrs:
+            attrs['entries'] = parse_count_file(attrs['file'])
+        else:
+            attrs['entries'] = [
+                CountEntry(number, row['sku'], row['counted_qty'], row.get('expected_qty'))
+                for number, row in enumerate(attrs['items'], start=1)
+            ]
+        return attrs
+
+
+# Warehouse activity reports
+
+
+class ReportDateRange(serializers.Serializer):
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+
+    def validate(self, dates):
+        if 'start_date' in dates and 'end_date' in dates and dates['end_date'] < dates['start_date']:
+            raise serializers.ValidationError({'end_date': 'Choose an end date on or after the start date.'})
+        return dates

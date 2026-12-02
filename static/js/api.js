@@ -1,10 +1,26 @@
 export class APIError extends Error {
-    constructor(message, status = 0, errors = {}) {
+    constructor(message, status = 0, errors = {}, code = "", data = undefined) {
         super(message);
         this.name = "APIError";
         this.status = status;
         this.errors = errors;
+        this.code = code;
+        this.data = data;
     }
+}
+
+export function withLineItemErrors(errors) {
+    const fields = { ...errors };
+    const items = Array.isArray(fields.items) ? [...fields.items] : [];
+    for (const [key, messages] of Object.entries(fields)) {
+        const match = /^items\.(\d+)\.(.+)$/.exec(key);
+        if (!match) continue;
+        const [, index, name] = match;
+        items[index] = { ...items[index], [name]: messages };
+        delete fields[key];
+        fields.items = items;
+    }
+    return fields;
 }
 
 export async function postJSON(url, data, csrfToken) {
@@ -90,11 +106,11 @@ async function requestJSON(url, options) {
         }
 
         if (!response.ok) {
-            const errors = result && typeof result === "object" ? result : {};
-            const message = typeof errors.detail === "string"
-                ? errors.detail
+            const payload = result && typeof result === "object" ? result : {};
+            const message = typeof payload.code === "string" && typeof payload.message === "string"
+                ? payload.message
                 : "We couldn’t complete your request. Please try again.";
-            throw new APIError(message, response.status, errors);
+            throw new APIError(message, response.status, payload.errors || {}, payload.code || "", payload.data);
         }
 
         return result;

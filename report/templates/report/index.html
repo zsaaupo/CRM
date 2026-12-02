@@ -1,0 +1,20 @@
+{% extends "layouts/dashboard.html" %}
+{% load static %}
+
+{% block title %}Reports | eManager{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'report/css/analytics.css' %}">{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading"><h1 class="page-title">Reports<span class="text-emerald-600">.</span></h1></div>
+    <div class="report-directory">
+        {% for section in reports_menu %}
+        <section class="users-panel report-directory-section" aria-labelledby="report-section-{{ forloop.counter }}">
+            <h2 class="section-title" id="report-section-{{ forloop.counter }}">{{ section.title }}</h2>
+            <ul>
+                {% for report in section.links %}<li><a href="{{ report.url }}">{{ report.title }}</a></li>{% endfor %}
+            </ul>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

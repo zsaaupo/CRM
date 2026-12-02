@@ -20,9 +20,10 @@ export async function downloadReport(url, trigger, feedback) {
             cache: 'no-store', headers: {Accept: 'application/pdf, application/json'}, signal: controller.signal});
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            throw new Error(response.status === 403 ? 'You do not have permission to download this document, or your session has changed.'
+            throw new Error(data.message || data.detail
+                || (response.status === 403 ? 'You do not have permission to download this document, or your session has changed.'
                 : response.status === 404 ? 'This document is unavailable. Refresh the list.'
-                : typeof data.detail === 'string' ? data.detail : 'Could not generate the PDF. Please try again.');
+                : 'Could not generate the PDF. Please try again.'));
         }
         if (!(response.headers.get('Content-Type') || '').includes('application/pdf')) throw new Error('The server did not return a PDF. Refresh the page and try again.');
         const blob = await response.blob();

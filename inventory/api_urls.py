@@ -1,7 +1,9 @@
 from django.urls import path
 
+from common.api_view import ProductReorderLevelAPIView
+
 from .api_views import (
-    BrandUpdateAPIView, CurrencyUpdateAPIView, ProductCategoryUpdateAPIView,
+    BarcodeSearchAPIView, BrandUpdateAPIView, CurrencyUpdateAPIView, PrintBarcodesAPIView, ProductCategoryUpdateAPIView,
     ProductTypeUpdateAPIView, ProductUpdateAPIView, StatusUpdateAPIView, UnitOfMeasureUpdateAPIView,
     ProductOptionsAPIView, ProductEditOptionsAPIView,
     CurrencyDetailAPIView, CurrencyListAPIView, CurrencyListCreateAPIView,
@@ -10,7 +12,7 @@ from .api_views import (
     ProductDetailAPIView, ProductListCreateAPIView,
     ProductTypeDetailAPIView, ProductTypeListCreateAPIView,
     StatusDetailAPIView, StatusListCreateAPIView,
-    UnitOfMeasureDetailAPIView, UnitOfMeasureListCreateAPIView,
+    UnitOfMeasureDetailAPIView, UnitOfMeasureListCreateAPIView, UnitOfMeasureOptionsAPIView,
     BrandListAPIView, ProductCategoryListAPIView, ProductListAPIView,
     ProductTypeListAPIView, StatusListAPIView, UnitOfMeasureListAPIView,
 )
@@ -19,8 +21,12 @@ from .api_views import (
 app_name = 'inventory'
 
 urlpatterns = [
+    path('products/barcode-search/', BarcodeSearchAPIView.as_view(), name='barcode-search'),
+    path('products/print-barcode/', PrintBarcodesAPIView.as_view(), name='print-barcodes'),
     path('products/<int:pk>/options/', ProductEditOptionsAPIView.as_view(), name='product-edit-options'),
     path('products/<int:pk>/update/', ProductUpdateAPIView.as_view(), name='product-update'),
+    path('products/<int:pk>/reorder-levels/<int:warehouse_id>/', ProductReorderLevelAPIView.as_view(),
+         name='product-reorder-level'),
     path('categories/<int:pk>/update/', ProductCategoryUpdateAPIView.as_view(), name='category-update'),
     path('brands/<int:pk>/update/', BrandUpdateAPIView.as_view(), name='brand-update'),
     path('units/<int:pk>/update/', UnitOfMeasureUpdateAPIView.as_view(), name='unit-update'),
@@ -40,6 +46,8 @@ urlpatterns = [
     path('brands/', BrandListCreateAPIView.as_view(), name='brand-list'),
     path('brands/list/', BrandListAPIView.as_view(), name='brand-list-view'),
     path('brands/<int:pk>/', BrandDetailAPIView.as_view(), name='brand-detail'),
+    path('units/options/', UnitOfMeasureOptionsAPIView.as_view(), name='unit-options'),
+    path('units/<int:pk>/options/', UnitOfMeasureOptionsAPIView.as_view(), name='unit-edit-options'),
     path('units/', UnitOfMeasureListCreateAPIView.as_view(), name='unit-list'),
     path('units/list/', UnitOfMeasureListAPIView.as_view(), name='unit-list-view'),
     path('units/<int:pk>/', UnitOfMeasureDetailAPIView.as_view(), name='unit-detail'),

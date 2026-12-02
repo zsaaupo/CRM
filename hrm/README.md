@@ -32,6 +32,57 @@ archives. `Employee.objects` returns current records and `Employee.all_objects`
 includes archived records. Referenced employment lookups, workplaces and linked
 users cannot be deleted while retained employee records reference them.
 
+## Promotions and designation history
+
+Open **People & Payroll → Employee → Promotions and designation history** and
+select **Record change**. Pick a current employee with Active or On leave status,
+an active designation, and an effective date within employment and recorded
+history. Employee details link to that employee's filtered history. A new employee's
+opening designation is set on the employee form. The migration captures existing
+titles as opening assignments on the cutover date or the joining date, whichever
+is later.
+
+The history allows one effective change per employee per day. Corrections append
+a linked entry with a reason. Leave the replacement designation blank to cancel
+that day's change. Record a new date to reschedule it. Backdated changes preserve
+the latest title in effect today. Future changes apply on their effective date in
+the company timezone. Scheduled changes outside employment after departure or
+archival stay visible as skipped. New payslips capture the designation from the
+last payable day. Record any related salary change in Employee Compensation.
+
+The directory and profile resolve the effective title at read time. To keep the
+stored employee designation synchronized, schedule the following command daily.
+It also catches up changes from missed runs.
+
+```powershell
+.\venv\Scripts\python.exe manage.py sync_employee_designations
+```
+
+Grant `hrm.view_employeedesignationchange` to view the ledger. Add
+`hrm.add_employeedesignationchange` to record changes or
+`hrm.correct_employeedesignationchange` to correct them. The ledger in Django
+admin is read-only. The audit log records the author and effective date alongside
+the designation change.
+
+`GET /hrm/api/promotions/` returns paginated history and accepts `employee_id` and
+`q` filters. `POST /hrm/api/promotions/` accepts `employee_id`, `designation_id`,
+`effective_date` (`YYYY-MM-DD`), and optional `remarks`. Submit a `designation_id`
+or null, plus required `remarks`, to `POST /hrm/api/promotions/<id>/correction/`.
+
+## Notices
+
+The Notices board lives at `/hrm/notices/` under **People & Payroll**. Grant
+`hrm.view_notice` to employee roles for the company-wide and current-department
+feed. Grant `hrm.view_all_notice` alongside it for board-wide access. Board-wide
+roles need `hrm.add_notice` to publish and `hrm.delete_notice` to remove notices.
+Grant `audit_log.view_auditlog` alongside board-wide access to view notice events.
+
+`GET /hrm/api/notices/` returns 20 visible notices per page, newest first.
+Publishers can fetch active departments from `/hrm/api/notices/options/` and
+send `title`, `message` and an optional `department_id` to `POST /hrm/api/notices/`.
+A null department targets all employees. `DELETE /hrm/api/notices/<id>/`
+removes a notice from the feed and retains its publication and removal history.
+
 ## Attendance models
 
 Four models and a status lookup provide the attendance data layer:
@@ -63,6 +114,26 @@ The API serializes assignment writes per employee and checks for overlaps before
 saving. Writes outside the API should follow the same locking pattern.
 Create a new dated assignment for a shift change, and retain referenced schedules
 for history rather than editing their historical working hours.
+
+### Import attendance from CSV
+
+Open **Attendance record list → Import CSV** to download the template and upload
+a UTF-8 CSV of up to 1,000 rows and 5 MB. The required columns are
+`employee_code` and `work_date` (`YYYY-MM-DD`). Optional columns are `status`,
+`check_in`, `check_out` and `notes`. Use a configured status code or leave it blank
+for `unrecorded`. Enter punches as full local date-times (for example,
+`2026-11-18 22:00:00`) or include a UTC offset. An overnight check-out uses the next
+date, while `work_date` stays on the day the shift started.
+
+The import applies the existing attendance validation rules. A row error or an
+existing employee and work-date combination rejects the whole file. Each saved
+row records the importing user in the audit log.
+
+The page requires `hrm.view_attendance` and `hrm.add_attendance`. Users with
+`hrm.add_attendance` can fetch the template with `GET /hrm/api/attendance/import/`
+or upload a multipart `file` to that URL with `POST`. A successful upload returns
+HTTP 201 and `imported_count`. Validation errors return HTTP 400 with details under
+`file`.
 
 ## CRUD APIs
 
@@ -189,6 +260,57 @@ Configure at least one active paid or unpaid leave type before submitting reques
   `{"status": "rejected"}`. It requires view and `hrm.review_leaverequest`, applies
   only to pending requests, and records the logged-in reviewer and review time.
   Reviewers cannot decide their own requests.
+
+### Leave balances and late policy
+
+Set annual quotas and carry limits under **People & Payroll → Leave → Leave type list**.
+Open **Leave balances** to review available days or **Allocate quotas** to initialize a year.
+Use `hrm.view_leavebalance` for employee access to personal balances. Add
+`hrm.view_all_leavebalance` for HR access across employees and `hrm.allocate_leavebalance`
+for allocation and reconciliation. The balance-date filter selects the entitlement year
+and applies the March 31 carry cutoff. Availability accounts for approved leave and
+outstanding payroll reservations.
+
+The daily scheduler can run the same idempotent allocation service with:
+
+```powershell
+.\venv\Scripts\python.exe manage.py allocate_leave_balances
+```
+
+The command defaults to the current year in the business timezone. Use `--year`
+for another year. Before cutover, enter paid leave quotas and use
+`--reconcile-approved` to charge existing approved requests against their opening
+balances. Resolve any reported mismatch with saved payroll or work schedules before
+retrying. Use `--finalize-carry` once prior-year usage is reconciled. Earlier drafts,
+pending requests and unreconciled legacy approvals can leave carry pending. Missing
+prior-year balances receive zero carry. Reruns preserve the original annual quota.
+
+Create a policy under **People & Payroll → Attendance → Late policy list** starting
+on the first day of an open payroll month. Use the `hrm.view_attendancepolicy`,
+`hrm.add_attendancepolicy`, and `hrm.change_attendancepolicy` permissions to delegate
+access. The default shift is Monday through Friday, 09:00–17:00, with 15 minutes of
+grace. Employee assignments override the default shift. Manual punches, CSV imports,
+and the admin record the schedule and punctuality used at save time. Re-save reviewed
+legacy punches in the effective period if payroll flags them as unclassified.
+
+The policy defaults to three late marks per penalty day and a half-day penalty
+for a valid checkout at least 240 minutes early. Assign an active paid leave type
+to cover eligible penalties. The loss-of-pay settings offer basic salary or recurring
+gross earnings and calendar days or scheduled working days. New policy forms default
+to basic salary divided by calendar days. Enable the separate absence option to deduct
+for absences or missing attendance. Existing earnings proration still uses calendar days.
+
+The first saved run freezes the month's working calendar and policy. Calculated and
+reviewed runs reserve leave coverage. Approval posts the debits. Rejection and
+cancellation release reservations, and recalculation replaces them. If a saved draft
+covers a requested leave date, resolve the draft before approving that request.
+Finalize earlier payable months under the policy before calculating later months.
+Use a later payroll adjustment for corrections to approved payroll.
+
+`GET /hrm/api/leave-balances/?as_of=YYYY-MM-DD` returns scoped balances.
+`POST /hrm/api/leave-balances/allocate/` accepts `year` and optional booleans
+`finalize_carry` and `reconcile_approved`. Late policies use the HRM catalog routes
+under `/hrm/api/late-policies/`.
 
 ## Payroll workflow
 

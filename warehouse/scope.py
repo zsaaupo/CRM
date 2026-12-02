@@ -1,12 +1,22 @@
 """Warehouse data scope, used alongside existing Django CRUD permissions."""
 from django.db import OperationalError, transaction
 from django.db.models import F
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.permissions import BasePermission
 
-from .access import WarehouseAccessBusy
 from .models import RoleWarehouseAccess, WareHouse
 from account.permissions import has_role_permissions, lock_user_access
+
+
+class WarehouseAccessBusy(APIException):
+    status_code = 409
+    default_detail = 'Warehouse assignments are being updated. Please retry the request.'
+    default_code = 'warehouse_access_busy'
+
+
+def is_lock_or_deadlock(exc):
+    message = str(exc).lower()
+    return 'locked' in message or 'deadlock' in message
 
 
 def warehouse_scope(user):
@@ -104,7 +114,7 @@ class WarehouseScopeAPIMixin:
         return super().perform_destroy(instance)
 
     def handle_exception(self, exc):
-        if isinstance(exc, OperationalError) and ('locked' in str(exc).lower() or 'deadlock' in str(exc).lower()):
+        if isinstance(exc, OperationalError) and is_lock_or_deadlock(exc):
             exc = WarehouseAccessBusy()
         return super().handle_exception(exc)
 

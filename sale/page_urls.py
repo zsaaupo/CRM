@@ -3,20 +3,41 @@ from django.urls import path
 from accounting.page_views import SalesPaymentListPageView
 
 from .page_views import (
-    QuotationCreatePageView, QuotationDetailPageView, QuotationEditPageView, QuotationListPageView,
-    SalesCreatePageView, SalesDetailPageView, SalesEditPageView, SalesListPageView,
-    SalesReturnCreatePageView, SalesReturnDetailPageView, SalesReturnEditPageView, SalesReturnListPageView,
+    ChalanCreatePageView, ChalanDetailPageView, ChalanEditPageView, ChalanListPageView,
+    CourierCreatePageView, CourierEditPageView, CourierListPageView, DeliveryAssignmentPageView,
+    DeliveryDetailPageView, DeliveryListPageView, GiftCardDetailPage, InstrumentPage, POSPage,
+    PackingSlipListPageView, QuotationCreatePageView, QuotationDetailPageView, QuotationEditPageView,
+    QuotationListPageView, SalesCreatePageView, SalesDetailPageView, SalesEditPageView, SalesImportPageView,
+    SalesListPageView, SalesReturnCreatePageView, SalesReturnDetailPageView, SalesReturnEditPageView,
+    SalesReturnListPageView, card_image,
 )
 
 
 app_name = 'sale_pages'
 
 urlpatterns = [
+    path('pos/', POSPage.as_view(), name='pos'),
+    path('coupons/', InstrumentPage.as_view(is_card=False), name='coupons'),
+    path('gift-cards/', InstrumentPage.as_view(), name='gift-cards'),
+    path('gift-cards/<int:pk>/', GiftCardDetailPage.as_view(), name='gift-card-detail'),
+    path('gift-cards/<int:pk>/card.png', card_image, name='gift-card-image'),
     path('sales-orders/<int:pk>/edit/', SalesEditPageView.as_view(), name='edit-sale'),
     path('sales-orders/', SalesListPageView.as_view(), name='sale-list'),
     path('sales-orders/add/', SalesCreatePageView.as_view(), name='create-sale'),
+    path('sales-orders/import/', SalesImportPageView.as_view(), name='import-sale'),
     path('sales-orders/<int:pk>/', SalesDetailPageView.as_view(), name='sale-detail'),
     path('sales-orders/<int:sales_order_pk>/payments/', SalesPaymentListPageView.as_view(), name='sales-payment-list'),
+    path('chalans/', ChalanListPageView.as_view(), name='chalan-list'),
+    path('chalans/add/', ChalanCreatePageView.as_view(), name='chalan-create'),
+    path('chalans/<int:pk>/', ChalanDetailPageView.as_view(), name='chalan-detail'),
+    path('chalans/<int:pk>/edit/', ChalanEditPageView.as_view(), name='chalan-edit'),
+    path('packing-slips/', PackingSlipListPageView.as_view(), name='packing-slip-list'),
+    path('couriers/', CourierListPageView.as_view(), name='courier-list'),
+    path('couriers/add/', CourierCreatePageView.as_view(), name='courier-create'),
+    path('couriers/<int:pk>/edit/', CourierEditPageView.as_view(), name='courier-edit'),
+    path('chalans/<int:pk>/delivery/', DeliveryAssignmentPageView.as_view(), name='delivery-assign'),
+    path('deliveries/', DeliveryListPageView.as_view(), name='delivery-list'),
+    path('deliveries/<int:pk>/', DeliveryDetailPageView.as_view(), name='delivery-detail'),
     path('sales-returns/', SalesReturnListPageView.as_view(), name='return-list'),
     path('sales-returns/add/', SalesReturnCreatePageView.as_view(), name='create-return'),
     path('sales-returns/<int:pk>/', SalesReturnDetailPageView.as_view(), name='return-detail'),

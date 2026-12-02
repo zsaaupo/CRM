@@ -197,9 +197,9 @@ class SaleCompletionTests(TestCase):
         self.assertFalse(response.data['sales_order']['is_completed'])
 
     def test_busy_returns_retryable_409_and_pages_wire_completion_permission(self):
-        with patch('sale.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
+        with patch('sale.services.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
             response = self.complete(expected=409)
-        self.assertEqual(response.data['detail'].code, 'sale_busy')
+        self.assertEqual(response.data['code'], 'sale_busy')
         self.grant('view_salesorder')
         listing = self.client.get(reverse('sale_pages:sale-list'))
         self.assertContains(listing, f'data-complete-url="{self.url}"')

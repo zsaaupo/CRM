@@ -124,10 +124,10 @@ class HRMAPITests(TestCase):
         url = reverse('hrm:employee-list')
         response = self.client.post(url, self.payload(Employee, employee_code=' emp-100 '), format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('employee_code', response.data)
+        self.assertIn('employee_code', response.data['errors'])
         response = self.client.post(url, self.payload(Employee, employee_code='EMP-200', user=linked_user.pk), format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('user', response.data)
+        self.assertIn('user', response.data['errors'])
 
     def test_employee_validates_dates_cycles_and_archived_manager_assignments(self):
         self.grant(Employee, 'add', 'change')
@@ -136,17 +136,17 @@ class HRMAPITests(TestCase):
         update = reverse('hrm:employee-update', args=[manager.pk])
         response = self.client.patch(update, {'reports_to': report.pk}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('reports_to', response.data)
+        self.assertIn('reports_to', response.data['errors'])
         manager.delete(actor='tester')
         response = self.client.post(reverse('hrm:employee-list'), self.payload(Employee, employee_code='EMP-300',
             reports_to=manager.pk), format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('reports_to', response.data)
+        self.assertIn('reports_to', response.data['errors'])
         update = reverse('hrm:employee-update', args=[report.pk])
         self.assertEqual(self.client.patch(update, {'full_name': 'Report updated'}, format='json').status_code, 200)
         response = self.client.patch(update, {'joining_date': '2026-01-02', 'leaving_date': '2026-01-01'}, format='json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('leaving_date', response.data)
+        self.assertIn('leaving_date', response.data['errors'])
 
     def test_lookup_deletion_is_protected_even_when_referencing_employee_is_archived(self):
         department = self.create_record(Department)

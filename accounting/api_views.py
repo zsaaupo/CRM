@@ -1,8 +1,5 @@
-from decimal import Decimal
-
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -14,9 +11,8 @@ from rest_framework.utils.urls import replace_query_param
 from rest_framework.views import APIView
 
 from common.serializers import AUDIT_FIELDS, CatalogSerializer
-from common.view import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BasePagination
-from sale.returns import completed_orders
-from warehouse.models import WareHouse
+from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BasePagination
+from sale.services import completed_orders
 from warehouse.scope import (
     WarehouseScopeAPIMixin, WarehouseScopedSerializerMixin, lock_warehouse_scope, scoped_queryset, warehouse_scope,
 )
@@ -25,13 +21,16 @@ from .models import (
     MIN_AMOUNT, AccountTransaction, AccountTransfer, Expense, ExpenseCategory, ExpensePayment, FinancialAccount,
     Income, IncomeCategory, IncomePayment, SalesPayment, TransferType,
 )
-from .services import (
-    ACCOUNT_VIEW, EXPENSE_COMPLETE, PAYMENT_VIEW, SALES_PAYMENT_VIEW, STATEMENT_VIEW, TRANSFER_VIEW, ExpenseCompleted,
-    INCOME_PAYMENT_VIEW, IncomeCompleted, accounts_with_balances, available_payment_accounts, complete_income_expense,
-    lock_income_expense, lock_rows, paid_amount,
-    payment_account_options, post_transfer,
-)
 from .serializers import PaymentAccountField
+from .services.ledger import (
+    accounts_with_balances, build_account_ledger, income_expense_payment_summary, income_expense_queryset,
+    income_expense_total,
+)
+from .services.services import (
+    EXPENSE_COMPLETE, INCOME_PAYMENT_VIEW, PAYMENT_VIEW, SALES_PAYMENT_VIEW, STATEMENT_VIEW, TRANSFER_VIEW,
+    check_income_expense_editable, complete_income_expense, income_expense_options, lock_editable_income_expense,
+    lock_financial_account, lock_income_expense, post_transfer,
+)
 
 
 class ExpenseCategorySerializer(CatalogSerializer):
@@ -60,7 +59,6 @@ class ExpenseCategoryDetailAPIView(ExpenseCategoryResource, BaseDetailAPIView):
 
 
 class ExpenseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
-    completed_error = ExpenseCompleted
     category_name = serializers.CharField(source='category.name', read_only=True)
     warehouse_name = serializers.CharField(source='warehouse.name', read_only=True)
     currency = serializers.SerializerMethodField()
@@ -76,8 +74,8 @@ class ExpenseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
         read_only_fields = [*AUDIT_FIELDS, 'is_completed', 'completed_at']
 
     def validate(self, attrs):
-        if self.instance and self.instance.is_completed:
-            raise self.completed_error()
+        if self.instance:
+            check_income_expense_editable(self.instance)
         return super().validate(attrs)
 
     def get_currency(self, expense):
@@ -90,11 +88,10 @@ class ExpenseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
 
     def to_representation(self, expense):
         data = super().to_representation(expense)
-        paid = paid_amount(expense)
-        outstanding = expense.amount - paid
+        paid, outstanding, payment_status = income_expense_payment_summary(expense)
         data.update(
             paid_amount=format(paid, '.4f'), outstanding_amount=format(outstanding, '.4f'),
-            payment_status='Paid' if not outstanding else 'Partially paid' if paid else 'Unpaid',
+            payment_status=payment_status,
         )
         return data
 
@@ -105,8 +102,6 @@ class ExpenseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
 
 
 class IncomeSerializer(ExpenseSerializer):
-    completed_error = IncomeCompleted
-
     class Meta(ExpenseSerializer.Meta):
         model = Income
 
@@ -127,23 +122,10 @@ class ExpenseFilterSerializer(serializers.Serializer):
 
 class ExpensePagination(BasePagination):
     def get_paginated_response(self, data):
-        queryset = self.page.paginator.object_list
-        amounts = queryset.prefetch_related(None).order_by().values_list('amount', flat=True).iterator()
-        total = sum(amounts, Decimal('0.0000'))
+        total = income_expense_total(self.page.paginator.object_list)
         response = super().get_paginated_response(data)
         response.data.update(total_amount=format(total, 'f'), currency=settings.INVENTORY_BASE_CURRENCY)
         return response
-
-
-def income_expense_queryset(model, payment_model):
-    key = model._meta.model_name
-    payments = payment_model.objects.only(f'{key}_id').prefetch_related(Prefetch(
-        'transactions', queryset=AccountTransaction.objects.only(f'{key}_payment_id', 'direction', 'amount'),
-        to_attr='ledger_rows',
-    ))
-    return model.objects.select_related('category', 'warehouse', 'payment_account').annotate(
-        has_payment_history=Exists(payment_model.objects.filter(**{f'{key}_id': OuterRef('pk')})),
-    ).prefetch_related(Prefetch('payments', queryset=payments, to_attr='ledger_payments'))
 
 
 class ExpenseResource(WarehouseScopeAPIMixin):
@@ -174,9 +156,7 @@ class ExpenseDetailAPIView(ExpenseResource, BaseDetailAPIView):
     def perform_destroy(self, instance):
         scope = lock_warehouse_scope(self.request.user)
         self.check_permissions(self.request)
-        expense = lock_income_expense(type(instance), instance.pk, scope)
-        if expense.is_completed:
-            raise ExpenseCompleted()
+        expense = lock_editable_income_expense(type(instance), instance.pk, scope)
         super().perform_destroy(expense)
 
 
@@ -221,21 +201,8 @@ class ExpenseOptionsAPIView(ExpenseResource, BaseAPIMixin, GenericAPIView):
         return (f'accounting.view_{key}', f'accounting.change_{key}') if self.edit else (f'accounting.add_{key}',)
 
     def get(self, request, pk=None):
-        expense = get_object_or_404(self.get_queryset(), pk=pk) if self.edit else None
-        category_filter = Q(is_active=True)
-        warehouse_filter = Q(is_active=True)
-        if expense:
-            category_filter |= Q(pk=expense.category_id)
-            warehouse_filter |= Q(pk=expense.warehouse_id)
-        category_model = self.queryset.model._meta.get_field('category').related_model
-        categories = category_model.objects.filter(category_filter)
-        warehouses = scoped_queryset(WareHouse.objects.all(), request.warehouse_scope, 'pk')
-        warehouses = warehouses.filter(warehouse_filter).order_by('name', 'pk')
-        return Response({
-            'category': [{'value': row.pk, 'label': row.name} for row in categories],
-            'warehouse': [{'value': row.pk, 'label': row.name} for row in warehouses],
-            'payment_account': payment_account_options(available_payment_accounts(request.warehouse_scope)),
-        })
+        record = get_object_or_404(self.get_queryset(), pk=pk) if self.edit else None
+        return Response(income_expense_options(self.queryset.model, request.warehouse_scope, record))
 
 
 class IncomeCategoryListCreateAPIView(ExpenseCategoryListCreateAPIView):
@@ -291,10 +258,7 @@ class FinancialAccountSerializer(WarehouseScopedSerializerMixin, CatalogSerializ
         return format(account.balance, '.4f')
 
     def update(self, instance, validated_data):
-        scope = warehouse_scope(self.context['request'].user)
-        self.instance = current = get_object_or_404(lock_rows(scoped_queryset(
-            FinancialAccount.objects.filter(pk=instance.pk), scope,
-        )))
+        self.instance = current = lock_financial_account(instance.pk, warehouse_scope(self.context['request'].user))
         return super().update(current, self.validate(validated_data))
 
 
@@ -313,7 +277,7 @@ class FinancialAccountDetailAPIView(FinancialAccountResource, BaseDetailAPIView)
     def perform_destroy(self, instance):
         scope = lock_warehouse_scope(self.request.user)
         self.check_permissions(self.request)
-        account = get_object_or_404(lock_rows(scoped_queryset(FinancialAccount.objects.filter(pk=instance.pk), scope)))
+        account = lock_financial_account(instance.pk, scope)
         super().perform_destroy(account)
 
 
@@ -326,10 +290,13 @@ class AccountTransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccountTransaction
         fields = [*AUDIT_FIELDS, 'date', 'account', 'direction', 'direction_label', 'amount', 'balance_after',
-                  'currency', 'source', 'reference', 'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment']
+                  'currency', 'source', 'reference', 'transfer', 'expense_payment', 'income_payment',
+                  'sales_payment', 'purchase_payment', 'chalan_payment']
         read_only_fields = fields
 
     def get_source(self, row):
+        if row.chalan_payment_id:
+            return f'{row.chalan_payment.type_label} {row.chalan_payment.number}'
         if row.income_payment_id:
             return f'Income payment {row.income_payment.number}'
         if row.purchase_payment_id:
@@ -339,19 +306,20 @@ class AccountTransactionSerializer(serializers.ModelSerializer):
         return f'Transfer {row.transfer.number}' if row.transfer_id else f'Expense payment {row.expense_payment.number}'
 
     def get_reference(self, row):
-        return (row.transfer or row.expense_payment or row.income_payment or row.sales_payment or row.purchase_payment).reference
+        return (row.transfer or row.expense_payment or row.income_payment or row.sales_payment
+                or row.purchase_payment or row.chalan_payment).reference
 
 
 class AccountTransactionListAPIView(WarehouseScopeAPIMixin, BaseListAPIView):
     queryset = AccountTransaction.objects.select_related(
-        'account', 'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment',
+        'account', 'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment',
     )
     serializer_class = AccountTransactionSerializer
     required_permissions = STATEMENT_VIEW
     warehouse_lookup = 'account__warehouse_id'
     ordering = ['-pk']
     search_fields = ['transfer__reference', 'expense_payment__reference', 'income_payment__reference', 'sales_payment__reference',
-                     'purchase_payment__reference']
+                     'purchase_payment__reference', 'chalan_payment__reference']
 
 
 class AccountStatementAPIView(AccountTransactionListAPIView):
@@ -406,29 +374,11 @@ class LedgerAPIView(WarehouseScopeAPIMixin, BaseAPIMixin, GenericAPIView):
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
         account = get_object_or_404(self.get_queryset(), pk=params['account'])
-        entries = account.transactions.all()
-        inflow = AccountTransaction.Direction.INFLOW
-        opening = account.opening_balance
-        prior = entries.filter(date__lt=params['start_date']).order_by().values_list('direction', 'amount')
-        for direction, amount in prior.iterator():
-            opening += amount if direction == inflow else -amount
-
-        rows = list(entries.filter(date__range=(params['start_date'], params['end_date']))
-                    .select_related('transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment')
-                    .order_by('date', 'pk'))
-        total_in = total_out = Decimal('0.0000')
-        for row in rows:
-            if row.direction == inflow:
-                total_in += row.amount
-            else:
-                total_out += row.amount
-            row.running_balance = opening + total_in - total_out
-
+        rows, totals = build_account_ledger(account, params['start_date'], params['end_date'])
         return Response({
             'account': {'id': account.pk, 'name': account.name, 'currency': account.currency},
             'start_date': params['start_date'], 'end_date': params['end_date'],
-            'opening_balance': format(opening, '.4f'), 'total_inflow': format(total_in, '.4f'),
-            'total_outflow': format(total_out, '.4f'), 'closing_balance': format(opening + total_in - total_out, '.4f'),
+            **{field: format(amount, '.4f') for field, amount in totals.items()},
             'results': LedgerEntrySerializer(rows, many=True).data,
         })
 

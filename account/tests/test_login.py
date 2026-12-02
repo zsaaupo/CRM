@@ -101,7 +101,7 @@ class LoginAPIViewTests(APITestCase):
         inactive = self.client.post(self.url, self.data, format='json')
         for response in [wrong, unknown, inactive]:
             self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-            self.assertEqual(response.data, {'detail': 'Invalid email or password.'})
+            self.assertEqual(response.json(), {'code': 'invalid_credentials', 'message': 'Invalid email or password.'})
         self.assertNotIn(SESSION_KEY, self.client.session)
 
     def test_missing_csrf_cookie_and_token_reject_anonymous_login(self):
@@ -128,8 +128,8 @@ class LoginAPIViewTests(APITestCase):
     def test_invalid_payload_returns_400_and_does_not_create_records(self):
         response = self.client.post(self.url, {'email': 'invalid'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('email', response.data)
-        self.assertIn('password', response.data)
+        self.assertIn('email', response.data['errors'])
+        self.assertIn('password', response.data['errors'])
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(Account.objects.count(), 1)
         self.assertNotIn(SESSION_KEY, self.client.session)

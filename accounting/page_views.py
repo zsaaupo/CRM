@@ -7,7 +7,7 @@ from django.urls import reverse
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
 from inventory.catalog import CatalogResource
-from sale.returns import completed_orders
+from sale.services import completed_orders
 from warehouse.models import WareHouse
 from warehouse.scope import all_warehouse_access, has_warehouse_scope, scoped_queryset, warehouse_scope
 

@@ -11,6 +11,7 @@
         {% include 'inventory/includes/field.html' with name='brand' label='Brand' field_type='select' only %}
         {% include 'inventory/includes/field.html' with name='unit' label='Unit' field_type='select' required=True only %}
         {% include 'inventory/includes/field.html' with name='variant_of' label='Base product' field_type='select' hint='Select a base product only when adding a variant.' only %}
+        {% include 'inventory/includes/field.html' with name='supplier' label='Supplier' field_type='select' only %}
     </div>
 </fieldset>
 <fieldset class="user-form-section">
@@ -32,9 +33,32 @@
         {% include 'inventory/includes/field.html' with name='currency' label='Currency' field_type='select' required=True only %}
         {% include 'inventory/includes/field.html' with name='cost_price' label='Cost price' field_type='number' required=True value='0' only %}
         {% include 'inventory/includes/field.html' with name='sale_price' label='Sale price' field_type='number' required=True value='0' only %}
+        {% include 'inventory/includes/field.html' with name='promo_price' label='Label promotional price' field_type='number' minimum='0.0001' only %}
+        {% include 'inventory/includes/field.html' with name='promo_start_date' label='Promotion start date' field_type='date' nullable_field=True only %}
+        {% include 'inventory/includes/field.html' with name='promo_end_date' label='Promotion end date' field_type='date' nullable_field=True only %}
         {% include 'inventory/includes/field.html' with name='minimum_sale_price' label='Minimum sale price' field_type='number' only %}
         {% include 'inventory/includes/field.html' with name='Whole_sale_price' label='Wholesale price' field_type='number' only %}
         {% include 'inventory/includes/field.html' with name='product_tax' label='Tax rate (%)' field_type='number' required=True value='0' maximum='100' only %}
         {% include 'inventory/includes/field.html' with name='is_returnable' label='Returnable' field_type='checkbox' checked=True only %}
+        {% include 'inventory/includes/field.html' with name='is_featured' label='Featured in POS' field_type='checkbox' only %}
+        {% include 'inventory/includes/field.html' with name='is_in_house_production' label='In-house production' field_type='checkbox' hint='Enable to build Bills of Materials and production orders for this product or variant.' only %}
     </div>
 </fieldset>
+{% if inventory_mode == 'add' and product_reorder_warehouses %}
+<fieldset class="user-form-section" data-reorder-level-group>
+    <legend class="section-title">Reorder levels</legend>
+    <p class="section-description">Optional alert thresholds per warehouse. Leave blank to turn alerts off, or enter 0 to alert when stock runs out.</p>
+    <div class="product-add-reorder-list">
+        {% for warehouse in product_reorder_warehouses %}
+        <div class="product-add-reorder-row">
+            <label for="id_reorder_level_{{ warehouse.pk }}" class="form-label mb-0">{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}</label>
+            <div>
+                <input id="id_reorder_level_{{ warehouse.pk }}" type="number" min="0" max="999999999999.999999" step="0.000001" placeholder="No level set" class="form-input" data-reorder-warehouse-id="{{ warehouse.pk }}" aria-describedby="id_reorder_level_{{ warehouse.pk }}_error">
+                <p id="id_reorder_level_{{ warehouse.pk }}_error" data-error-for="reorder_levels.{{ warehouse.pk }}" class="form-error" hidden></p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <p data-error-for="reorder_levels" class="form-error" hidden></p>
+</fieldset>
+{% endif %}

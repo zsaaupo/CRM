@@ -64,14 +64,37 @@ class WorkspacePageTests(TestCase):
         self.assertContains(response, 'avery@example.com')
         self.assertNotContains(response, 'Other Private Person')
         self.assertNotContains(response, 'other@example.com')
-        self.assertContains(response, 'data-nav-item', count=5)
+        self.assertContains(response, f'href="{reverse("dashboard")}" data-nav-item')
+        self.assertContains(response, f'href="{reverse("task_management:responsibility")}"')
+        self.assertContains(response, f'href="{reverse("task_management:groups")}"')
+        self.assertNotContains(response, f'href="{reverse("task_management:list")}"')
         self.assertContains(response, 'data-users-toggle')
         self.assertContains(response, f'href="{reverse("account_pages:add-user")}"')
         self.assertContains(response, f'href="{reverse("account_pages:user-list")}"')
         self.assertContains(response, f'href="{reverse("account_pages:profile")}"')
         self.assertContains(response, f'action="{reverse("account:logout")}"')
         self.assertContains(response, 'data-user-menu-toggle')
+        self.assertContains(response, 'data-theme-toggle')
+        self.assertContains(response, 'js/theme.js')
+        self.assertContains(response, 'emanager-theme')
         self.assertIn('no-store', response['Cache-Control'])
+
+    def test_topbar_places_theme_toggle_beside_notifications(self):
+        from warehouse.tests.helpers import assign_warehouse_role
+
+        access = assign_warehouse_role(self.user, all_warehouses=True)
+        access.role.permissions.add(Permission.objects.get(
+            content_type__app_label='warehouse', codename='view_stock',
+        ))
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('dashboard'))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        html = response.content.decode()
+        alerts_pos = html.index('data-reorder-alerts')
+        toggle_pos = html.index('data-theme-toggle')
+        user_menu_pos = html.index('data-user-menu')
+        self.assertLess(alerts_pos, toggle_pos)
+        self.assertLess(toggle_pos, user_menu_pos)
 
     def test_profile_shows_current_account_details(self):
         self.client.force_login(self.user)
