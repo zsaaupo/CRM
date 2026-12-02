@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.serializers import AUDIT_FIELDS, CatalogSerializer, ImmutableCodeMixin
 
 from .forms import assignee_name
 from .models import TaskStatus, available_status_code, next_status_position
@@ -30,12 +30,7 @@ class ActiveTaskStatusSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'position', 'is_complete']
 
 
-class TaskStatusSerializer(CatalogSerializer):
-    def validate_code(self, value):
-        if self.instance and value != self.instance.code:
-            raise serializers.ValidationError('The code cannot be changed after creation.')
-        return value
-
+class TaskStatusSerializer(ImmutableCodeMixin, CatalogSerializer):
     def validate_is_complete(self, value):
         if self.instance and value != self.instance.is_complete:
             raise serializers.ValidationError('The completion flag cannot be changed after creation.')

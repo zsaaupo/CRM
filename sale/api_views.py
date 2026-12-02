@@ -17,7 +17,10 @@ from rest_framework.views import APIView
 
 from account.permissions import has_role_permissions
 from common.error_response import error_response
-from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse
+from common.views import (
+    BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView,
+    ConcurrencyConflictMixin as BaseConcurrencyConflictMixin, RecordInUse,
+)
 from people.models import Party
 from warehouse.scope import HasWarehouseAccess, WarehouseScopeAPIMixin, lock_warehouse_scope, scoped_queryset, warehouse_scope
 
@@ -47,13 +50,8 @@ from .services import (
 )
 
 
-class ConcurrencyConflictMixin:
+class ConcurrencyConflictMixin(BaseConcurrencyConflictMixin):
     busy_exception = SaleBusy
-
-    def handle_exception(self, exc):
-        if isinstance(exc, OperationalError) and is_lock_or_deadlock(exc):
-            exc = self.busy_exception()
-        return super().handle_exception(exc)
 
 
 # Sales orders

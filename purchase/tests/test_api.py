@@ -256,7 +256,7 @@ class PurchaseAPITests(TestCase):
         url = reverse('purchase:purchase-order-list')
         detail = reverse('purchase:purchase-order-update', args=[self.order.pk])
         cases = [{'exchange_rate': '0'}, {'exchange_rate': '-1'}, {'exchange_rate': '2'},
-                 {'shipping_cost': '-1'}, {'status': 'not-real'}, {'currency': 'ZZZ'},
+                 {'shipping_cost': '-1'}, {'status': 'not-real'}, {'currency': 'ZZZ'}, {'items': []},
                  {'expected_date': str(self.order.order_date - timedelta(days=1))}]
         for invalid in cases:
             with self.subTest(payload=invalid):

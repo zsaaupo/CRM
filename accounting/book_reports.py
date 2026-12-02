@@ -10,7 +10,7 @@ from common.error_response import error_response
 
 from warehouse.scope import all_warehouse_access, warehouse_scope
 from .models import FinancialAccount
-from .page_views import FinancePageView
+from .page_views import FinanceReportPageView
 from .services import STATEMENT_VIEW
 from .services.reports import SOURCES, daybook
 
@@ -32,18 +32,10 @@ class DaybookFilters(forms.Form):
 
 
 @method_decorator(never_cache, name='dispatch')
-class DaybookView(FinancePageView):
+class DaybookView(FinanceReportPageView):
     permission_required = STATEMENT_VIEW
     template_name = 'accounting/daybook.html'
     finance_key = 'daybook'
-    json_response = False
-
-    def handle_no_permission(self):
-        if self.json_response:
-            if not self.request.user.is_authenticated:
-                return error_response(403, code='not_authenticated', message='Sign in to continue.')
-            return error_response(403, message='Statement permission and warehouse access are required.')
-        return super().handle_no_permission()
 
     @transaction.atomic
     def get(self, request, *args, **kwargs):

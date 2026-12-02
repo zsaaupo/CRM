@@ -11,7 +11,10 @@ from accounting.models import ZERO, base_currency
 from accounting.serializers import PaymentAccountField
 from audit_log.services.services import bulk_create_with_audit, record_activities, record_activity
 from common.models import TradeStatus
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.serializers import (
+    AUDIT_FIELDS, CatalogSerializer, NestedItemsValidationMixin, ReturnCompleteSerializer, model_validation_errors,
+)
+from common.services.returns import validate_stored_return_quantities
 from inventory.models import Currency
 from inventory.services.order_csv import order_csv_items
 from people.models import Party
@@ -136,15 +139,11 @@ class PurchaseOrderLineSerializer(serializers.ModelSerializer):
         try:
             candidate.full_clean(exclude=['purchase_order', *AUDIT_FIELDS])
         except DjangoValidationError as exc:
-            errors = exc.message_dict if hasattr(exc, 'message_dict') else {'__all__': exc.messages}
-            raise serializers.ValidationError({
-                'non_field_errors' if name == '__all__' else name: messages
-                for name, messages in errors.items()
-            }) from exc
+            raise serializers.ValidationError(model_validation_errors(exc)) from exc
         return attrs
 
 
-class PurchaseOrderCreateSerializer(PurchaseOrderSerializer):
+class PurchaseOrderCreateSerializer(NestedItemsValidationMixin, PurchaseOrderSerializer):
     items = PurchaseOrderLineSerializer(many=True, required=False, allow_empty=False, write_only=True)
 
     class Meta(PurchaseOrderSerializer.Meta):
@@ -163,14 +162,6 @@ class PurchaseOrderCreateSerializer(PurchaseOrderSerializer):
         if any(errors):
             raise serializers.ValidationError(errors)
         return items
-
-    def validate(self, attrs):
-        # Items are a separate model, not a writable reverse relation on the header.
-        items = attrs.pop('items', None)
-        attrs = super().validate(attrs)
-        if items is not None:
-            attrs['items'] = items
-        return attrs
 
     @transaction.atomic
     def create(self, validated_data):
@@ -335,8 +326,7 @@ class PurchaseReturnWriteSerializer(PurchaseReturnSerializer):
 
     @staticmethod
     def check_stored_quantities(record, expected):
-        if dict(record.items.values_list('purchase_order_item_id', 'quantity')) != expected:
-            raise serializers.ValidationError({'items': 'The database could not store the entered return quantities exactly.'})
+        validate_stored_return_quantities(record.items.values_list('purchase_order_item_id', 'quantity'), expected)
 
     @transaction.atomic
     def create(self, validated_data):
@@ -394,13 +384,3 @@ class PurchaseReturnWriteSerializer(PurchaseReturnSerializer):
                 record_activities(changed_lines, 'updated', actor=user, using=current._state.db)
             self.check_stored_quantities(current, expected)
         return super().update(current, values)
-
-
-class ReturnCompleteSerializer(serializers.Serializer):
-    return_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-    is_completed = serializers.BooleanField()
-
-    def validate_is_completed(self, value):
-        if not value:
-            raise serializers.ValidationError('This field must be true to complete the return.')
-        return value

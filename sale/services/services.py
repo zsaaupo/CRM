@@ -12,6 +12,7 @@ from account.permissions import has_role_permissions
 from accounting.models import base_currency
 from accounting.services import available_payment_accounts, lock_payment_account, payment_account_options, post_completed_sale_payment
 from audit_log.services.services import bulk_create_with_audit, record_activity
+from common.concurrency import is_lock_or_deadlock
 from common.models import TradeStatus
 from inventory.models import Currency, Product
 from inventory.services.order_csv import order_csv_template
@@ -66,11 +67,6 @@ class QuotationBusy(APIException):
     status_code = 409
     default_detail = 'This quotation is being updated. Retry the request.'
     default_code = 'quotation_busy'
-
-
-def is_lock_or_deadlock(exc):
-    message = str(exc).lower()
-    return 'locked' in message or 'deadlock' in message
 
 
 def sales_currency_options():

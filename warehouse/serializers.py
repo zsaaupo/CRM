@@ -5,7 +5,7 @@ from django.utils.functional import cached_property
 from rest_framework import serializers
 
 from account.permissions import has_role_permissions
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.serializers import AUDIT_FIELDS, CatalogSerializer, model_validation_errors
 
 from .models import (
     RoleWarehouseAccess, Stock, StockAdjustment, StockAdjustmentItem, StockCount, WareHouse, WarehouseTransfer,
@@ -75,9 +75,7 @@ class WarehouseTransferLineSerializer(serializers.ModelSerializer):
         try:
             candidate.full_clean(exclude=['transfer', *AUDIT_FIELDS])
         except DjangoValidationError as exc:
-            errors = exc.message_dict if hasattr(exc, 'message_dict') else {'__all__': exc.messages}
-            raise serializers.ValidationError({'non_field_errors' if key == '__all__' else key: messages
-                                               for key, messages in errors.items()}) from exc
+            raise serializers.ValidationError(model_validation_errors(exc)) from exc
         return attrs
 
 

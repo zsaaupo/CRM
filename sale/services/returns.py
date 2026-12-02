@@ -1,6 +1,5 @@
 """Validate sales returns and post stock and refund changes atomically."""
 
-from collections import defaultdict
 from decimal import Decimal, InvalidOperation, localcontext
 
 from django.db import IntegrityError, OperationalError, transaction
@@ -12,6 +11,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from account.permissions import has_role_permissions
 from accounting.services import post_sales_return_refund, return_refund_amount
 from audit_log.services.services import bulk_create_with_audit, record_activities, record_activity
+from common.services.returns import lock_editable_return, sum_returned_quantities, validate_stored_return_quantities
 from inventory.models import Product
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
@@ -50,23 +50,15 @@ def lock_return(pk, user, action='change'):
     scope = lock_warehouse_scope(user)
     require_return_permissions(user, f'sale.{action}_salesreturn')
     records = scoped_returns(SalesReturn.objects.all(), scope)
-    records.filter(pk=pk, is_completed=False).update(is_completed=False)
-    record = records.select_for_update().filter(pk=pk).first()
-    if record is None:
-        raise NotFound('Sales return not found.')
-    if record.is_completed:
-        raise ReturnCompleted()
-    return record
+    return lock_editable_return(records, pk, not_found_message='Sales return not found.',
+                                completed_error=ReturnCompleted)
 
 
 def returned_quantities(order, exclude_return=None):
-    returned = defaultdict(Decimal)
     lines = SalesReturnItem.objects.filter(sales_return__sales_order=order, sales_return__is_completed=True)
     if exclude_return is not None:
         lines = lines.exclude(sales_return_id=exclude_return)
-    for pk, quantity in lines.values_list('sales_order_item_id', 'quantity'):
-        returned[pk] += quantity
-    return returned
+    return sum_returned_quantities(lines.values_list('sales_order_item_id', 'quantity'))
 
 
 def validate_items(order, quantities, products=None, *, previous=None):
@@ -90,8 +82,7 @@ def validate_items(order, quantities, products=None, *, previous=None):
 
 
 def check_stored_return_quantities(record, expected):
-    if dict(record.items.values_list('sales_order_item_id', 'quantity')) != expected:
-        raise ValidationError({'items': 'The database could not store the entered return quantities exactly.'})
+    validate_stored_return_quantities(record.items.values_list('sales_order_item_id', 'quantity'), expected)
 
 
 @transaction.atomic
@@ -230,9 +221,9 @@ def complete_return(user, pk):
                 pk__in=product_ids).order_by('pk')}
             previous = returned_quantities(order, exclude_return=pk)
             sold = validate_items(order, quantities, products=products, previous=previous)
-            stock_quantities = defaultdict(Decimal)
-            for line_id, quantity in quantities.items():
-                stock_quantities[sold[line_id].product_id] += quantity
+            stock_quantities = sum_returned_quantities(
+                (sold[line_id].product_id, quantity) for line_id, quantity in quantities.items()
+            )
             refund_amount = return_refund_amount(order, quantities, previous)
             require_confirmed_gateway_refund(record, refund_amount)
             restock(warehouse, stock_quantities, user, now)

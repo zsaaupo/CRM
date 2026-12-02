@@ -1,6 +1,5 @@
-import uuid
 from datetime import timedelta
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.conf import settings
@@ -11,6 +10,8 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 from accounting.models import base_currency
+from common.calculations import calculate_line_amounts, calculate_order_totals
+from common.document_numbers import generate_document_number
 from common.models import TradeStatus, TimeStampedModel
 from inventory.models import RAW_MATERIAL_TYPE
 
@@ -19,15 +20,15 @@ MONEY_PRECISION = Decimal('0.0001')
 
 
 def generate_order_number():
-    return f'SO-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('SO')
 
 
 def generate_chalan_number():
-    return f'CH-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('CH')
 
 
 def generate_packing_slip_number():
-    return f'PS-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('PS')
 
 
 def validate_sales_product_line(line):
@@ -56,16 +57,7 @@ class SalesTotals:
         return self.calculate_totals()[2]
 
     def calculate_totals(self, *, items=None):
-        if items is None:
-            items = self.items.all() if self.pk else ()
-        with localcontext() as context:
-            context.prec = 50
-            subtotal = tax = Decimal('0.0000')
-            for item in items:
-                net, item_tax, _ = item.calculate_amounts()
-                subtotal += net
-                tax += item_tax
-            return subtotal, tax, subtotal + tax + Decimal(self.shipping_cost)
+        return calculate_order_totals(self, items=items)
 
 
 class SalesLineAmounts:
@@ -83,12 +75,7 @@ class SalesLineAmounts:
         return self.calculate_amounts()[2]
 
     def calculate_amounts(self):
-        with localcontext() as context:
-            context.prec = 50
-            net = (Decimal(self.quantity) * Decimal(self.unit_price) - Decimal(self.discount_amount)).quantize(
-                self.amount_precision, rounding=ROUND_HALF_UP)
-            tax = (net * Decimal(self.tax_rate) / Decimal('100')).quantize(self.amount_precision, rounding=ROUND_HALF_UP)
-            return net, tax, net + tax
+        return calculate_line_amounts(self)
 
     def clean(self):
         super().clean()
@@ -380,7 +367,7 @@ class DeliveryStatusUpdate(models.Model):
 
 
 def generate_return_number():
-    return f'SR-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('SR')
 
 
 class POSTicket(models.Model):
@@ -448,7 +435,7 @@ class SalesReturnItem(TimeStampedModel):
 
 
 def generate_quotation_number():
-    return f'SQ-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('SQ')
 
 
 def quotation_valid_until(order_date=None):

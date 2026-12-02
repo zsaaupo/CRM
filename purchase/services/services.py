@@ -1,7 +1,7 @@
 """Purchase domain validation, totals, option builders, receiving, and return helpers."""
 
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as ModelValidationError
@@ -15,6 +15,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from account.permissions import has_role_permissions
 from accounting.services import available_payment_accounts, payment_account_error, payment_account_options, post_received_purchase_payment
 from audit_log.services.services import record_activity
+from common.calculations import calculate_line_amounts, calculate_order_totals
 from common.models import TradeStatus
 from inventory.models import Currency, Product
 from people.models import Party
@@ -64,15 +65,7 @@ def validate_purchase_order(order):
 
 def calculate_purchase_order_totals(order):
     """Compute (subtotal, tax_total, grand_total) across purchase items and shipping."""
-    with localcontext() as context:
-        context.prec = 50
-        subtotal = tax = Decimal('0.0000')
-        if order.pk:
-            for item in order.items.all():
-                net, item_tax, _ = item.calculate_amounts()
-                subtotal += net
-                tax += item_tax
-        return subtotal, tax, subtotal + tax + Decimal(order.shipping_cost)
+    return calculate_order_totals(order)
 
 
 def validate_purchase_order_item(item):
@@ -88,13 +81,7 @@ def validate_purchase_order_item(item):
 
 def calculate_purchase_order_item_amounts(item):
     """Compute (net_amount, tax_amount, line_total) rounded to money precision."""
-    with localcontext() as context:
-        context.prec = 50
-        net = (Decimal(item.quantity) * Decimal(item.unit_price) - Decimal(item.discount_amount)).quantize(
-            MONEY_PRECISION, rounding=ROUND_HALF_UP,
-        )
-        tax = (net * Decimal(item.tax_rate) / Decimal('100')).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
-        return net, tax, net + tax
+    return calculate_line_amounts(item, precision=MONEY_PRECISION)
 
 
 def validate_purchase_return(record):

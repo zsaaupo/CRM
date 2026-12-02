@@ -13,6 +13,8 @@ from rest_framework.permissions import IsAuthenticated
 
 from account.permissions import HasRequiredPermissions
 
+from .concurrency import is_operational_lock_error
+
 
 class BasePagination(PageNumberPagination):
     page_size = 20
@@ -22,6 +24,17 @@ class RecordInUse(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = 'This record is in use and cannot be deleted.'
     default_code = 'record_in_use'
+
+
+class ConcurrencyConflictMixin:
+    """Translate database lock errors to the view's configured conflict."""
+
+    busy_exception: type[APIException]
+
+    def handle_exception(self, exc):
+        if is_operational_lock_error(exc):
+            exc = self.busy_exception()
+        return super().handle_exception(exc)
 
 
 class BaseAPIMixin:

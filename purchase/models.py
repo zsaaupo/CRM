@@ -1,4 +1,3 @@
-import uuid
 from decimal import Decimal
 
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -6,6 +5,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from common.document_numbers import generate_document_number
 from common.models import TradeStatus, TimeStampedModel
 
 
@@ -13,11 +13,11 @@ MONEY_PRECISION = Decimal('0.0001')
 
 
 def generate_order_number():
-    return f'PO-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('PO')
 
 
 def generate_return_number():
-    return f'PR-{uuid.uuid4().hex.upper()}'
+    return generate_document_number('PR')
 
 
 class PurchaseOrder(TimeStampedModel):

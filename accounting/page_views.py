@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
+from common.error_response import error_response
 from inventory.catalog import CatalogResource
 from sale.services import completed_orders
 from warehouse.models import WareHouse
@@ -244,6 +245,17 @@ class FinancePageView(ProtectedAccountPageView):
     def sales_order(self):
         orders = completed_orders(warehouse_scope(self.request.user)).select_related('warehouse')
         return get_object_or_404(orders, pk=self.kwargs['sales_order_pk'])
+
+
+class FinanceReportPageView(FinancePageView):
+    json_response = False
+
+    def handle_no_permission(self):
+        if self.json_response:
+            if not self.request.user.is_authenticated:
+                return error_response(403, code='not_authenticated', message='Sign in to continue.')
+            return error_response(403, message='Statement permission and warehouse access are required.')
+        return super().handle_no_permission()
 
 
 class FinanceListPageView(FinancePageView):

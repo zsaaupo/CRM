@@ -2,11 +2,12 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Barrier
 from time import sleep
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.db import close_old_connections, connections
+from django.db import OperationalError, close_old_connections, connections
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -66,6 +67,12 @@ class PurchaseReturnTests(TestCase):
                                     format='json', HTTP_X_CSRFTOKEN=self.token)
         self.assertEqual(response.status_code, expected, response.data)
         return response.data
+
+    def test_database_lock_uses_the_purchase_return_conflict_code(self):
+        record = self.create_return()
+        with patch('purchase.api_views.complete_return', side_effect=OperationalError('DEADLOCK detected')):
+            response = self.complete(record['id'], expected=409)
+        self.assertEqual(response['code'], 'return_busy')
 
     def test_partial_and_full_returns_deduct_once_from_original_warehouse(self):
         branch_stock = Stock.objects.create(warehouse=self.branch, product=self.product, quantity=100)

@@ -593,6 +593,27 @@ class FinanceTests(TestCase):
         self.assertEqual(self.client.get(detail).status_code, 404)
         self.assertEqual(self.client.post(complete, payload, format='json').status_code, 404)
 
+    def test_book_reports_preserve_permission_errors_and_login_redirects(self):
+        anonymous = APIClient()
+        assign_warehouse_role(self.staff, warehouse=self.warehouse)
+        self.client.force_login(self.staff)
+        for report in ('daybook', 'balance-sheet'):
+            with self.subTest(report=report):
+                api_url = reverse(f'accounting:{report}')
+                response = anonymous.get(api_url)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json(), {'code': 'not_authenticated', 'message': 'Sign in to continue.'})
+
+                response = self.client.get(api_url)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json(), {
+                    'code': 'permission_denied',
+                    'message': 'Statement permission and warehouse access are required.',
+                })
+
+                self.assertRedirects(anonymous.get(reverse(f'accounting_pages:{report}')),
+                                     reverse('account_pages:login'), fetch_redirect_response=False)
+
     def test_daybook_reconciles_with_the_cash_ledger(self):
         daybook = reverse('accounting:daybook')
         for date, amount in [('2025-04-30', '7'), ('2025-05-01', '2.0001')]:

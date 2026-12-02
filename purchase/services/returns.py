@@ -1,6 +1,5 @@
 """Validate supplier returns and post stock and refund changes atomically."""
 
-from collections import defaultdict
 from decimal import Decimal, InvalidOperation, localcontext
 
 from django.db import IntegrityError, OperationalError, transaction
@@ -11,9 +10,11 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from account.permissions import has_role_permissions
 from accounting.services import post_purchase_return_refund, return_refund_amount
 from audit_log.services.services import record_activity
+from common.services.returns import lock_editable_return, sum_returned_quantities
 from inventory.models import Product
 from warehouse.models import Stock, WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
+from warehouse.services.stock import decrement_stock_if_available, verify_stored_stock_quantity
 
 from ..models import PurchaseOrder, PurchaseReturn, PurchaseReturnItem
 
@@ -55,23 +56,15 @@ def lock_return(pk, user, action='change'):
     scope = lock_warehouse_scope(user)
     require_permissions(user, f'purchase.{action}_purchasereturn')
     records = scoped_returns(PurchaseReturn.objects.all(), scope)
-    records.filter(pk=pk, is_completed=False).update(is_completed=False)
-    record = records.select_for_update().filter(pk=pk).first()
-    if record is None:
-        raise NotFound('Purchase return not found.')
-    if record.is_completed:
-        raise ReturnCompleted()
-    return record
+    return lock_editable_return(records, pk, not_found_message='Purchase return not found.',
+                                completed_error=ReturnCompleted)
 
 
 def returned_quantities(order, exclude_return=None):
-    returned = defaultdict(Decimal)
     lines = PurchaseReturnItem.objects.filter(purchase_return__purchase_order=order, purchase_return__is_completed=True)
     if exclude_return is not None:
         lines = lines.exclude(purchase_return_id=exclude_return)
-    for pk, quantity in lines.values_list('purchase_order_item_id', 'quantity'):
-        returned[pk] += quantity
-    return returned
+    return sum_returned_quantities(lines.values_list('purchase_order_item_id', 'quantity'))
 
 
 def validate_items(order, quantities, products=None, *, previous=None):
@@ -98,14 +91,13 @@ def deduct_stock(warehouse, quantities, products, user, now):
     username = user.get_username()
     for product_id, quantity in sorted(quantities.items()):
         stock = Stock.objects.select_for_update().filter(warehouse=warehouse, product_id=product_id).first()
-        updated = stock is not None and Stock.objects.filter(pk=stock.pk, quantity__gte=quantity).update(
-            quantity=F('quantity') - quantity, updated_at=now, modified_by=username)
+        updated = stock is not None and decrement_stock_if_available(stock.pk, quantity, username=username, now=now)
         if not updated:
             raise ValidationError({'quantity': f'Insufficient stock for {products[product_id].name} in the receiving warehouse.'})
         expected = stock.quantity - quantity
-        stock.refresh_from_db(fields=['quantity'])
-        if stock.quantity != expected:
-            raise ValidationError({'quantity': 'The database cannot store the resulting stock quantity accurately.'})
+        verify_stored_stock_quantity(
+            stock, expected, message='The database cannot store the resulting stock quantity accurately.',
+        )
         record_activity(stock, 'stock_changed', actor=user)
 
 
@@ -143,9 +135,9 @@ def complete_return(user, pk):
                 pk__in=product_ids).order_by('pk')}
             previous = returned_quantities(order, exclude_return=pk)
             received = validate_items(order, quantities, products=products, previous=previous)
-            stock_quantities = defaultdict(Decimal)
-            for line_id, quantity in quantities.items():
-                stock_quantities[received[line_id].product_id] += quantity
+            stock_quantities = sum_returned_quantities(
+                (received[line_id].product_id, quantity) for line_id, quantity in quantities.items()
+            )
             deduct_stock(warehouse, stock_quantities, products, user, now)
             post_purchase_return_refund(record, scope, user, date=timezone.localdate(now),
                                         amount=return_refund_amount(order, quantities, previous))

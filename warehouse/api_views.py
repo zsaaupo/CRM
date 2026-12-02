@@ -1,4 +1,4 @@
-from django.db import OperationalError, transaction
+from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
@@ -12,13 +12,15 @@ from rest_framework.views import APIView
 
 from accounting.api_views import AccountTransferListCreateAPIView, ExpenseListCreateAPIView, IncomeListCreateAPIView
 from common.views import (
-    BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, RecordInUse,
+    BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView,
+    ConcurrencyConflictMixin as BaseConcurrencyConflictMixin, RecordInUse,
 )
 from purchase.api_views import PurchaseOrderListAPIView, PurchaseReturnListAPIView
 from sale.api_views import QuotationListCreateAPIView, SalesOrderListAPIView, SalesReturnListAPIView
 
 from .models import RoleWarehouseAccess, Stock, StockCount, WareHouse, WarehouseTransfer, WarehouseTransferItem
-from .scope import WarehouseAccessBusy, WarehouseScopeAPIMixin, all_warehouse_access, is_lock_or_deadlock
+from .scope import WarehouseAccessBusy, WarehouseScopeAPIMixin, all_warehouse_access
+from .scope import is_lock_or_deadlock as is_lock_or_deadlock
 from .serializers import (
     ADJUSTMENT_RECORDS, AdjustmentCompleteSerializer, ReportDateRange, RoleWarehouseAccessFilterSerializer,
     RoleWarehouseAccessOptionsFilterSerializer, RoleWarehouseAccessSerializer, StockAdjustmentSerializer,
@@ -36,13 +38,8 @@ from .services import (
 )
 
 
-class ConcurrencyConflictMixin:
+class ConcurrencyConflictMixin(BaseConcurrencyConflictMixin):
     busy_exception = TransferBusy
-
-    def handle_exception(self, exc):
-        if isinstance(exc, OperationalError) and is_lock_or_deadlock(exc):
-            exc = self.busy_exception()
-        return super().handle_exception(exc)
 
 
 # Warehouses & stock

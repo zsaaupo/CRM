@@ -138,7 +138,11 @@ class TradeStatusSettingsTests(TestCase):
                         {'code': self.record.code}]:
             response = self.client.post(self.api_url, {'name': 'Valid', 'code': 'valid', **changes}, format='json')
             self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(self.client.patch(self.update, {'code': 'changed-code'}, format='json').status_code, 400)
+        unchanged = self.client.patch(self.update, {'code': self.record.code}, format='json')
+        self.assertEqual(unchanged.status_code, 200, unchanged.data)
+        changed = self.client.patch(self.update, {'code': 'changed-code'}, format='json')
+        self.assertEqual(changed.status_code, 400, changed.data)
+        self.assertEqual(changed.data['errors']['code'], ['The code cannot be changed after creation.'])
         with patch('common.serializers.TradeStatusSerializer.save', side_effect=IntegrityError):
             self.assertEqual(self.client.patch(self.update, {'name': 'Failed'}, format='json').status_code, 400)
         self.record.refresh_from_db()

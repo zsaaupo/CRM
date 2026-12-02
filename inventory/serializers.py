@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.conf import settings
 from rest_framework import serializers
 
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.serializers import AUDIT_FIELDS, CatalogSerializer, ImmutableCodeMixin
 from common.services.reorder import parse_product_reorder_levels, save_product_reorder_levels
 from people.models import Party
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
@@ -34,11 +34,8 @@ class UnitOfMeasureSerializer(CatalogSerializer):
         read_only_fields = AUDIT_FIELDS
 
 
-class ProductLookupSerializer(CatalogSerializer):
-    def validate_code(self, value):
-        if self.instance and value != self.instance.code:
-            raise serializers.ValidationError('The code cannot be changed after creation.')
-        return value
+class ProductLookupSerializer(ImmutableCodeMixin, CatalogSerializer):
+    pass
 
 
 class ProductTypeSerializer(ProductLookupSerializer):

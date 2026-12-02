@@ -200,6 +200,9 @@ class SaleCompletionTests(TestCase):
         with patch('sale.services.services.lock_warehouse_scope', side_effect=OperationalError('database is locked')):
             response = self.complete(expected=409)
         self.assertEqual(response.data['code'], 'sale_busy')
+        with patch('sale.serializers.SaleCompleteSerializer.is_valid', side_effect=OperationalError('database is locked')):
+            response = self.complete(expected=409)
+        self.assertEqual(response.data['code'], 'sale_busy')
         self.grant('view_salesorder')
         listing = self.client.get(reverse('sale_pages:sale-list'))
         self.assertContains(listing, f'data-complete-url="{self.url}"')

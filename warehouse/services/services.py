@@ -23,6 +23,7 @@ from inventory.models import Product
 
 from ..models import Stock, WareHouse, WarehouseTransfer, WarehouseTransferItem
 from ..scope import all_warehouse_access, check_warehouse, is_lock_or_deadlock, lock_warehouse_scope
+from .stock import decrement_stock_if_available, verify_stored_stock_quantity
 
 
 MAX_STOCK_QUANTITY = Decimal('999999999999.999999')
@@ -70,13 +71,12 @@ def deduct_stock(warehouse, quantities, products, actor, now):
         if stock is None or stock.quantity < quantity:
             raise ValidationError({'quantity': f'Insufficient stock for {products[product_id].sku} in {warehouse.name}.'})
         expected = stock.quantity - quantity
-        updated = Stock.objects.filter(pk=stock.pk, quantity__gte=quantity).update(
-            quantity=F('quantity') - quantity, updated_at=now, modified_by=actor.get_username())
+        updated = decrement_stock_if_available(stock.pk, quantity, username=actor.get_username(), now=now)
         if not updated:
             raise ValidationError({'quantity': f'Insufficient stock for {products[product_id].sku}.'})
-        stock.refresh_from_db(fields=['quantity'])
-        if stock.quantity != expected:
-            raise ValidationError({'quantity': 'The database cannot store this resulting stock quantity accurately.'})
+        verify_stored_stock_quantity(
+            stock, expected, message='The database cannot store this resulting stock quantity accurately.',
+        )
         record_activity(stock, 'stock_changed', actor=actor)
 
 

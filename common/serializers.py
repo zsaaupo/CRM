@@ -13,6 +13,14 @@ from .services.sms_gateways import SMS_GATEWAYS
 AUDIT_FIELDS = ['id', 'created_at', 'updated_at', 'create_by', 'modified_by']
 
 
+def model_validation_errors(exc):
+    errors = exc.message_dict if hasattr(exc, 'message_dict') else {'__all__': exc.messages}
+    return {
+        'non_field_errors' if name == '__all__' else name: messages
+        for name, messages in errors.items()
+    }
+
+
 class CatalogSerializer(serializers.ModelSerializer):
     """Run model business rules for both new records and merged partial updates."""
 
@@ -24,27 +32,45 @@ class CatalogSerializer(serializers.ModelSerializer):
         try:
             candidate.full_clean(exclude=['created_at', 'updated_at', 'create_by', 'modified_by'])
         except DjangoValidationError as exc:
-            errors = exc.message_dict if hasattr(exc, 'message_dict') else {'__all__': exc.messages}
-            raise serializers.ValidationError({
-                'non_field_errors' if name == '__all__' else name: messages
-                for name, messages in errors.items()
-            }) from exc
+            raise serializers.ValidationError(model_validation_errors(exc)) from exc
         for name in ('sku', 'name'):
             if name in attrs:
                 attrs[name] = getattr(candidate, name)
         return attrs
 
 
-class TradeStatusSerializer(CatalogSerializer):
+class NestedItemsValidationMixin:
+    def validate(self, attrs):
+        # Validate the header separately from its nested lines.
+        items = attrs.pop('items', None)
+        attrs = super().validate(attrs)
+        if items is not None:
+            attrs['items'] = items
+        return attrs
+
+
+class ImmutableCodeMixin:
     def validate_code(self, value):
         if self.instance and value != self.instance.code:
             raise serializers.ValidationError('The code cannot be changed after creation.')
         return value
 
+
+class TradeStatusSerializer(ImmutableCodeMixin, CatalogSerializer):
     class Meta:
         model = TradeStatus
         fields = ['id', 'name', 'code', 'description', 'is_active', *AUDIT_FIELDS[1:]]
         read_only_fields = AUDIT_FIELDS
+
+
+class ReturnCompleteSerializer(serializers.Serializer):
+    return_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    is_completed = serializers.BooleanField()
+
+    def validate_is_completed(self, value):
+        if not value:
+            raise serializers.ValidationError('This field must be true to complete the return.')
+        return value
 
 
 class ReorderLevelSerializer(serializers.Serializer):

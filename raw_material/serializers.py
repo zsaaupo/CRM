@@ -6,7 +6,7 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
-from common.serializers import AUDIT_FIELDS, CatalogSerializer
+from common.serializers import AUDIT_FIELDS, CatalogSerializer, NestedItemsValidationMixin, model_validation_errors
 from inventory.models import RAW_MATERIAL_TYPE, Product, ProductType
 from inventory.serializers import ProductSerializer
 from warehouse.scope import WarehouseScopedSerializerMixin
@@ -117,11 +117,7 @@ class NestedLineSerializer(serializers.ModelSerializer):
         try:
             candidate.full_clean(exclude=[self.parent_field, *AUDIT_FIELDS])
         except DjangoValidationError as exc:
-            errors = exc.message_dict if hasattr(exc, 'message_dict') else {'__all__': exc.messages}
-            raise serializers.ValidationError({
-                'non_field_errors' if name == '__all__' else name: messages
-                for name, messages in errors.items()
-            }) from exc
+            raise serializers.ValidationError(model_validation_errors(exc)) from exc
         return attrs
 
 
@@ -394,7 +390,7 @@ def build_lines_from_bom(bom, planned_qty):
     ]
 
 
-class ProductionOrderCreateSerializer(ProductionOrderSerializer):
+class ProductionOrderCreateSerializer(NestedItemsValidationMixin, ProductionOrderSerializer):
     items = ProductionOrderLineInputSerializer(many=True, required=False, allow_empty=False, write_only=True)
 
     class Meta(ProductionOrderSerializer.Meta):
@@ -418,13 +414,6 @@ class ProductionOrderCreateSerializer(ProductionOrderSerializer):
         if any(errors):
             raise serializers.ValidationError(errors)
         return items
-
-    def validate(self, attrs):
-        items = attrs.pop('items', None)
-        attrs = super().validate(attrs)
-        if items is not None:
-            attrs['items'] = items
-        return attrs
 
     @transaction.atomic
     def create(self, validated_data):

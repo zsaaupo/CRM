@@ -22,6 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit_log.services.services import record_activity
+from common.concurrency import is_operational_lock_error as _is_lock_error
 from common.error_response import error_response
 from common.serializers import AUDIT_FIELDS
 from common.views import (
@@ -73,10 +74,6 @@ from .services import LeaveAlreadyReviewed, check_basic_salary_line_removal, loc
 # ==============================================================================
 # Shared Mixins & Helpers
 # ==============================================================================
-
-def _is_lock_error(exc):
-    return isinstance(exc, OperationalError) and any(word in str(exc).lower() for word in ('locked', 'deadlock'))
-
 
 class HRMLookupQuerysetMixin:
     search_fields = ['code', 'name', 'description']

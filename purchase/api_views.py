@@ -1,4 +1,3 @@
-from django.db import OperationalError
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
@@ -10,7 +9,10 @@ from rest_framework.views import APIView
 
 from account.permissions import has_role_permissions
 from accounting.models import PurchasePayment
-from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from common.concurrency import is_operational_lock_error as _is_lock_error
+from common.views import (
+    BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, ConcurrencyConflictMixin,
+)
 from inventory.services.order_csv import order_csv_template
 from warehouse.scope import HasWarehouseAccess, WarehouseScopeAPIMixin
 
@@ -30,17 +32,8 @@ from .services.services import (
 PURCHASE_ADD_PERMISSIONS = ('purchase.add_purchaseorder', 'purchase.add_purchaseorderitem')
 
 
-def _is_lock_error(exc):
-    return isinstance(exc, OperationalError) and any(word in str(exc).lower() for word in ('locked', 'deadlock'))
-
-
-class PurchaseConcurrencyMixin:
-    def handle_exception(self, exc):
-        # Validation and object lookup may read while SQLite's writer is active,
-        # before the serializer reaches the guarded save operation.
-        if _is_lock_error(exc):
-            exc = PurchaseBusy()
-        return super().handle_exception(exc)
+class PurchaseConcurrencyMixin(ConcurrencyConflictMixin):
+    busy_exception = PurchaseBusy
 
 
 class PurchaseOrderListCreateAPIView(PurchaseConcurrencyMixin, WarehouseScopeAPIMixin, BaseListCreateAPIView):
@@ -176,7 +169,8 @@ class PurchaseImportOptionsAPIView(PurchaseOptionsAPIView):
 # Purchase Returns (merged from return_api.py)
 # ==============================================================================
 
-class PurchaseReturnResource:
+class PurchaseReturnResource(ConcurrencyConflictMixin):
+    busy_exception = ReturnBusy
     role_permissions_only = True
     queryset = PurchaseReturn.objects.select_related('purchase_order__warehouse', 'purchase_order__supplier')
     search_fields = ['return_number', 'purchase_order__order_number', 'purchase_order__supplier__name', 'notes']
@@ -187,11 +181,6 @@ class PurchaseReturnResource:
 
     def get_queryset(self):
         return scoped_returns(super().get_queryset(), self.request.warehouse_scope)
-
-    def handle_exception(self, exc):
-        if _is_lock_error(exc):
-            exc = ReturnBusy()
-        return super().handle_exception(exc)
 
 
 class PurchaseReturnListCreateAPIView(PurchaseReturnResource, BaseListCreateAPIView):

@@ -6,17 +6,13 @@ from rest_framework.permissions import BasePermission
 
 from .models import RoleWarehouseAccess, WareHouse
 from account.permissions import has_role_permissions, lock_user_access
+from common.concurrency import is_lock_or_deadlock
 
 
 class WarehouseAccessBusy(APIException):
     status_code = 409
     default_detail = 'Warehouse assignments are being updated. Please retry the request.'
     default_code = 'warehouse_access_busy'
-
-
-def is_lock_or_deadlock(exc):
-    message = str(exc).lower()
-    return 'locked' in message or 'deadlock' in message
 
 
 def warehouse_scope(user):

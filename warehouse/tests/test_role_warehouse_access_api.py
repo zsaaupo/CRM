@@ -233,7 +233,9 @@ class RoleWarehouseAccessAPITests(TestCase):
         with patch('warehouse.serializers.RoleWarehouseAccessSerializer.save', side_effect=IntegrityError):
             self.assertEqual(self.client.patch(self.update, {'warehouse': self.other.pk}, format='json').status_code, 400)
         with patch('warehouse.serializers.RoleWarehouseAccessSerializer.save', side_effect=OperationalError('database is locked')):
-            self.assertEqual(self.client.patch(self.update, {'warehouse': self.other.pk}, format='json').status_code, 409)
+            response = self.client.patch(self.update, {'warehouse': self.other.pk}, format='json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data['code'], 'warehouse_access_busy')
 
     def test_management_permission_allows_read_and_update(self):
         self.grant('change')
