@@ -1,6 +1,6 @@
 from django.urls import path
 
-from inventory.custom_field_pages import ProductCustomFieldFormPage, ProductCustomFieldListPage
+from inventory.page_views import ProductCustomFieldFormPage, ProductCustomFieldListPage
 from sale.page_views import POSSettingsPage
 from sale.settings_pages import RewardSettingsPage, SALES_SETTINGS, SalesSettingsPage
 

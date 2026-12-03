@@ -8,9 +8,9 @@ from rest_framework import serializers
 from common.serializers import AUDIT_FIELDS, CatalogSerializer, ImmutableCodeMixin
 from common.services.reorder import parse_product_reorder_levels, save_product_reorder_levels
 from people.models import Party
-from .custom_fields import display_value, normalize_value, save_values, visible_definitions
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
 from .services.combos import replace_components, validate_components
+from .services.custom_fields import display_value, normalize_value, save_values, visible_definitions
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .product_descriptions import clean_description_html, plain_description, render_description
 

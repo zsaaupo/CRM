@@ -3,7 +3,7 @@ from datetime import date
 from django import forms
 from django.core.exceptions import ValidationError
 
-from .models import ProductCustomField, ProductCustomFieldValue
+from ..models import ProductCustomField, ProductCustomFieldValue
 
 
 VIEW_PRODUCT_CUSTOM_FIELDS = ('inventory.view_productcustomfield',)

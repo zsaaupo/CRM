@@ -6,7 +6,7 @@ from django.utils.translation import gettext
 
 from account.permissions import ACCESS_RULES
 from inventory.catalog import SETTINGS_RESOURCES
-from inventory.custom_fields import VIEW_PRODUCT_CUSTOM_FIELDS
+from inventory.services.custom_fields import VIEW_PRODUCT_CUSTOM_FIELDS
 from sale.permissions import POS_SETTINGS_VIEW, can_access_pos_settings
 from sale.settings_pages import REWARD_VIEW, SALES_SETTINGS, scoped_table_access
 
