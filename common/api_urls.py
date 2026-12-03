@@ -1,12 +1,10 @@
 from django.urls import path
 
-from .api_view import (
-    LogoSettingsAPIView, MailSettingsAPIView, SmsGatewaySettingsAPIView, PaymentGatewaySettingsAPIView, PaymentPayoutAPIView,
-    PaymentReviewAPIView, PaymentScopeAPIView, POSGatewayAPIView, POSGatewayAttemptAPIView, ReorderAlertListAPIView,
-    gateway_ipn, gateway_return, logo_image,
-)
 from .api_views import (
+    LogoSettingsAPIView, MailSettingsAPIView, PaymentGatewaySettingsAPIView, PaymentPayoutAPIView, PaymentReviewAPIView,
+    PaymentScopeAPIView, POSGatewayAPIView, POSGatewayAttemptAPIView, ReorderAlertListAPIView, SmsGatewaySettingsAPIView,
     TradeStatusDetailAPIView, TradeStatusListAPIView, TradeStatusListCreateAPIView, TradeStatusUpdateAPIView,
+    gateway_ipn, gateway_return, logo_image,
 )
 from .services.code import generate_code_api
 

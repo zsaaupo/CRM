@@ -55,8 +55,8 @@ class OperationsSettingsTests(TestCase):
 
             url = reverse('common_pages:database-backups')
             payload = {'request_id': str(uuid4())}
-            with patch('common.operations_pages.database_path', return_value=source), patch(
-                'common.operations_pages.start_backup'
+            with patch('common.page_views.database_path', return_value=source), patch(
+                'common.page_views.start_backup'
             ) as start, self.captureOnCommitCallbacks(execute=True):
                 self.assertRedirects(self.client.post(url, payload), url)
                 self.assertRedirects(self.client.post(url, payload), url)

@@ -4,14 +4,12 @@ from inventory.page_views import ProductCustomFieldFormPage, ProductCustomFieldL
 from sale.page_views import POSSettingsPage
 from sale.settings_pages import RewardSettingsPage, SALES_SETTINGS, SalesSettingsPage
 
-from .operations_pages import DatabaseBackupPage, DownloadBackupPage, LanguagePreferencePage, LanguageSettingsPage
-
 from .page_views import (
-    LogoSettingsPageView, MailSettingsPageView, SmsGatewaySettingsPageView, PaymentGatewaysPageView, PaymentReviewPageView, PaymentScopesPageView,
+    CreateSmsPage, DatabaseBackupPage, DownloadBackupPage, LanguagePreferencePage, LanguageSettingsPage,
+    LogoSettingsPageView, MailSettingsPageView, PaymentGatewaysPageView, PaymentReviewPageView, PaymentScopesPageView,
+    SmsCustomerSearchPage, SmsDispatchPage, SmsGatewaySettingsPageView, SmsTemplateDeletePage, SmsTemplateFormPage,
+    SmsTemplateListPage,
     TradeStatusAddPageView, TradeStatusEditPageView, TradeStatusListPageView,
-)
-from .sms_pages import (
-    CreateSmsPage, SmsCustomerSearchPage, SmsDispatchPage, SmsTemplateDeletePage, SmsTemplateFormPage, SmsTemplateListPage,
 )
 
 
