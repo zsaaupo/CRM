@@ -36,7 +36,7 @@ class ProductOptionsAPIView(APIView):
     http_method_names = ['get', 'head', 'options']
 
     def get(self, request):
-        return Response(product_form_options())
+        return Response(product_form_options(include_component_cost=request.user.has_perm('inventory.view_product')))
 
 
 class ProductEditOptionsAPIView(ProductOptionsAPIView):

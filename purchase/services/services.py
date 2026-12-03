@@ -75,6 +75,8 @@ def validate_purchase_order_item(item):
             product = item.product
         except item._meta.get_field('product').related_model.DoesNotExist:
             return  # Foreign-key validation reports a missing product.
+        if product.product_type.uses_components:
+            raise ModelValidationError({'product': 'Purchase the individual components of a combo.'})
         if item.unit_id != product.unit_id:
             raise ModelValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
 
@@ -132,7 +134,7 @@ def purchase_form_options(user, scope, *, include_products=True):
         options['product'] = [
             {'value': row.pk, 'label': f'{row.sku} — {row.name}', 'unit': row.unit_id,
              'unit_label': f'{row.unit.name} ({row.unit.code})', 'cost_price': str(row.cost_price)}
-            for row in Product.objects.select_related('unit').order_by('name', 'pk')
+            for row in Product.objects.stock_products().select_related('unit').order_by('name', 'pk')
         ]
     return options
 
@@ -249,7 +251,7 @@ def receive_purchase(actor, purchase_id):
             items = list(order.items.order_by('line_number', 'pk'))
             if not items:
                 raise ValidationError({'items': 'Add at least one purchase item before receiving.'})
-            products = {product.pk: product for product in Product.objects.select_for_update().filter(
+            products = {product.pk: product for product in Product.objects.stock_products().select_for_update().filter(
                 pk__in={item.product_id for item in items}).order_by('pk')}
             quantities = defaultdict(Decimal)
             for item in items:

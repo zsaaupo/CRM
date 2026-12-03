@@ -15,6 +15,8 @@
 .pos-tile strong {font-size:.84rem;overflow-wrap:anywhere}
 .pos-tile small,.pos-muted {font-size:.75rem;color:var(--erp-muted)}
 .pos-tile span {font-size:.875rem;color:var(--erp-accent)}
+.pos-promotional-price {display:block;font-size:.75rem;color:var(--erp-muted);font-weight:600}
+[data-cart-components]:not([hidden]) {display:block}
 #cart-lines .form-input {min-width:5rem;min-height:2.2rem;padding:.3rem}
 .pos-layout .users-table td,.pos-layout .users-table th {padding:.6rem}
 .pos-pad summary {cursor:pointer;font-size:.84rem;font-weight:550}

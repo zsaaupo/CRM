@@ -1,9 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from ..catalog import RESOURCES, SETTINGS_RESOURCES
+from ..catalog import RESOURCE_MAP, RESOURCES, SETTINGS_RESOURCES
 from ..models import Product, UnitOfMeasure
 
 
@@ -110,13 +111,37 @@ class InventoryPageTests(TestCase):
         for name in ['sku', 'unit', 'product_type', 'status', 'image', 'attributes', 'Whole_sale_price']:
             self.assertContains(response, f'name="{name}"')
         self.assertContains(response, 'data-options-url="/inventory/api/products/options/"')
-        self.assertContains(response, 'data-default="goods"')
+        self.assertContains(response, 'data-generate-code="product_sku"')
+        self.assertContains(response, f'data-generator-url="{reverse("common:generate-code")}"')
+        self.assertNotContains(response, 'data-default="goods"')
+        self.assertContains(response, 'data-combo-editor')
         self.assertContains(response, 'data-default="draft"')
+        self.assertContains(response, f'data-default="{settings.INVENTORY_BASE_CURRENCY}"')
         self.assertContains(response, 'accept="image/*"')
         self.assertContains(response, 'data-json-field="true"')
         self.assertNotContains(response, 'name="create_by"')
         self.assertNotContains(response, 'name="track_inventory"')
         self.assertNotContains(response, '<option value="BDT"')
+
+    def test_add_product_quick_add_controls_require_matching_create_permission(self):
+        self.grant(RESOURCE_MAP['product'], 'view', 'add')
+        url = reverse('inventory_pages:add-product')
+        self.assertNotContains(self.client.get(url), 'data-product-quick-add')
+
+        self.grant(RESOURCE_MAP['category'], 'add')
+        response = self.client.get(url)
+        self.assertContains(response, 'data-product-quick-add="quick-add-category"')
+        self.assertContains(response, f'action="{reverse("inventory:category-list")}"')
+        self.assertNotContains(response, 'data-product-quick-add="quick-add-brand"')
+
+        self.grant(RESOURCE_MAP['brand'], 'add')
+        response = self.client.get(url)
+        self.assertContains(response, 'data-product-quick-add="quick-add-brand"')
+        self.assertContains(response, f'action="{reverse("inventory:brand-list")}"')
+        html = response.content.decode()
+        for resource in ('brand', 'category'):
+            dialog = html.split(f'<dialog id="quick-add-{resource}"', 1)[1].split('</dialog>', 1)[0]
+            self.assertIn('name="csrfmiddlewaretoken"', dialog)
 
     def test_product_save_starts_disabled_until_options_api_loads(self):
         UnitOfMeasure.objects.all().delete()

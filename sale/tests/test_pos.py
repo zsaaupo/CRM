@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
 from time import sleep
@@ -109,10 +110,26 @@ class POSCheckoutTests(TestCase):
         self.assertEqual(PosSettings.objects.get().default_warehouse_id, branch.pk)
 
     def test_fractional_sale_promotion_discounts_card_and_cheque(self):
-        Product.objects.filter(pk=self.product.pk).update(promo_price=8)
+        today = timezone.localdate()
+        promotion_date = today - timedelta(days=1)
+        Product.objects.filter(pk=self.product.pk).update(
+            promo_price=8, promo_start_date=promotion_date, promo_end_date=promotion_date,
+        )
+        catalog_url = reverse('sale:pos-catalog')
+        active = self.client.get(catalog_url, {'warehouse': self.w.pk, 'date': promotion_date}).data['results'][0]
+        self.assertEqual((Decimal(active['price']), Decimal(active['regular_unit_price'])), (8, 10))
+        expired = self.client.get(catalog_url, {'warehouse': self.w.pk, 'date': today}).data['results'][0]
+        self.assertEqual(Decimal(expired['price']), 10)
+        self.assertNotIn('regular_unit_price', expired)
+        expired_quote = self.post('quote', {**self.cart, 'date': today.isoformat()})
+        self.assertNotIn('regular_unit_price', expired_quote.data['items'][0])
+
         bank = FinancialAccount.objects.create(name='Bank', type='bank', warehouse=self.w)
-        self.cart.update(items=[dict(product=self.product.pk, quantity='1.5', unit_discount='1')],
+        self.cart.update(date=promotion_date.isoformat(),
+                         items=[dict(product=self.product.pk, quantity='1.5', unit_discount='1')],
                          discount_type='percentage', discount=10, tax_rate=5, shipping='0.50')
+        quote_line = self.post('quote', self.cart).data['items'][0]
+        self.assertEqual((Decimal(quote_line['unit_price']), Decimal(quote_line['regular_unit_price'])), (8, 10))
         payload = self.payload([dict(method='card', amount='5.00', reference='terminal-01', account=bank.pk),
                                 dict(method='cheque', amount='5.42', reference='cheque-01', account=bank.pk)])
         response = self.post('checkout', payload)
@@ -120,9 +137,14 @@ class POSCheckoutTests(TestCase):
         receipt = response.data['receipt']
         self.assertEqual((receipt['subtotal'], receipt['discount'], receipt['tax'], receipt['total']),
                          ('10.50', '1.05', '0.47', '10.42'))
+        self.assertEqual((Decimal(receipt['items'][0]['unit_price']),
+                          Decimal(receipt['items'][0]['regular_unit_price'])), (8, 10))
         self.assertEqual([p['method'] for p in receipt['tenders']], ['card', 'cheque'])
         self.assertEqual(bank.transactions.first().balance_after, Decimal('10.42'))
         self.assertEqual(self.client.get(reverse('sale:pos-history'), {'warehouse': self.w.pk}).data['results'][0]['key'], self.key)
+        Product.objects.filter(pk=self.product.pk).update(promo_price=None, sale_price=12)
+        reprint = self.client.get(reverse('sale:pos-ticket', args=[self.key]))
+        self.assertEqual(reprint.data['receipt'], receipt)
 
     def test_park_resume_split_coupon_cash_change_return(self):
         coupon = Coupon.objects.create(code='POS', kind='flat', value=2, quantity=1, created_by=self.actor)
@@ -149,6 +171,61 @@ class POSCheckoutTests(TestCase):
         self.assertEqual(card.balance, 9)
         self.assertEqual(returned.refund_payments.get().amount, Decimal('.90'))
         self.assertEqual(sales_payment_totals(order)[2], Decimal('9.90'))
+
+    def test_combo_shares_component_stock_and_returns_the_original_recipe(self):
+        self.stock.quantity = 5
+        self.stock.save(update_fields=['quantity'])
+        juice = Product.objects.create(name='Juice', sku='JUICE', currency_id='BDT', unit=self.unit, status_id='active')
+        juice_stock = Stock.objects.create(warehouse=self.w, product=juice, quantity=2)
+        combo_type = ProductType.objects.get(uses_components=True)
+        recipe = [{'product': self.product.pk, 'quantity': '2'}, {'product': juice.pk, 'quantity': '1'}]
+        new_combo = dict(name='Lunch Deal', sku='LUNCH', product_type=combo_type.code, unit=self.unit.pk,
+                         currency='BDT', sale_price='20', status='active')
+        invalid = self.client.post(reverse('inventory:product-list'), {**new_combo, 'combo_components': [recipe[0]] * 2},
+                                   format='json')
+        self.assertEqual(invalid.status_code, 400, invalid.data)
+        self.assertFalse(Product.objects.filter(sku='LUNCH').exists())
+        created = self.client.post(reverse('inventory:product-list'), {**new_combo, 'combo_components': recipe}, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        combo_id = created.data['product']['id']
+        update_url = reverse('inventory:product-update', args=[combo_id])
+        catalog = self.client.get(reverse('sale:pos-catalog'), {'warehouse': self.w.pk, 'scan': 'LUNCH'})
+        self.assertEqual(catalog.data['results'][0]['available_combos'], 2)
+
+        self.cart['items'] = [dict(product=combo_id, quantity='0.5')]
+        self.assertEqual(self.post('quote', self.cart).status_code, 400)
+        self.cart['items'] = [dict(product=combo_id, quantity='2'), dict(product=self.product.pk, quantity='2')]
+        short = self.post('quote', self.cart)
+        self.assertEqual(short.status_code, 400, short.data)
+        self.assertIn(self.product.sku, str(short.data))
+
+        self.cart['items'][1]['quantity'] = '1'
+        payload = self.payload([dict(method='cash', amount='51.00', account=self.account.pk)])
+        edited = [dict(recipe[0], quantity='1'), recipe[1]]
+        self.assertEqual(self.client.patch(update_url, {'combo_components': edited}, format='json').status_code, 200)
+        self.assertEqual(self.post('checkout', payload).status_code, 409)
+        self.assertFalse(SalesOrder.objects.exists())
+
+        self.assertEqual(self.client.patch(update_url, {'combo_components': recipe}, format='json').status_code, 200)
+        completed = self.post('checkout', payload)
+        self.assertEqual(completed.status_code, 200, completed.data)
+        self.assertEqual(self.post('checkout', payload).data['order'], completed.data['order'])
+        self.assertEqual(completed.data['receipt']['items'][0]['components'][0]['quantity'], '2.000000')
+        self.stock.refresh_from_db()
+        juice_stock.refresh_from_db()
+        self.assertEqual((self.stock.quantity, juice_stock.quantity), (0, 0))
+        self.assertFalse(Stock.objects.filter(product_id=combo_id).exists())
+
+        self.assertEqual(self.client.patch(update_url, {'combo_components': edited}, format='json').status_code, 200)
+        order = SalesOrder.objects.get()
+        returned = SalesReturn.objects.create(sales_order=order)
+        SalesReturnItem.objects.create(sales_return=returned, sales_order_item=order.items.get(product_id=combo_id), quantity=1)
+        complete_return(self.actor, returned.pk)
+        self.stock.refresh_from_db()
+        juice_stock.refresh_from_db()
+        self.assertEqual((self.stock.quantity, juice_stock.quantity), (2, 1))
+        receipt = self.client.get(reverse('sale:pos-ticket', args=[self.key])).data['receipt']
+        self.assertEqual(receipt, completed.data['receipt'])
 
     def test_stock_failure_and_invalid_second_tender_roll_back(self):
         card = issue_card(dict(amount=Decimal('4'), expired_date=timezone.localdate()), self.actor)

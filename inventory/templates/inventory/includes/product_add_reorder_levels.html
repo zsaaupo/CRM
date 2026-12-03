@@ -1,0 +1,16 @@
+<details class="product-form-section" data-reorder-level-group>
+    <summary class="section-title">Reorder levels</summary>
+    <p class="section-description my-3">Set an alert threshold for each warehouse. Leave a row blank for no alert or enter 0 for an alert when stock runs out.</p>
+    <div class="product-add-reorder-list">
+        {% for warehouse in product_reorder_warehouses %}
+        <div class="product-add-reorder-row">
+            <label for="id_reorder_level_{{ warehouse.pk }}" class="form-label mb-0">{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}</label>
+            <div>
+                <input id="id_reorder_level_{{ warehouse.pk }}" type="number" min="0" max="999999999999.999999" step="0.000001" placeholder="No level set" class="form-input" data-reorder-warehouse-id="{{ warehouse.pk }}" aria-describedby="id_reorder_level_{{ warehouse.pk }}_error">
+                <p id="id_reorder_level_{{ warehouse.pk }}_error" data-error-for="reorder_levels.{{ warehouse.pk }}" class="form-error" hidden></p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <p data-error-for="reorder_levels" class="form-error" hidden></p>
+</details>

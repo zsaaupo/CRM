@@ -94,7 +94,7 @@ def save_product_reorder_levels(product, entries, user):
 def _scoped_product_reorder_levels(product_id, warehouse_id, scope):
     warehouse = get_object_or_404(WareHouse.objects.filter(is_active=True), pk=warehouse_id)
     check_warehouse(scope, warehouse.pk, hide=True)
-    product = get_object_or_404(Product.objects.regular_products(), pk=product_id)
+    product = get_object_or_404(Product.objects.regular_products().stock_products(), pk=product_id)
     return product.reorder_levels.filter(warehouse=warehouse)
 
 

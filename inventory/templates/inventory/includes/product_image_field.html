@@ -1,0 +1,19 @@
+<div class="user-form-full product-image-drop" data-product-image-drop>
+    <label for="id_image" class="form-label">Image <span class="ml-1 font-normal text-stone-400">Optional</span></label>
+    <input id="id_image" name="image" type="file" class="form-input" accept="image/*" aria-describedby="id_image_hint id_image_error">
+    <p id="id_image_hint" class="mt-2 text-xs text-stone-500">Choose an image or drop it here.</p>
+    <p data-image-status class="form-error" role="status"></p>
+    <p id="id_image_error" data-error-for="image" class="form-error" hidden></p>
+    <div class="mt-3" data-image-selection hidden>
+        <img data-image-preview alt="Selected product image" class="max-h-32 max-w-full rounded-lg">
+        <p data-image-filename class="mt-2 break-all text-sm"></p>
+        <button type="button" class="secondary-button mt-2" data-remove-image data-product-form-action>Remove selected image</button>
+    </div>
+    {% if inventory_mode == 'edit' %}
+    <div class="mt-3" data-current-image hidden>
+        <p class="form-label">Current image</p>
+        <img data-current-image-preview alt="Current product image" class="max-h-32 rounded-lg">
+        <p class="mt-2 text-xs text-stone-500">Choose a new image to replace it.</p>
+    </div>
+    {% endif %}
+</div>

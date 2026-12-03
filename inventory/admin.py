@@ -90,11 +90,17 @@ class ProductAdmin(CatalogAdmin):
     def get_queryset(self, request):
         return super().get_queryset(request).regular_products()
 
+    def save_model(self, request, obj, form, change):
+        if 'description' in form.changed_data:
+            obj.description_html = None
+        super().save_model(request, obj, form, change)
+
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
         if 'product_type' in form.base_fields:
             field = form.base_fields['product_type']
             field.queryset = field.queryset.exclude(code=RAW_MATERIAL_TYPE)
+            field.queryset = field.queryset.filter(uses_components=bool(obj and obj.product_type.uses_components))
         if 'supplier' in form.base_fields:
             current = obj.supplier_id if obj else None
             form.base_fields['supplier'].queryset = Party.all_objects.filter(

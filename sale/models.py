@@ -39,6 +39,8 @@ def validate_sales_product_line(line):
             return
         if product.product_type_id == RAW_MATERIAL_TYPE:
             raise ValidationError({'product': 'Choose a sellable product.'})
+        if product.product_type.uses_components and not getattr(line, 'pos_line', False):
+            raise ValidationError({'product': 'Sell combos through POS.'})
         if line.unit_id != product.unit_id:
             raise ValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
 
@@ -189,6 +191,20 @@ class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
     @property
     def total_discount(self):
         return Decimal(self.discount_amount) + Decimal(self.promotion_amount)
+
+
+class SalesOrderItemComponent(models.Model):
+    sale_item = models.ForeignKey(SalesOrderItem, on_delete=models.CASCADE, related_name='combo_components')
+    product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT)
+    unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
+
+    class Meta:
+        ordering = ['product_id']
+        constraints = [
+            models.UniqueConstraint(fields=['sale_item', 'product'], name='sale_combo_component_unique'),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name='sale_combo_component_positive'),
+        ]
 
 
 class Chalan(SalesTotals, TimeStampedModel):

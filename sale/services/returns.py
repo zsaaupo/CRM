@@ -17,8 +17,9 @@ from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 from warehouse.services import restock
 
-from ..models import SalesOrder, SalesReturn, SalesReturnItem
+from ..models import SalesOrder, SalesOrderItemComponent, SalesReturn, SalesReturnItem
 from ..permissions import RETURN_WRITE
+from .combos import sold_stock
 from .rewards import reverse_rewards
 
 
@@ -65,7 +66,8 @@ def returned_quantities(order, exclude_return=None):
 def validate_items(order, quantities, products=None, *, previous=None):
     if not quantities:
         raise ValidationError({'items': 'Add at least one return quantity.'})
-    sold = {line.pk: line for line in order.items.select_related('product').filter(pk__in=quantities)}
+    sold = {line.pk: line for line in order.items.select_related('product__product_type')
+            .filter(pk__in=quantities).prefetch_related('combo_components')}
     returned = returned_quantities(order) if previous is None else previous
     for pk, quantity in quantities.items():
         line = sold.get(pk)
@@ -79,6 +81,8 @@ def validate_items(order, quantities, products=None, *, previous=None):
         remaining = line.quantity - returned[pk]
         if not quantity.is_finite() or quantity <= 0 or quantity > remaining:
             raise ValidationError({'items': f'Line {line.line_number}: enter a positive quantity up to {max(remaining, 0)}.'})
+        if product.product_type.uses_components and quantity != quantity.to_integral_value():
+            raise ValidationError({'items': f'Line {line.line_number}: enter a whole number of combos.'})
     return sold
 
 
@@ -217,13 +221,15 @@ def complete_return(user, pk):
             if record.return_date < order.order_date:
                 raise ValidationError({'return_date': 'The return date cannot be before the sales order date.'})
             quantities = dict(record.items.values_list('sales_order_item_id', 'quantity'))
-            product_ids = order.items.filter(pk__in=quantities).values_list('product_id', flat=True)
-            products = {product.pk: product for product in Product.objects.select_for_update().filter(
-                pk__in=product_ids).order_by('pk')}
+            product_ids = set(order.items.filter(pk__in=quantities).values_list('product_id', flat=True))
+            product_ids.update(SalesOrderItemComponent.objects.filter(sale_item_id__in=quantities,
+                               sale_item__sales_order=order).values_list('product_id', flat=True))
+            products = {product.pk: product for product in Product.objects.select_related('product_type')
+                        .select_for_update(of=('self',)).filter(pk__in=product_ids).order_by('pk')}
             previous = returned_quantities(order, exclude_return=pk)
             sold = validate_items(order, quantities, products=products, previous=previous)
             stock_quantities = sum_returned_quantities(
-                (sold[line_id].product_id, quantity) for line_id, quantity in quantities.items()
+                stock for line_id, quantity in quantities.items() for stock in sold_stock(sold[line_id], quantity, products)
             )
             refund_amount = return_refund_amount(order, quantities, previous)
             require_confirmed_gateway_refund(record, refund_amount)

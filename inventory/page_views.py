@@ -1,6 +1,7 @@
 from django.core.exceptions import ImproperlyConfigured
 from django.conf import settings
 from django.urls import reverse
+from django.utils.safestring import mark_safe
 from rest_framework.exceptions import PermissionDenied
 
 from account.page_views import ProtectedAccountPageView
@@ -13,6 +14,8 @@ from warehouse.scope import scoped_queryset, warehouse_scope
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS
 from .catalog import RESOURCE_MAP
 from .custom_fields import visible_definitions
+from .models import Product
+from .product_descriptions import render_description
 
 
 class InventoryPageView(ProtectedAccountPageView):
@@ -87,6 +90,8 @@ class ProductReorderLevelsMixin:
         required = PRODUCT_REORDER_ADD_PERMISSIONS if self.mode == 'add' else PRODUCT_ALERT_PERMISSIONS
         if self.resource_key != 'product' or not has_role_permissions(user, required):
             return context
+        if self.mode != 'add' and Product.objects.filter(pk=self.kwargs['pk'], product_type__uses_components=True).exists():
+            return context
         try:
             scope = warehouse_scope(user)
         except PermissionDenied:
@@ -110,9 +115,12 @@ class ProductDetailPageView(ProductReorderLevelsMixin, InventoryPageView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        description = (Product.objects.regular_products().filter(pk=self.kwargs['pk'])
+                       .values_list('description', 'description_html').first())
         context.update({
             'page_label': 'Product details',
             'detail_api_url': reverse('inventory:product-detail', args=[self.kwargs['pk']]),
+            'product_description_html': mark_safe(render_description(*description)) if description else '',
         })
         if self.request.user.has_perm('inventory.change_product'):
             context['edit_url'] = reverse('inventory_pages:edit-product', args=[self.kwargs['pk']])
@@ -140,6 +148,7 @@ class InventoryAddPageView(ProductReorderLevelsMixin, InventoryPageView):
         if self.resource_key == 'product':
             fields = list(visible_definitions(self.request.user))
             context['product_custom_fields'] = fields
+            context['tinymce_license_key'] = settings.TINYMCE_LICENSE_KEY
             if self.mode == 'add':
                 context['product_custom_defaults'] = {
                     field.key: field.default_value for field in fields if field.default_value is not None

@@ -1,4 +1,5 @@
 import { APIError, getJSON, postJSON, postFormData, patchJSON, patchFormData } from "../../js/api.js";
+import { connectComboEditor } from "./product_combo.js";
 
 const form = document.querySelector("[data-catalog-form]");
 if (form) {
@@ -24,9 +25,16 @@ if (form) {
     const loadedTimes = new Map();
     const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
     const retry = form.querySelector("[data-catalog-load-retry]");
+    const generateCode = form.querySelector("[data-generate-code]");
+    const productActions = [...form.querySelectorAll("[data-product-form-action]")];
+    const savedProduct = document.querySelector("[data-product-saved]");
+    const descriptionInput = form.querySelector("[data-product-description-editor]");
+    const comboEditor = connectComboEditor(form);
     let ready = !form.dataset.optionsUrl && !form.dataset.detailUrl;
     let loading = false;
     let readOnly = false;
+    let generatingCode = false;
+    let loadedDescription;
     const paymentAccount = form.elements.namedItem("payment_account");
     const warehouse = form.elements.namedItem("warehouse");
 
@@ -40,10 +48,18 @@ if (form) {
 
     if (paymentAccount && warehouse) warehouse.addEventListener("change", filterPaymentAccounts);
 
+    function descriptionEditor() {
+        const editor = descriptionInput && window.tinymce?.get(descriptionInput.id);
+        return editor?.initialized ? editor : null;
+    }
+
     function setDisabled(disabled) {
-        for (const input of [...controls, ...checkboxGroups, ...reorderInputs, ...customInputs, submit]) {
+        for (const input of [...controls, ...checkboxGroups, ...reorderInputs, ...customInputs, ...productActions, submit]) {
             input.disabled = disabled || readOnly || input.dataset.locked === "true";
         }
+        if (generateCode) generateCode.disabled = disabled || generatingCode;
+        descriptionEditor()?.options.set("disabled", disabled || readOnly);
+        comboEditor?.setDisabled(disabled || readOnly);
     }
 
     function fillCustomFields(values) {
@@ -93,6 +109,7 @@ if (form) {
                         const option = document.createElement("option");
                         option.value = String(record.value);
                         option.textContent = record.label;
+                        if (record.uses_components) option.dataset.usesComponents = "true";
                         if (select === paymentAccount && record.warehouse != null) option.dataset.warehouse = String(record.warehouse);
                         select.append(option);
                     }
@@ -125,6 +142,7 @@ if (form) {
                     else if (input.getAttribute("type") === "month") input.value = (record[input.name] ?? "").slice(0, 7);
                     else input.value = input.dataset.jsonField ? JSON.stringify(record[input.name] ?? {}) : record[input.name] ?? "";
                 }
+                loadedDescription = descriptionInput?.value;
                 for (const group of checkboxGroups) {
                     const values = record[group.dataset.numberCheckboxGroup];
                     for (const input of group.querySelectorAll('input[type="checkbox"]')) {
@@ -137,6 +155,7 @@ if (form) {
                     form.querySelector("[data-current-image]").hidden = false;
                 }
             }
+            comboEditor?.load(options.combo_components, record?.combo_components);
             fillCustomFields(record?.custom_values ?? (customDefaults ? JSON.parse(customDefaults.textContent) : {}));
             filterPaymentAccounts();
             ready = true;
@@ -158,7 +177,9 @@ if (form) {
     if (!ready) initialize();
 
     function fieldError(name, message) {
+        if (name.startsWith("combo_components.")) name = "combo_components";
         const input = customFields.get(name)?.inputs[0] || form.elements.namedItem(name)
+            || (name === "combo_components" ? form.querySelector("[data-combo-search]") : null)
             || checkboxGroups.find(group => group.dataset.numberCheckboxGroup === name)
             || (name === "reorder_levels" ? (reorderInputs[0] || reorderGroup)
                 : name.startsWith("reorder_levels.")
@@ -169,8 +190,34 @@ if (form) {
         input.setAttribute("aria-invalid", "true");
         box.textContent = Array.isArray(message) ? message.join(input.type === "file" ? "\n" : " ") : String(message);
         box.hidden = false;
+        for (let section = box.closest("details"); section; section = section.parentElement.closest("details")) {
+            section.open = true;
+        }
         return true;
     }
+
+    generateCode?.addEventListener("click", async () => {
+        const input = document.getElementById(generateCode.getAttribute("aria-controls"));
+        const previous = input.value;
+        generatingCode = generateCode.disabled = true;
+        generateCode.textContent = "Generating…";
+        try {
+            const result = await postJSON(generateCode.dataset.generatorUrl, { purpose: generateCode.dataset.generateCode }, csrf);
+            if (input.value === previous && !input.disabled) {
+                input.value = result.code;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+        } catch (error) {
+            if (input.value === previous && !input.disabled) {
+                fieldError(input.name, error.message || "Could not generate a code. Try again.");
+                input.focus();
+            }
+        } finally {
+            generatingCode = false;
+            generateCode.disabled = input.disabled;
+            generateCode.textContent = "Generate";
+        }
+    });
 
     form.addEventListener("input", (event) => {
         const custom = event.target.closest("[data-product-custom-field]");
@@ -196,12 +243,19 @@ if (form) {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!ready || form.dataset.busy === "true" || submit.disabled) return;
+        const editor = descriptionEditor();
+        const isPatch = form.dataset.method === "PATCH";
+        const descriptionChanged = editor ? editor.isDirty() : descriptionInput?.value !== loadedDescription;
+        if (editor && (!isPatch || descriptionChanged)) descriptionInput.value = editor.getContent();
         status.hidden = true;
         for (const box of form.querySelectorAll("[data-error-for]")) box.hidden = true;
         let invalid = null;
         const payload = {};
+        const isCombo = comboEditor?.active();
         for (const input of controls) {
             input.removeAttribute("aria-invalid");
+            if (isCombo && ["variant_of", "is_in_house_production"].includes(input.name)) continue;
+            if (input === descriptionInput && isPatch && !descriptionChanged) continue;
             if (loadedTimes.get(input) === input.value) continue;
             if (!input.checkValidity()) {
                 fieldError(input.name, input.validationMessage);
@@ -252,7 +306,15 @@ if (form) {
                 payload.custom_values[key] = value;
             }
         }
-        if (reorderInputs.length) {
+        if (isCombo) {
+            payload.combo_components = comboEditor.values();
+            const invalidComponent = comboEditor.invalid();
+            if (!payload.combo_components.length || invalidComponent) {
+                fieldError("combo_components", invalidComponent?.validationMessage || "Add at least one component.");
+                invalid ??= invalidComponent || form.querySelector("[data-combo-search]");
+            }
+        }
+        if (reorderInputs.length && !isCombo) {
             const reorderLevels = [];
             for (const input of reorderInputs) {
                 input.removeAttribute("aria-invalid");
@@ -278,7 +340,6 @@ if (form) {
             return;
         }
         const fileInputs = controls.filter((input) => input.type === "file");
-        const isPatch = form.dataset.method === "PATCH";
         const multipart = fileInputs.some((input) => input.files[0]) || (!isPatch && fileInputs.length > 0);
         let data = payload;
         if (multipart) {
@@ -295,11 +356,22 @@ if (form) {
         setDisabled(true);
         label.textContent = "Saving...";
         spinner.hidden = false;
+        let errorFocus;
         try {
+            let result;
             if (isPatch && multipart) await patchFormData(form.action, data, csrf);
             else if (isPatch) await patchJSON(form.action, payload, csrf);
-            else if (multipart) await postFormData(form.action, data, csrf);
-            else await postJSON(form.action, payload, csrf);
+            else if (multipart) result = await postFormData(form.action, data, csrf);
+            else result = await postJSON(form.action, payload, csrf);
+            ready = false;
+            if (savedProduct && result?.product && !isCombo) {
+                const { name, sku } = result.product;
+                savedProduct.querySelector("[data-saved-product]").textContent = `${name} · ${sku}`;
+                form.hidden = true;
+                savedProduct.hidden = false;
+                savedProduct.querySelector("[data-product-saved-heading]").focus();
+                return;
+            }
             status.dataset.tone = "success";
             status.textContent = "Saved. Opening the list...";
             status.hidden = false;
@@ -321,13 +393,14 @@ if (form) {
                 ? "Your session or permissions have changed. Refresh this page and try again."
                 : general.join(" ") || "Could not save. Check the highlighted fields and try again.";
             status.hidden = false;
-            (form.querySelector('[aria-invalid="true"]') || status).focus();
+            errorFocus = form.querySelector('[aria-invalid="true"]') || status;
         } finally {
             form.dataset.busy = "false";
             form.setAttribute("aria-busy", "false");
-            setDisabled(false);
+            setDisabled(!ready);
             label.textContent = originalLabel;
             spinner.hidden = true;
+            if (errorFocus) (errorFocus.disabled ? status : errorFocus).focus();
         }
     });
 }

@@ -42,12 +42,14 @@ def lock_editable_adjustment(adjustment_id, scope):
 
 def adjustment_changes(items):
     product_ids = {item.product_id for item in items}
-    products = {product.pk: product for product in Product.objects.select_for_update().filter(
+    products = {product.pk: product for product in Product.objects.stock_products().select_for_update().filter(
         pk__in=product_ids,
     ).order_by('pk')}
     changes = defaultdict(Decimal)
     for item in items:
-        product = products[item.product_id]
+        product = products.get(item.product_id)
+        if product is None:
+            raise ValidationError({'items': 'Adjust the stock of the individual combo components.'})
         if item.unit_id != product.unit_id:
             raise ValidationError({'items': f'The unit for {product.sku} changed. Save the draft with the current product unit.'})
         if not item.quantity.is_finite() or item.quantity <= 0:
@@ -130,7 +132,7 @@ def delete_stock_adjustment(pk, actor, check_permissions_fn):
 
 def adjustment_form_options(scope):
     warehouses = scoped_queryset(WareHouse.objects.filter(is_active=True), scope, 'pk')
-    products = Product.objects.select_related('unit').order_by('name', 'pk')
+    products = Product.objects.stock_products().select_related('unit').order_by('name', 'pk')
     return {
         'warehouse': [{'value': row.pk, 'label': str(row)} for row in warehouses.order_by('name', 'pk')],
         'product': [{'value': row.pk, 'label': str(row), 'unit_label': str(row.unit)} for row in products],

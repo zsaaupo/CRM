@@ -1,0 +1,23 @@
+<dialog id="quick-add-{{ resource }}" class="role-dialog" aria-labelledby="quick-add-{{ resource }}-heading">
+    <form method="post" action="{{ action }}" data-quick-add-form="{{ resource }}">
+        {% csrf_token %}
+        <h2 class="section-title mb-4" id="quick-add-{{ resource }}-heading">Add {{ resource }}</h2>
+        <p class="form-error" data-quick-add-error role="alert" hidden></p>
+        <div class="mt-4">
+            <label for="quick-{{ resource }}-name" class="form-label">Name</label>
+            <input id="quick-{{ resource }}-name" name="name" class="form-input" required maxlength="150" aria-describedby="quick-{{ resource }}-name-error" autofocus>
+            <p id="quick-{{ resource }}-name-error" class="form-error" data-quick-field-error="name" hidden></p>
+        </div>
+        {% if resource == 'category' %}
+        <div class="mt-4">
+            <label for="quick-category-code" class="form-label">Code</label>
+            <input id="quick-category-code" name="code" class="form-input" required maxlength="40" aria-describedby="quick-category-code-error">
+            <p id="quick-category-code-error" class="form-error" data-quick-field-error="code" hidden></p>
+        </div>
+        {% endif %}
+        <div class="user-form-actions">
+            <button type="button" class="secondary-button" data-quick-add-cancel>Cancel</button>
+            <button type="submit" class="primary-button compact-primary">Add {{ resource }}</button>
+        </div>
+    </form>
+</dialog>

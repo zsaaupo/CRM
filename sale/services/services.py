@@ -24,6 +24,7 @@ from warehouse.services import deduct_stock
 
 from ..models import Chalan, PackingSlip, SalesOrder, SalesOrderItem, SalesQuotation, SalesQuotationItem, quotation_valid_until
 from ..permissions import ACTION_PERMISSIONS, QUOTE_ADD
+from .combos import sold_stock
 from .promotions import reprice_order_discounts
 from .rewards import award_rewards
 
@@ -86,7 +87,7 @@ def sales_product_options(*, include_unit_name=True):
          'currency': row.currency_id, 'sale_price': str(row.sale_price),
          'minimum_sale_price': str(row.minimum_sale_price) if row.minimum_sale_price is not None else None,
          'tax_rate': str(row.product_tax)}
-        for row in Product.objects.regular_products().select_related('unit').order_by('name', 'pk')
+        for row in Product.objects.regular_products().stock_products().select_related('unit').order_by('name', 'pk')
     ]
 
 
@@ -321,11 +322,13 @@ def complete_sale(actor, sale_id, *, settle=None):
             warehouse = WareHouse.objects.select_for_update().filter(pk=order.warehouse_id).first()
             if warehouse is None or not warehouse.is_active:
                 raise ValidationError({'warehouse': 'Choose an active warehouse.'})
-            items = list(order.items.order_by('line_number', 'pk'))
+            items = list(order.items.order_by('line_number', 'pk').prefetch_related('combo_components'))
             if not items:
                 raise ValidationError({'items': 'Add at least one sale item before completing.'})
-            products = {product.pk: product for product in Product.objects.select_for_update().filter(
-                pk__in={item.product_id for item in items}).order_by('pk')}
+            product_ids = {item.product_id for item in items}
+            product_ids.update(part.product_id for item in items for part in item.combo_components.all())
+            products = {product.pk: product for product in Product.objects.select_related('product_type')
+                        .select_for_update(of=('self',)).filter(pk__in=product_ids).order_by('pk')}
             quantities = defaultdict(Decimal)
             for item in items:
                 product = products.get(item.product_id)
@@ -333,7 +336,8 @@ def complete_sale(actor, sale_id, *, settle=None):
                     raise ValidationError({'items': f'Line {item.line_number}: the sale unit must match the product unit.'})
                 if item.quantity <= 0:
                     raise ValidationError({'items': 'Sale quantities must be positive.'})
-                quantities[item.product_id] += item.quantity
+                for product_id, quantity in sold_stock(item, item.quantity, products):
+                    quantities[product_id] += quantity
             deduct_stock(warehouse, quantities, products, actor, now)
             reprice_order_discounts(order, items)
             if settle is None:

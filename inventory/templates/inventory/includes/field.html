@@ -6,9 +6,19 @@
     {% if field_type == 'textarea' %}
     <textarea id="id_{{ name }}" name="{{ name }}" rows="3" class="form-input" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if json_field %} data-json-field="true"{% endif %}>{{ value }}</textarea>
     {% elif field_type == 'select' %}
+    {% if quick_add_dialog %}<div class="flex items-center gap-2">{% endif %}
     <select id="id_{{ name }}" name="{{ name }}" class="form-input" data-options-field="{{ name }}" data-default="{{ value }}" data-label="{{ label }}" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if required %} required{% else %} data-nullable-field="true"{% endif %}{% if locked %} disabled data-locked="true"{% endif %}><option value="">Loading options...</option></select>
+    {% if quick_add_dialog %}
+        <button type="button" class="secondary-button" data-product-quick-add="{{ quick_add_dialog }}" data-product-form-action aria-haspopup="dialog" aria-controls="{{ quick_add_dialog }}" aria-label="Add {{ label|lower }}" title="Add {{ label|lower }}" disabled>+</button>
+    </div>
+    {% endif %}
     {% else %}
+    {% if code_purpose %}<div class="flex items-center gap-2">{% endif %}
     <input id="id_{{ name }}" name="{{ name }}" type="{{ field_type|default:'text' }}" class="form-input" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if nullable_field %} data-nullable-field="true"{% endif %}{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if field_type == 'file' %} accept="image/*"{% else %} value="{{ value }}"{% endif %}{% if field_type == 'number' %} min="{{ minimum|default:'0' }}" step="{{ step|default:'0.0001' }}"{% if maximum %} max="{{ maximum }}"{% endif %}{% elif step %} step="{{ step }}"{% endif %}{% if locked %} disabled{% endif %}>
+    {% if code_purpose %}
+        <button type="button" class="secondary-button" data-generate-code="{{ code_purpose }}" data-generator-url="{% url 'common:generate-code' %}" aria-controls="id_{{ name }}" aria-label="Generate {{ label }}" disabled>Generate</button>
+    </div>
+    {% endif %}
     {% endif %}
     {% endif %}
     <p id="id_{{ name }}_hint" class="mt-2 text-xs leading-5 text-stone-500">{{ hint }}</p>

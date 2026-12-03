@@ -6,6 +6,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower, Trim
 from common.models import ProductStatus, TimeStampedModel
+from .product_descriptions import HTMLField
 
 
 RAW_MATERIAL_TYPE = 'raw-material'
@@ -14,6 +15,9 @@ RAW_MATERIAL_TYPE = 'raw-material'
 class ProductQuerySet(models.QuerySet):
     def regular_products(self):
         return self.exclude(product_type_id=RAW_MATERIAL_TYPE)
+
+    def stock_products(self):
+        return self.filter(product_type__uses_components=False)
 
 
 class ProductCategory(TimeStampedModel):
@@ -93,6 +97,7 @@ class ProductType(TimeStampedModel):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    uses_components = models.BooleanField(default=False, editable=False)
 
     class Meta:
         ordering = ['name', 'pk']
@@ -144,6 +149,7 @@ class Product(TimeStampedModel):
                                  related_name='supplied_products')
     variant_of = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='variants')
     description = models.TextField(blank=True)
+    description_html = HTMLField(blank=True, null=True)
     image = models.ImageField(upload_to='products_image/', blank=True)
     manufacturer = models.CharField(max_length=150, blank=True)
     manufacturer_part_number = models.CharField(max_length=100, blank=True)
@@ -203,6 +209,21 @@ class Product(TimeStampedModel):
     def has_active_promo(self, date):
         from .services.services import product_is_promo_active
         return product_is_promo_active(self, date)
+
+
+class ProductComponent(models.Model):
+    combo = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='components')
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name='combo_memberships')
+    unit = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
+
+    class Meta:
+        ordering = ['product_id']
+        constraints = [
+            models.UniqueConstraint(fields=['combo', 'product'], name='inventory_combo_component_unique'),
+            models.CheckConstraint(condition=~Q(combo=F('product')), name='inventory_combo_component_distinct'),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name='inventory_combo_component_positive'),
+        ]
 
 
 class ProductCustomField(TimeStampedModel):

@@ -10,7 +10,9 @@ from common.services.reorder import parse_product_reorder_levels, save_product_r
 from people.models import Party
 from .custom_fields import display_value, normalize_value, save_values, visible_definitions
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
+from .services.combos import replace_components, validate_components
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
+from .product_descriptions import clean_description_html, plain_description, render_description
 
 
 class ProductCategorySerializer(CatalogSerializer):
@@ -43,8 +45,8 @@ class ProductLookupSerializer(ImmutableCodeMixin, CatalogSerializer):
 class ProductTypeSerializer(ProductLookupSerializer):
     class Meta:
         model = ProductType
-        fields = ['id', 'code', 'name', 'description', 'is_active', *AUDIT_FIELDS[1:]]
-        read_only_fields = AUDIT_FIELDS
+        fields = ['id', 'code', 'name', 'description', 'is_active', 'uses_components', *AUDIT_FIELDS[1:]]
+        read_only_fields = [*AUDIT_FIELDS, 'uses_components']
 
 
 class StatusSerializer(ProductLookupSerializer):
@@ -68,6 +70,11 @@ class CurrencySerializer(ProductLookupSerializer):
         read_only_fields = AUDIT_FIELDS
 
 
+class ComponentInput(serializers.Serializer):
+    product = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+
+
 class ProductSerializer(CatalogSerializer):
     currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
     product_type = serializers.SlugRelatedField(slug_field='code', queryset=ProductType.objects.all(), required=False)
@@ -75,6 +82,8 @@ class ProductSerializer(CatalogSerializer):
     image = serializers.ImageField(required=False, allow_null=True)
     supplier = serializers.PrimaryKeyRelatedField(queryset=Party.all_objects.all(), required=False, allow_null=True)
     custom_values = serializers.JSONField(write_only=True, required=False)
+    description_html = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
+    combo_components = serializers.JSONField(write_only=True, required=False)
 
     def validate_product_type(self, value):
         if value.code == RAW_MATERIAL_TYPE:
@@ -82,10 +91,36 @@ class ProductSerializer(CatalogSerializer):
         return value
 
     def validate(self, attrs):
+        raw_components = attrs.pop('combo_components', serializers.empty)
         submitted = attrs.pop('custom_values', {})
         if not isinstance(submitted, dict):
             raise serializers.ValidationError({'custom_values': 'Send custom fields as a JSON object.'})
+        html = attrs.get('description_html')
+        if html is not None:
+            html = clean_description_html(html)
+            attrs['description_html'] = html
+            attrs['description'] = plain_description(html)
+        elif (self.instance and self.instance.description_html is not None and 'description' in attrs
+              and attrs['description'] != self.instance.description):
+            attrs['description_html'] = None
         attrs = super().validate(attrs)
+        product_type = attrs.get('product_type') or (self.instance.product_type if self.instance else None)
+        is_combo = bool(product_type and product_type.uses_components)
+        if is_combo:
+            currency_id = attrs['currency'].code if 'currency' in attrs else self.instance.currency_id
+            if currency_id != settings.INVENTORY_BASE_CURRENCY:
+                raise serializers.ValidationError({'currency': 'Use the base currency for a POS combo.'})
+            if raw_components is serializers.empty:
+                if not self.instance or not self.instance.components.exists():
+                    raise serializers.ValidationError({'combo_components': 'Add at least one component.'})
+            else:
+                components = ComponentInput(data=raw_components, many=True, max_length=100)
+                if not components.is_valid():
+                    raise serializers.ValidationError({'combo_components': components.errors})
+                validate_components(components.validated_data, self.instance)
+                attrs['combo_components'] = components.validated_data
+        elif raw_components is not serializers.empty and raw_components:
+            raise serializers.ValidationError({'combo_components': 'Choose a component-stock product type first.'})
         user = getattr(self.context.get('request'), 'user', None)
         fields = {field.key: field for field in visible_definitions(user)}
         errors = {key: 'Unknown or unavailable custom field.' for key in submitted.keys() - fields.keys()}
@@ -117,13 +152,19 @@ class ProductSerializer(CatalogSerializer):
 
     def create(self, validated_data):
         values = validated_data.pop('custom_values', {})
+        components = validated_data.pop('combo_components', None)
         product = super().create(validated_data)
+        if components is not None:
+            replace_components(product, components)
         save_values(product, values)
         return product
 
     def update(self, instance, validated_data):
         values = validated_data.pop('custom_values', {})
+        components = validated_data.pop('combo_components', None)
         product = super().update(instance, validated_data)
+        if components is not None:
+            replace_components(product, components)
         save_values(product, values)
         return product
 
@@ -131,8 +172,8 @@ class ProductSerializer(CatalogSerializer):
         model = Product
         fields = [
             'id', 'public_id', 'sku', 'name', 'barcode', 'product_type', 'status',
-            'category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'image',
-            'manufacturer', 'manufacturer_part_number', 'attributes', 'custom_values', 'currency',
+            'category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'description_html', 'image',
+            'manufacturer', 'manufacturer_part_number', 'attributes', 'custom_values', 'currency', 'combo_components',
             'cost_price', 'sale_price', 'promo_price', 'promo_start_date', 'promo_end_date',
             'minimum_sale_price', 'Whole_sale_price',
             'product_tax', 'is_returnable', 'is_featured', 'is_in_house_production', *AUDIT_FIELDS[1:],
@@ -150,6 +191,8 @@ class ProductCreateSerializer(ProductSerializer):
         raw_levels = attrs.pop('reorder_levels', serializers.empty)
         attrs = super().validate(attrs)
         if raw_levels is not serializers.empty:
+            if raw_levels and attrs.get('product_type') and attrs['product_type'].uses_components:
+                raise serializers.ValidationError({'reorder_levels': 'Set reorder levels on the combo components.'})
             attrs['reorder_levels'] = parse_product_reorder_levels(raw_levels, self.context['request'].user)
         return attrs
 
@@ -174,6 +217,13 @@ class ProductDetailSerializer(ProductSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        data['description_html'] = render_description(instance.description, instance.description_html)
+        if instance.product_type.uses_components:
+            data['combo_components'] = [
+                {'product': row.product_id, 'name': row.product.name, 'sku': row.product.sku,
+                 'unit': row.unit.code, 'quantity': str(row.quantity), 'cost': str(row.product.cost_price)}
+                for row in instance.components.select_related('product', 'unit')
+            ]
         user = getattr(self.context.get('request'), 'user', None)
         if user is None:
             return data

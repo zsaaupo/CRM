@@ -21,8 +21,9 @@ from people.models import Party
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 
-from ..models import Coupon, GiftCard, PosSettings, PosTable, POSTicket, SalesOrder, SalesOrderItem
+from ..models import Coupon, GiftCard, PosSettings, PosTable, POSTicket, SalesOrder, SalesOrderItem, SalesOrderItemComponent
 from ..permissions import POS_PERMS
+from .combos import available_catalog, catalog_combo_counts, check_cart_stock, priced_recipes
 from .instruments import CENT, Kind, consume_coupon, coupon_discount, move_card
 from .promotions import apply_promotions
 from .services import SaleBusy, complete_sale
@@ -48,8 +49,26 @@ def products():
                                                      status_id='active', status__is_active=True)
 
 
+def unit_pricing(product, date):
+    if product.has_active_promo(date):
+        return product.promo_price, product.sale_price
+    return product.sale_price, None
+
+
 def price(product, date):
-    return product.promo_price if product.has_active_promo(date) else product.sale_price
+    unit_price, _ = unit_pricing(product, date)
+    return unit_price
+
+
+def catalog_product(product, date):
+    unit_price, regular_unit_price = unit_pricing(product, date)
+    result = {
+        'id': product.pk, 'name': product.name, 'sku': product.sku, 'unit': product.unit.code,
+        'price': str(unit_price), 'image': product.image.url if product.image else '',
+    }
+    if regular_unit_price is not None:
+        result['regular_unit_price'] = str(regular_unit_price)
+    return result
 
 
 def warehouse_for(scope, pk):
@@ -61,7 +80,7 @@ def warehouse_for(scope, pk):
 
 def pos_catalog(scope, warehouse_id, date, *, scan='', search='', category=None, brand=None, featured=False, page_number=None):
     warehouse = warehouse_for(scope, warehouse_id)
-    rows = products().filter(stocks__warehouse=warehouse, stocks__quantity__gt=0).select_related('unit')
+    rows = available_catalog(products(), warehouse).select_related('unit', 'product_type')
     if scan:
         exact = rows.filter(barcode=scan)
         rows = exact if exact.exists() else rows.filter(sku__iexact=scan)
@@ -74,12 +93,14 @@ def pos_catalog(scope, warehouse_id, date, *, scan='', search='', category=None,
         if featured:
             rows = rows.filter(is_featured=True)
     page = Paginator(rows.order_by('name', 'pk'), 24).get_page(page_number)
+    current = list(page)
+    combo_counts = catalog_combo_counts(current, warehouse)
+    results = [catalog_product(product, date) for product in current]
+    for result in results:
+        if result['id'] in combo_counts:
+            result['available_combos'] = combo_counts[result['id']]
     return {
-        'results': [
-            {'id': r.pk, 'name': r.name, 'sku': r.sku, 'unit': r.unit.code, 'price': str(price(r, date)),
-             'image': r.image.url if r.image else ''}
-            for r in page
-        ],
+        'results': results,
         'page': page.number,
         'pages': page.paginator.num_pages,
     }
@@ -132,7 +153,7 @@ def cancel_pos_ticket(user, key, revision):
         raise SaleBusy('Draft changed. Reload recent transactions.')
 
 
-def price_cart(cart, scope, *, lock=False, reserved_table_name=None):
+def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_stock=False):
     warehouse = warehouse_for(scope, cart['warehouse'])
     table_name = reserved_table_name
     if cart.get('table') and table_name is None:
@@ -149,14 +170,20 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None):
         customer = (customers.select_for_update() if lock else customers).first()
         if customer is None:
             raise ValidationError('Choose an active customer.')
-    catalog = products().filter(pk__in=[row['product'] for row in cart['items']]).order_by('pk')
-    indexed = {p.pk: p for p in (catalog.select_for_update() if lock else catalog)}
+    catalog = products().filter(pk__in=[row['product'] for row in cart['items']]).select_related('product_type').order_by('pk')
+    indexed = {p.pk: p for p in (catalog.select_for_update(of=('self',)) if lock else catalog)}
+    recipes = priced_recipes(indexed.values())
     lines = []
+    regular_prices = {}
     for number, row in enumerate(cart['items'], 1):
         product = indexed.get(row['product'])
         if product is None:
             raise ValidationError('A product is no longer available in the POS catalog.')
-        unit_price = price(product, cart['date'])
+        if product.pk in recipes and row['quantity'] != row['quantity'].to_integral_value():
+            raise ValidationError({'items': f'Enter a whole number of combos for {product.sku}.'})
+        unit_price, regular_unit_price = unit_pricing(product, cart['date'])
+        if regular_unit_price is not None:
+            regular_prices[product.pk] = str(regular_unit_price)
         if row['unit_discount'] > unit_price:
             raise ValidationError(f'Discount exceeds the price of {product.sku}.')
         line = SalesOrderItem(line_number=number, product=product, unit_id=product.unit_id, description=product.name,
@@ -204,6 +231,10 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None):
                             tax=line_tax, tax_rate=line.tax_rate, total=total))
         if line.discount_rule_id:
             details[-1].update(promotion_rule=line.discount_rule_id, promotion=line.promotion_amount)
+        if line.product_id in recipes:
+            details[-1]['components'] = recipes[line.product_id]
+    if recipes or require_stock:
+        check_cart_stock(warehouse, details)
     total = sum((row['total'] for row in details), cart['shipping'])
     if total > MAX_AMOUNT:
         raise ValidationError('Sale exceeds the supported amount.')
@@ -213,6 +244,10 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None):
     if promotion:
         summary['promotion'] = str(money(promotion))
     summary['quote'] = digest([cart, summary])
+    # Display metadata must not invalidate quotes already attached to online payments.
+    for item in summary['items']:
+        if item['product'] in regular_prices:
+            item['regular_unit_price'] = regular_prices[item['product']]
     if table_name is not None:
         summary['table'] = table_name
     return warehouse, customer, lines, summary
@@ -288,10 +323,18 @@ def save_ticket(actor, data, *, checkout=False, gateway_attempt=None):
         order = SalesOrder.objects.create(customer=customer, warehouse=warehouse, order_date=cart['date'],
                                           currency_id=settings.INVENTORY_BASE_CURRENCY, exchange_rate=1,
                                           shipping_cost=cart['shipping'], **audit)
-        for line in lines:
+        component_snapshots = []
+        for line, item in zip(lines, summary['items'], strict=True):
             line.sales_order = order
             line.create_by = line.modified_by = actor.get_username()
             line.save()
+            component_snapshots.extend(
+                SalesOrderItemComponent(sale_item=line, product_id=part['product'], unit_id=part['unit'],
+                                        quantity=Decimal(part['quantity']))
+                for part in item.get('components', [])
+            )
+        if component_snapshots:
+            SalesOrderItemComponent.objects.bulk_create(component_snapshots)
         if cart['coupon']:
             consume_coupon(cart['coupon'], order, Decimal(summary['subtotal']) - Decimal(summary['discount']))
 

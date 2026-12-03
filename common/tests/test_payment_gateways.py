@@ -16,7 +16,7 @@ from accounting.services import complete_income_expense, post_transfer
 from audit_log.models import AuditLog
 from common.models import GatewayRefund, PaymentAttempt, PaymentGateway
 from common.services.sslcommerz import ProviderUnavailable
-from inventory.models import Product, UnitOfMeasure
+from inventory.models import Product, ProductComponent, ProductType, UnitOfMeasure
 from sale.models import POSTicket, SalesOrder, SalesReturn, SalesReturnItem
 from sale.services import complete_return
 from warehouse.models import Stock, WareHouse
@@ -239,6 +239,23 @@ class GatewayPaymentTests(TestCase):
         self.assertEqual(GatewayRefund.objects.get().confirmed_by, 'cashier')
         complete_return(self.cashier, sale_return.pk)
         self.assertEqual(self.clearing.transactions.count(), 2)
+
+    def test_combo_online_checkout_posts_component_stock_once(self):
+        ingredient = self.stock.product
+        combo = Product.objects.create(name='Online bundle', sku='BUNDLE', currency_id='BDT', unit=ingredient.unit,
+                                      product_type=ProductType.objects.get(uses_components=True),
+                                      status_id='active', sale_price=20)
+        ProductComponent.objects.create(combo=combo, product=ingredient, unit=ingredient.unit, quantity=1)
+        self.cart['items'][0]['product'] = combo.pk
+        attempt = self.start()
+        self.notice(attempt)
+        self.notice(attempt)
+        self.assertEqual(attempt.status, 'completed', attempt.review_reason)
+        self.stock.refresh_from_db()
+        self.assertEqual(self.stock.quantity, 0)
+        self.assertEqual(SalesOrder.objects.count(), 1)
+        self.assertEqual(SalesPayment.objects.count(), 1)
+        self.assertEqual(attempt.ticket.receipt['items'][0]['components'][0]['sku'], ingredient.sku)
 
     def test_timeout_and_late_provider_success(self):
         with patch('common.services.sslcommerz.create_session', side_effect=ProviderUnavailable):

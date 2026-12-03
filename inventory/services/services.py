@@ -94,6 +94,19 @@ def validate_product(product):
         errors['product_type'] = 'The product type must match its existing variants.'
     if product.is_in_house_production and product.product_type_id == RAW_MATERIAL_TYPE:
         errors['is_in_house_production'] = 'Raw materials cannot be marked for in-house production.'
+    if product.product_type_id:
+        try:
+            is_combo = product.product_type.uses_components
+        except ProductType.DoesNotExist:
+            is_combo = False  # Foreign-key validation reports a missing type.
+        if is_combo and product.variant_of_id:
+            errors['variant_of'] = 'A combo is a standalone product.'
+        if is_combo and product.is_in_house_production:
+            errors['is_in_house_production'] = 'Combo stock is supplied by its components.'
+        if product.pk and Product.objects.filter(pk=product.pk).exclude(
+            product_type__uses_components=is_combo,
+        ).exists():
+            errors['product_type'] = 'Create a separate product to switch between product stock and component stock.'
     if errors:
         raise ModelValidationError(errors)
 
@@ -133,14 +146,20 @@ def supplier_choices(product=None):
     return choices
 
 
-def product_form_options(product=None):
+def product_form_options(product=None, *, include_component_cost=False):
     """Build reference dropdown options for product creation or editing."""
-    base_products = Product.objects.regular_products().filter(variant_of__isnull=True)
+    from .combos import component_options
+
+    base_products = Product.objects.regular_products().stock_products().filter(variant_of__isnull=True)
     if product is not None:
         base_products = Product.objects.none() if product.variants.exists() else base_products.exclude(pk=product.pk)
 
     return {
-        'product_type': _format_choices(ProductType.objects.exclude(code=RAW_MATERIAL_TYPE), 'code'),
+        'product_type': [
+            {'value': row['code'], 'label': row['name'], **({'uses_components': True} if row['uses_components'] else {})}
+            for row in ProductType.objects.exclude(code=RAW_MATERIAL_TYPE).values('code', 'name', 'uses_components')
+        ],
+        'combo_components': component_options(product, include_cost=include_component_cost),
         'status': _format_choices(ProductStatus.objects.all(), 'code'),
         'category': _format_choices(ProductCategory.objects.all()),
         'brand': _format_choices(Brand.objects.all()),
@@ -157,7 +176,7 @@ def product_form_options(product=None):
 def product_edit_form_options(pk):
     """Return reference dropdown options for editing a specific regular product."""
     product = get_object_or_404(Product.objects.regular_products(), pk=pk)
-    return product_form_options(product)
+    return product_form_options(product, include_component_cost=True)
 
 
 def unit_of_measure_base_options(pk=None):

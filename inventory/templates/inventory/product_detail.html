@@ -28,8 +28,15 @@
                 {% include 'includes/detail_field.html' with name='variant_of_sku' label='Base product SKU' only %}
                 {% include 'includes/detail_field.html' with name='manufacturer' label='Manufacturer' only %}
                 {% include 'includes/detail_field.html' with name='manufacturer_part_number' label='Manufacturer part number' only %}
-                {% include 'includes/detail_field.html' with name='description' label='Description' full=True only %}
+                <div class="user-form-full">
+                    <dt>Description</dt>
+                    <dd class="product-description">{{ product_description_html|default:"—" }}</dd>
+                </div>
             </dl>
+        </section>
+        <section class="user-form-card mb-6" aria-labelledby="product-combo-heading" data-product-combo-details hidden>
+            <h2 id="product-combo-heading" class="section-title mb-4">Components per combo</h2>
+            <ul class="space-y-2" data-product-combo-list></ul>
         </section>
         {% include 'inventory/includes/product_reorder_levels.html' %}
         <section class="user-form-card mb-6" aria-labelledby="product-pricing-heading">

@@ -41,6 +41,8 @@ class ProductDetailPageTests(TestCase):
         self.assertContains(page, f'data-api-url="{self.api_url}"')
         self.assertContains(page, '/static/inventory/js/product_detail.js')
         self.assertContains(page, 'data-record-content hidden')
+        self.assertContains(page, '&lt;script&gt;unsafe&lt;/script&gt;')
+        self.assertNotContains(page, '<script>unsafe</script>')
         self.assertContains(page, 'aria-current="page">Product list')
         self.assertNotIn('edit_url', page.context)
         self.assertNotContains(page, self.product.name)
@@ -70,6 +72,8 @@ class ProductDetailPageTests(TestCase):
         for name, value in expected.items():
             self.assertEqual(data[name], value)
         self.assertTrue(data['image'].endswith('/products_image/keyboard.png'))
+        self.assertEqual(data['description'], '<script>unsafe</script>')
+        self.assertEqual(data['description_html'], '<p>&lt;script&gt;unsafe&lt;/script&gt;</p>')
         empty = self.client.get(reverse('inventory:product-detail', args=[self.base.pk])).json()
         for name in ['brand_name', 'category_name', 'variant_of_name', 'variant_of_sku']:
             self.assertIsNone(empty[name])

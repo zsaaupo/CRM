@@ -178,6 +178,45 @@ class InventoryAPITests(TestCase):
         self.assertIn('image', response.data['errors'])
         self.assertFalse(Product.objects.filter(sku='IMAGE-002').exists())
 
+    def test_product_description_saves_sanitized_html_and_plain_text(self):
+        self.grant(Product, 'add', 'change')
+        response = self.client.post(reverse('inventory:product-list'), {
+            'sku': 'RICH-01', 'name': 'Rich description', 'currency': 'BDT', 'unit': self.unit.pk,
+            'description_html': '<p><strong>Product details</strong></p><script>Discard this</script><ul><li>Blue</li></ul>',
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        product = Product.objects.get(sku='RICH-01')
+        self.assertEqual(product.description_html, '<p><strong>Product details</strong></p><ul><li>Blue</li></ul>')
+        self.assertEqual(product.description, 'Product details\nBlue')
+        self.assertEqual(response.data['product']['description'], product.description)
+
+        edited = self.client.patch(reverse('inventory:product-update', args=[product.pk]), {
+            'description': 'Updated by an API client',
+        }, format='json')
+        self.assertEqual(edited.status_code, 200, edited.data)
+        product.refresh_from_db()
+        self.assertIsNone(product.description_html)
+        self.assertEqual(product.description, 'Updated by an API client')
+
+    def test_generate_sku_requires_add_permission_and_skips_existing_codes(self):
+        url = reverse('common:generate-code')
+        payload = {'purpose': 'product_sku'}
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
+        self.grant(Product, 'add')
+        existing = Product.objects.create(sku='00123456', name='Existing', currency_id='BDT', unit=self.unit)
+        Product.objects.filter(pk=existing.pk).update(sku=' 00123456 ')
+
+        with patch('common.services.code.choice', side_effect='0012345600123457'):
+            response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['code'], '00123457')
+
+        saved = self.client.post(reverse('inventory:product-list'), {
+            'sku': response.data['code'], 'name': 'New product', 'currency': 'BDT', 'unit': self.unit.pk,
+        }, format='json')
+        self.assertEqual(saved.status_code, 201, saved.data)
+        self.assertEqual(saved.data['product']['sku'], '00123457')
+
     def test_case_insensitive_duplicates_are_validation_errors(self):
         self.grant(Product, 'add')
         Product.objects.create(sku='SKU-001', name='Existing', currency_id='BDT', unit=self.unit)

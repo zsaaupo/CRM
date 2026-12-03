@@ -36,10 +36,14 @@ class ProductOptionsAPITests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(set(data), {'product_type', 'status', 'category', 'brand', 'unit', 'currency', 'supplier', 'variant_of'})
-        for choices in data.values():
+        self.assertEqual(set(data), {'product_type', 'status', 'category', 'brand', 'unit', 'currency', 'supplier',
+                                    'variant_of', 'combo_components'})
+        for key in set(data) - {'product_type', 'combo_components'}:
+            choices = data[key]
             for item in choices:
                 self.assertEqual(set(item), {'value', 'label'})
+        self.assertTrue(any(item.get('uses_components') for item in data['product_type']))
+        self.assertTrue(all('cost' not in item for item in data['combo_components']))
         self.assertEqual(data['variant_of'], [{'value': self.base.pk, 'label': 'BASE — Base product'}])
         self.assertIn({'value': 'BDT', 'label': 'BDT (BDT)'}, data['currency'])
         self.assertIn({'value': 'goods', 'label': 'Physical goods'}, data['product_type'])

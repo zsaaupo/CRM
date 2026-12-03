@@ -16,7 +16,6 @@ from accounting.services import audit_fields, lock_payment_account, post_transac
 from common.models import GatewayRefund, PaymentAttempt
 from sale.models import POSTicket
 from sale.permissions import POS_PERMS
-from warehouse.models import Stock
 from warehouse.scope import lock_warehouse_scope, scoped_queryset, warehouse_scope
 
 from . import sslcommerz
@@ -78,14 +77,9 @@ def reserve_attempt(actor, data):
     checkout_credentials(gateway)
     token = gateway.credentials[gateway.mode]['token']
     customer = payment_customer(gateway.mode, data['customer_details'])
-    _, _, _, summary = price_cart(cart, scope, lock=True)
+    _, _, _, summary = price_cart(cart, scope, lock=True, require_stock=True)
     if summary['quote'] != data['quote']:
         raise SaleBusy('Prices have changed. Refresh the quote and confirm the new total.')
-    product_ids = [item['product'] for item in cart['items']]
-    stock = dict(Stock.objects.filter(warehouse=warehouse, product_id__in=product_ids)
-                 .values_list('product_id', 'quantity'))
-    if any(stock.get(item['product'], 0) < item['quantity'] for item in cart['items']):
-        raise ValidationError({'cart': 'Some quantities are no longer in stock.'})
     amount = Decimal(summary['total'])
     if not Decimal('10') <= amount <= Decimal('500000'):
         raise ValidationError({'amount': 'SSLCommerz accepts BDT 10.00 to BDT 500,000.00.'})

@@ -62,6 +62,20 @@ function cart() {
         discount_type: $("discount-type").value, discount: $("discount").value || "0", coupon: $("coupon").value.trim(),
         tax_rate: $("tax-rate").value || null, shipping: $("shipping").value || "0"};
 }
+
+function showPrice(container, price, regularPrice) {
+    container.textContent = price;
+    if (regularPrice != null) {
+        container.append(node("small", "Promotional price · Regular " + money(regularPrice), "pos-promotional-price"));
+    }
+}
+function comboContents(parts) {
+    return parts.map(part => {
+        const quantity = part.quantity.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+        return part.name + " × " + quantity + " " + part.unit_code;
+    }).join(", ");
+}
+
 function filterTables() {
     const table = $("pos-table");
     if (!table) return;
@@ -80,7 +94,7 @@ function changed() {
     $("warehouse").disabled = Boolean(lines.length || revision);
     if ($("promotion-row")) $("promotion-row").hidden = true;
     for (const id of ["grand","subtotal","discount-total","coupon-total","tax","shipping-total"]) $(id).textContent = "—";
-    for (const cell of root.querySelectorAll("[data-line-total]")) cell.textContent = "—";
+    for (const cell of root.querySelectorAll("[data-line-total], [data-price]")) cell.textContent = "—";
     if (!lines.length) return;
     quoteTimer = setTimeout(async () => {
         try {
@@ -97,9 +111,14 @@ function changed() {
             for (const item of result.items) {
                 const row = $("cart-lines").querySelector('[data-product="' + item.product + '"]');
                 row.querySelector("[data-line-total]").textContent = item.subtotal;
-                row.querySelector("[data-price]").textContent = item.unit_price;
+                showPrice(row.querySelector("[data-price]"), item.unit_price, item.regular_unit_price);
                 row.querySelector("strong").textContent = item.name;
                 row.querySelector("small").textContent = item.sku;
+                const components = row.querySelector("[data-cart-components]");
+                components.hidden = !item.components?.length;
+                components.textContent = comboContents(item.components ?? []);
+                const quantity = row.querySelector("[data-cart-quantity]");
+                quantity.min = quantity.step = item.components?.length ? "1" : ".000001";
             }
             $("item-count").textContent = lines.length + " SKU · " + quantitySum(lines) + " units";
             message();
@@ -121,12 +140,17 @@ function renderCart() {
     for (const line of lines) {
         const tr = body.insertRow(); tr.dataset.product = line.product;
         const name = tr.insertCell();
-        name.append(node("strong", line.name || "Product #" + line.product), node("br"), node("small", line.sku || "", "pos-muted"));
+        const parts = node("small", undefined, "pos-muted");
+        parts.dataset.cartComponents = "";
+        parts.hidden = true;
+        name.append(node("strong", line.name || "Product #" + line.product), node("br"),
+            node("small", line.sku || "", "pos-muted"), parts);
         tr.insertCell().dataset.price = "";
         for (const field of ["quantity","unit_discount"]) {
             const input = node("input", undefined, "form-input");
             input.type = "number"; input.step = field === "quantity" ? ".000001" : ".0001";
             input.min = field === "quantity" ? ".000001" : "0"; input.value = line[field];
+            if (field === "quantity") input.dataset.cartQuantity = "";
             input.setAttribute("aria-label", (field === "quantity" ? "Quantity" : "Discount per unit") + " for " + (line.name || line.product));
             input.oninput = () => { line[field] = input.value; changed(); };
             tr.insertCell().append(input);
@@ -157,7 +181,10 @@ async function catalog() {
         for (const p of result.results) {
             const button = node("button",undefined,"pos-tile");
             if (p.image) { const image = node("img"); image.src = p.image; image.alt = ""; image.loading = "lazy"; button.append(image); }
-            button.append(node("strong",p.name), node("small",p.sku + " · " + p.unit), node("span",money(p.price)));
+            const price = node("span");
+            showPrice(price, money(p.price), p.regular_unit_price);
+            button.append(node("strong",p.name), node("small",p.sku + " · " + p.unit), price);
+            if (p.available_combos !== undefined) button.append(node("small", "Combo · " + p.available_combos + " available"));
             button.onclick = () => addProduct(p);
             $("tiles").append(button);
         }
@@ -540,7 +567,14 @@ function receipt(data) {
     function pair(label, value) { const line = node("div",undefined,"pos-receipt-line"); line.append(node("span",label),node("strong",value)); body.append(line); }
     pair(data.warehouse,data.date); pair(data.customer,data.cashier);
     if (data.table) pair("Table", data.table);
-    for (const i of data.items) pair(i.name + " · " + i.quantity + " × " + i.unit_price, i.subtotal);
+    for (const item of data.items) {
+        const price = item.regular_unit_price == null ? item.unit_price
+            : money(item.unit_price) + " (Promotional price · Regular " + money(item.regular_unit_price) + ")";
+        pair(item.name + " · " + item.quantity + " × " + price, item.subtotal);
+        if (item.components?.length) {
+            pair("Per combo", comboContents(item.components));
+        }
+    }
     pair("Subtotal",data.subtotal); pair("Discount",data.discount); pair("Coupon " + data.coupon_code,data.coupon);
     if (data.promotion) pair("Promotion included", data.promotion);
     pair("Tax",data.tax); pair("Shipping",data.shipping); pair("Grand total",money(data.total));
