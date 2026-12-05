@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'audit_log',
     'raw_material',
     'task_management',
+    'tax_management',
 ]
 
 MIDDLEWARE = [
@@ -92,6 +93,7 @@ TEMPLATES = [
                 'people.context_processors.people_navigation',
                 'hrm.context_processors.hrm_navigation',
                 'accounting.context_processors.expense_navigation',
+                'tax_management.context_processors.tax_navigation',
                 'common.context_processors.settings_navigation',
                 'report.context_processors.report_actions',
                 'report.context_processors.report_navigation',

@@ -92,7 +92,7 @@ def build_account_ledger(account, start_date, end_date):
         opening += amount if direction == inflow else -amount
 
     rows = list(entries.filter(date__range=(start_date, end_date)).select_related(
-        'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment',
+        'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment', 'tax_deposit',
     ).order_by('date', 'pk'))
     total_in = total_out = ZERO
     for row in rows:
@@ -118,7 +118,7 @@ def audit_fields(actor):
 
 
 def post_transaction(account, direction, actor, *, date, amount, transfer=None, expense_payment=None, income_payment=None,
-                     sales_payment=None, purchase_payment=None, chalan_payment=None):
+                     sales_payment=None, purchase_payment=None, chalan_payment=None, tax_deposit=None):
     if sales_payment:
         expected_direction = (AccountTransaction.Direction.OUTFLOW if sales_payment.sales_return_id
                               else AccountTransaction.Direction.INFLOW)
@@ -139,5 +139,5 @@ def post_transaction(account, direction, actor, *, date, amount, transfer=None, 
     return AccountTransaction.objects.create(
         account=account, direction=direction, date=date, amount=amount, balance_after=balance,
         transfer=transfer, expense_payment=expense_payment, income_payment=income_payment, sales_payment=sales_payment,
-        purchase_payment=purchase_payment, chalan_payment=chalan_payment, **audit_fields(actor),
+        purchase_payment=purchase_payment, chalan_payment=chalan_payment, tax_deposit=tax_deposit, **audit_fields(actor),
     )

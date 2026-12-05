@@ -91,7 +91,7 @@ class AccountTransactionAdmin(PostedFinanceAdmin):
     warehouse_lookup = 'account__warehouse_id'
     view_permissions = STATEMENT_VIEW
     list_display = ['date', 'account', 'direction', 'amount', 'balance_after', 'transfer', 'expense_payment',
-                    'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment']
+                    'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment', 'tax_deposit']
     list_select_related = ['account']
     list_filter = ['direction', 'date']
     # exclude = ['transfer', 'expense_payment', 'sales_payment']

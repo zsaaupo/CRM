@@ -16,6 +16,26 @@ class TimeStampedModel(models.Model):
         abstract = True
 
 
+class VATPricedOrder(models.Model):
+    shipping_vat = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
+    shipping_vat_included = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def shipping_net(self):
+        amount = Decimal(self.shipping_cost)
+        return amount - Decimal(self.shipping_vat) if self.shipping_vat_included else amount
+
+
+class VATPricedLine(models.Model):
+    tax_inclusive = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        abstract = True
+
+
 class Status(TimeStampedModel):
     code = models.SlugField(max_length=32, unique=True)
     name = models.CharField(max_length=100)

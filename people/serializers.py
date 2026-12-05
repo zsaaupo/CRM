@@ -37,7 +37,7 @@ class PartySerializer(CatalogSerializer):
         model = Party
         fields = [
             'id', 'code', 'name', 'image', 'is_customer', 'is_supplier', 'is_biller', 'contact_person',
-            'email', 'phone', 'alternate_phone', 'website', 'tax_number', 'address',
+            'email', 'phone', 'alternate_phone', 'website', 'tax_number', 'bin_number', 'tin_number', 'address',
             'city', 'state', 'postal_code', 'country', 'notes', 'is_active',
             'is_deleted', 'deleted_at', 'deleted_by', *AUDIT_FIELDS[1:],
         ]

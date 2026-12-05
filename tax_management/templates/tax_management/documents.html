@@ -1,0 +1,22 @@
+{% extends 'tax_management/base.html' %}
+{% block tax_content %}
+<section class="user-form-card">
+    <form method="get" class="flex flex-wrap items-end gap-3 mb-4">
+        <div><label class="form-label" for="tax-kind">Document type</label>
+            <select name="kind" id="tax-kind" class="form-input"><option value="">All documents</option>
+                {% for value, title in kinds %}<option value="{{ value }}" {% if value == kind %}selected{% endif %}>{{ title }}</option>{% endfor %}
+            </select></div>
+        <button class="secondary-button" type="submit">Filter</button>
+    </form>
+    <div class="users-table-scroll"><table class="users-table">
+        <thead><tr><th scope="col" class="p-2">Document</th><th scope="col" class="p-2">Type</th><th scope="col" class="p-2">Date</th>
+            <th scope="col" class="p-2">Source</th><th scope="col" class="p-2">Net</th><th scope="col" class="p-2">VAT</th><th scope="col" class="p-2">Gross</th></tr></thead>
+        <tbody>{% for record in records %}<tr class="border-t border-slate-200">
+            <td class="p-2"><a class="underline" href="{% url 'tax_pages:document' record.pk %}">{{ record.number }}</a></td>
+            <td class="p-2">{{ record.get_kind_display }}</td><td class="p-2">{{ record.tax_date }}</td><td class="p-2">{{ record.source_number }}</td>
+            <td class="p-2">{{ record.net_amount }}</td><td class="p-2">{{ record.tax_amount }}</td><td class="p-2">{{ record.total }} {{ record.currency }}</td>
+        </tr>{% empty %}<tr><td class="p-2" colspan="7">No VAT documents match this view.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% include 'tax_management/pagination.html' %}
+</section>
+{% endblock %}

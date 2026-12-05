@@ -75,6 +75,8 @@ class Party(TimeStampedModel):
     alternate_phone = models.CharField(max_length=32, blank=True)
     website = models.URLField(blank=True)
     tax_number = models.CharField(max_length=64, blank=True)
+    bin_number = models.CharField('BIN', max_length=40, blank=True, default='', db_default='')
+    tin_number = models.CharField('TIN', max_length=40, blank=True, default='', db_default='')
     address = models.TextField(blank=True)
     city = models.CharField(max_length=100, blank=True)
     state = models.CharField(max_length=100, blank=True)

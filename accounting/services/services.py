@@ -344,14 +344,14 @@ def post_sales_return_refund(record, scope, actor, *, date, amount):
         raise ValidationError('Refund exceeds the original tenders.')
 
 
-def post_received_purchase_payment(purchase_order, scope, actor, *, date):
+def post_received_purchase_payment(purchase_order, scope, actor, *, date, withheld=ZERO):
     """Called inside the transaction that receives and locks the purchase."""
     account = lock_payment_account(scope, purchase_order.payment_account_id, purchase_order.warehouse_id)
     with localcontext() as context:
         context.prec = 50
         amount = (purchase_order.grand_total * purchase_order.exchange_rate).quantize(
             MONEY_PRECISION, rounding=ROUND_HALF_UP,
-        )
+        ) - withheld
     if amount == ZERO:
         return
     if amount > MAX_AMOUNT:

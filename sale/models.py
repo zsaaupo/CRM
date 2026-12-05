@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounting.models import base_currency
 from common.calculations import calculate_line_amounts, calculate_order_totals
 from common.document_numbers import generate_document_number
-from common.models import TradeStatus, TimeStampedModel
+from common.models import TimeStampedModel, TradeStatus, VATPricedLine, VATPricedOrder
 from inventory.models import RAW_MATERIAL_TYPE
 
 
@@ -84,7 +84,7 @@ class SalesLineAmounts:
         validate_sales_product_line(self)
 
 
-class SalesOrder(SalesTotals, TimeStampedModel):
+class SalesOrder(SalesTotals, VATPricedOrder, TimeStampedModel):
     order_number = models.CharField(max_length=50, unique=True, default=generate_order_number, editable=False)
     customer = models.ForeignKey('people.Party', on_delete=models.PROTECT, null=True, blank=True,
                                  related_name='sales_orders')
@@ -150,7 +150,7 @@ class SalesOrder(SalesTotals, TimeStampedModel):
         return self.order_number
 
 
-class SalesOrderItem(SalesLineAmounts, TimeStampedModel):
+class SalesOrderItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     pos_line = models.BooleanField(default=False, editable=False)
 
     @property
@@ -207,7 +207,7 @@ class SalesOrderItemComponent(models.Model):
         ]
 
 
-class Chalan(SalesTotals, TimeStampedModel):
+class Chalan(SalesTotals, VATPricedOrder, TimeStampedModel):
     chalan_number = models.CharField(max_length=50, unique=True, default=generate_chalan_number, editable=False)
     customer = models.ForeignKey('people.Party', on_delete=models.PROTECT, related_name='chalans')
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, related_name='chalans')
@@ -277,7 +277,7 @@ class Chalan(SalesTotals, TimeStampedModel):
         return self.chalan_number
 
 
-class ChalanItem(SalesLineAmounts, TimeStampedModel):
+class ChalanItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     chalan = models.ForeignKey(Chalan, on_delete=models.PROTECT, related_name='items')
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='chalan_items')
@@ -593,7 +593,7 @@ def quotation_valid_until(order_date=None):
     return (order_date or timezone.localdate()) + timedelta(days=30)
 
 
-class SalesQuotation(SalesTotals, TimeStampedModel):
+class SalesQuotation(SalesTotals, VATPricedOrder, TimeStampedModel):
     class Status(models.TextChoices):
         DRAFT = 'draft', 'Draft'
         ISSUED = 'issued', 'Issued'
@@ -676,7 +676,7 @@ class SalesQuotation(SalesTotals, TimeStampedModel):
         return self.quotation_number
 
 
-class SalesQuotationItem(SalesLineAmounts, TimeStampedModel):
+class SalesQuotationItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     quotation = models.ForeignKey(SalesQuotation, on_delete=models.PROTECT, related_name='items')
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='sales_quotation_items')

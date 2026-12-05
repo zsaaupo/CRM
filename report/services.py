@@ -134,7 +134,7 @@ def document_context(kind, record, *, items=None):
             document['metadata'].append(('Prepared by', document['prepared_by']))
         if kind in ('sale', 'quotation'):
             document['addresses'] = [('Billing address', record.billing_address), ('Shipping address', record.shipping_address)]
-        document['totals'] = total_rows(record.calculate_totals(), record.shipping_cost)
+        document['totals'] = total_rows(record.calculate_totals(), record.shipping_net)
     document['rows'] = [product_row(item, financial=document['financial']) for item in items]
     return document
 
@@ -164,5 +164,5 @@ def packing_slip_context(spec, slip, items):
             {'label': 'Warehouse', 'name': chalan.warehouse.name, 'code': chalan.warehouse.code},
         ],
         'rows': [product_row(item, financial=True) for item in items],
-        'totals': total_rows(chalan.calculate_totals(items=items), chalan.shipping_cost),
+        'totals': total_rows(chalan.calculate_totals(items=items), chalan.shipping_net),
     }

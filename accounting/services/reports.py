@@ -67,9 +67,10 @@ SOURCES = {
     'purchase_refund': ('Purchase refund', Q(purchase_payment__purchase_return__isnull=False)),
     'expense': ('Expense payment', Q(expense_payment__isnull=False)),
     'income': ('Income payment', Q(income_payment__isnull=False)),
+    'tax_deposit': ('Government tax deposit', Q(tax_deposit__isnull=False)),
 }
 VOUCHERS = {'transfer': 'TR', 'expense_payment': 'EP', 'income_payment': 'IP', 'sales_payment': 'SP',
-            'purchase_payment': 'PP', 'chalan_payment': 'CP'}
+            'purchase_payment': 'PP', 'chalan_payment': 'CP', 'tax_deposit': 'TX'}
 
 
 def daybook(accounts, filters, page, printing):

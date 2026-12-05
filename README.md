@@ -16,6 +16,7 @@
 - [Sales APIs and pages](#doc-sales-api)
 - [Warehouse APIs](#doc-warehouse-api)
 - [HRM models](#doc-hrm)
+- [VAT & Tax workspace](#doc-vat-tax)
 - [Shared PDF documents](#doc-reports)
 - [Software Requirements Specification](SRS.md)
 
@@ -3112,3 +3113,49 @@ python manage.py test report
 Previews use synthetic data and write three documents to `output/pdf/` without
 creating database records. The test dependencies provide PDF text inspection and
 page rasterization. Frontend checks: `node report/tests/download_ui.mjs`.
+
+<a id="doc-vat-tax"></a>
+
+## VAT & Tax workspace
+
+Apply the Django migrations, then open **VAT & Tax** at `/tax/`. The JSON API
+uses the existing session authentication, CSRF protection, and error format under
+`/tax/api/`. The role editor lists permissions under `tax_management`.
+
+1. Create a registration and map its warehouses. Add a VAT period covering the
+   activation date and enter the reviewed opening credit for that period.
+2. Configure an effective-dated rule for each product and transaction direction
+   in use. Leave the product blank on a shipping rule. Enter the classification,
+   pricing mode, rate, and legal reference approved for that transaction. The VAT
+   workspace starts with an empty rule catalog.
+3. Activate the registration after verifying its rules. POS uses the configured
+   prices and VAT on the current local date. Orders, POS, and standalone Chalans
+   snapshot issued tax amounts when the CRM completes or delivers the sale.
+4. Use **Supplier invoices** to enter the supplier invoice and approved VDS/TDS
+   amounts. Enter withholding before receipt if the CRM should deduct it from
+   the outgoing payment. A supplier invoice can be reviewed after stock receipt
+   using the frozen purchase totals. Finance verifies input credit on the posted
+   supplier VAT document.
+5. Review the period totals against the register exports. Record adjustments,
+   withholding certificates, deposits, and filing evidence as applicable. A
+   finance user with the deposit posting permission can select a financial
+   account to post the outflow. The period preserves its closed totals when
+   subsequent filing references or amendments are recorded.
+
+Registration setup and warehouse assignment require all-warehouse access.
+Registration-wide returns require access to all warehouses in the registration.
+Documents and their downloads follow the transaction warehouse. Grant finance
+roles the relevant review and posting permissions through the existing role
+editor. The existing POS and trade roles can complete their transactions once
+finance has configured the applicable rules.
+
+The pilot supports domestic percentage VAT and manually authorized supplier
+withholding. The PDFs and CSVs are working documents for review against the
+applicable NBR formats. Have the business's VAT practitioner verify tax points,
+the rule catalog, and the filing outputs before activation. Payroll tax, import
+taxes, turnover tax, fiscal devices, direct NBR submission, and customer or
+expense withholding require additional workflows.
+
+```powershell
+python manage.py test tax_management
+```

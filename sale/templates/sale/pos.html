@@ -31,7 +31,7 @@
                         <label>Order discount<select class="form-input" id="discount-type"><option value="flat">Flat amount</option><option value="percentage">Percentage</option></select></label>
                         <label>Discount value<input class="form-input" type="number" min="0" step=".01" id="discount" value="0"></label>
                         <label>Coupon code<input class="form-input" id="coupon" maxlength="40"></label>
-                        <label>Tax override (%)<input class="form-input" type="number" min="0" max="100" step=".0001" id="tax-rate" placeholder="Product rates"></label>
+                        <label id="tax-override">Tax override (%)<input class="form-input" type="number" min="0" max="100" step=".0001" id="tax-rate" placeholder="Product rates"></label>
                         <label>Shipping ({{ currency }})<input class="form-input" type="number" min="0" step=".01" id="shipping" value="0"></label>
                     </div>
                 </details>

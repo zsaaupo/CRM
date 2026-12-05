@@ -139,6 +139,9 @@ def complete_return(user, pk):
                 (received[line_id].product_id, quantity) for line_id, quantity in quantities.items()
             )
             deduct_stock(warehouse, stock_quantities, products, user, now)
+            from tax_management.services.posting import post_return
+
+            post_return(record, order, quantities, previous, user, date=record.return_date, source='purchase')
             post_purchase_return_refund(record, scope, user, date=timezone.localdate(now),
                                         amount=return_refund_amount(order, quantities, previous))
             record_activity(record, 'completed', actor=user)

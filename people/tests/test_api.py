@@ -134,11 +134,14 @@ class PartyAPITests(TestCase):
         self.assertTrue(data['is_active'])
         response = self.client.post(self.url, self.payload(code='BOTH', is_customer=True, contact_person='Jane',
             alternate_phone='+8801800000000', website='https://example.com', tax_number='TIN-100', city='Dhaka',
-            state='Dhaka', postal_code='1200', country='Bangladesh', notes='Shared contact'), format='multipart')
+            bin_number='TEST-BIN', tin_number='TEST-TIN', state='Dhaka', postal_code='1200', country='Bangladesh',
+            notes='Shared contact'), format='multipart')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['party']['phone'], '+8801700000000')
         self.assertTrue(response.data['party']['is_customer'])
         self.assertTrue(response.data['party']['is_supplier'])
+        self.assertEqual(response.data['party']['bin_number'], 'TEST-BIN')
+        self.assertEqual(response.data['party']['tin_number'], 'TEST-TIN')
 
     def test_lists_search_role_filters_ordering_and_pagination(self):
         self.grant('view')

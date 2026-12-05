@@ -1,0 +1,17 @@
+{% extends 'layouts/dashboard.html' %}
+{% block title %}{{ page_label }} | eManager{% endblock %}
+{% block content %}
+<div class="workspace-content">
+    <div class="page-heading">
+        <div><p class="page-eyebrow">VAT &amp; Tax</p><h1 class="page-title">{{ page_label }}</h1></div>
+        {% block tax_actions %}{% endblock %}
+    </div>
+    <nav aria-label="VAT &amp; Tax" class="flex flex-wrap gap-2 mb-6">
+        {% for key, label in tax_tabs %}
+            <a class="secondary-button" {% if key == tax_key %}aria-current="page"{% endif %}
+               href="{% if key == 'documents' %}{% url 'tax_pages:documents' %}{% elif key == 'supplier-invoices' %}{% url 'tax_pages:supplier-invoices' %}{% else %}{% url 'tax_pages:resource' key %}{% endif %}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% block tax_content %}{% endblock %}
+</div>
+{% endblock %}

@@ -299,6 +299,8 @@ def delete_order(order, request):
 
 
 def complete_sale(actor, sale_id, *, settle=None):
+    from tax_management.services.posting import post_order
+
     if not has_role_permissions(actor, ('sale.change_salesorder',)):
         raise PermissionDenied('You do not have permission to complete a sale.')
     try:
@@ -340,6 +342,8 @@ def complete_sale(actor, sale_id, *, settle=None):
                     quantities[product_id] += quantity
             deduct_stock(warehouse, quantities, products, actor, now)
             reprice_order_discounts(order, items)
+            post_order(order, items, actor, date=timezone.localdate(now), source='sale',
+                       precision=items[0].amount_precision)
             if settle is None:
                 post_completed_sale_payment(order, scope, actor, date=timezone.localdate(now))
             else:
@@ -460,6 +464,9 @@ def sales_values(quotation, today):
 
 @transaction.atomic
 def apply_quotation_action(actor, pk, action, *, payment_account=None):
+    from tax_management.models import TaxDirection
+    from tax_management.services.pricing import apply_order_rules, registration_for, save_order_pricing
+
     permissions = ACTION_PERMISSIONS[action]
     require_permissions(actor, permissions)
     scope = lock_warehouse_scope(actor)
@@ -476,6 +483,10 @@ def apply_quotation_action(actor, pk, action, *, payment_account=None):
         if not quotation.order_date <= today <= quotation.valid_until:
             raise ValidationError({'valid_until': 'Issue the quotation within its validity period.'})
         items = eligible_lines(quotation)
+        registration = registration_for(quotation.warehouse_id, today, lock=True)
+        if registration:
+            apply_order_rules(quotation, items, registration=registration, direction=TaxDirection.SALE, date=today)
+            save_order_pricing(quotation, items)
         quotation.status = Status.ISSUED
         quotation.issued_at = now
         quotation.issued_by = username
@@ -506,6 +517,11 @@ def apply_quotation_action(actor, pk, action, *, payment_account=None):
             SalesOrderItem(sales_order=order, create_by=username, modified_by=username, **line_values(item))
             for item in items
         ])
+        registration = registration_for(order.warehouse_id, today, lock=True)
+        if registration:
+            order_items = list(order.items.all())
+            apply_order_rules(order, order_items, registration=registration, direction=TaxDirection.SALE, date=today)
+            save_order_pricing(order, order_items)
         quotation.status = Status.CONVERTED
         quotation.sales_order = order
         fields = ['status', 'sales_order']

@@ -105,7 +105,7 @@ class PartyPageTests(TestCase):
         fields = PartyPageInputs(adding.content.decode()).fields
         self.assertEqual(set(fields) - {'csrfmiddlewaretoken'}, {
             'code', 'name', 'image', 'is_biller', 'is_customer', 'is_supplier', 'contact_person',
-            'phone', 'alternate_phone', 'email', 'website', 'tax_number', 'address', 'city',
+            'phone', 'alternate_phone', 'email', 'website', 'tax_number', 'bin_number', 'tin_number', 'address', 'city',
             'state', 'postal_code', 'country', 'notes', 'is_active',
         })
         self.assertIn('checked', fields['is_biller'])
@@ -157,7 +157,7 @@ class PartyPageTests(TestCase):
     def test_forms_use_api_urls_locked_primary_roles_and_all_business_fields(self):
         self.grant('view', 'add', 'change')
         expected_fields = {'code', 'name', 'image', 'is_customer', 'is_supplier', 'contact_person', 'phone',
-                           'alternate_phone', 'email', 'website', 'tax_number', 'address', 'city',
+                           'alternate_phone', 'email', 'website', 'tax_number', 'bin_number', 'tin_number', 'address', 'city',
                            'state', 'postal_code', 'country', 'notes', 'is_active'}
         for role in ('supplier', 'customer'):
             response = self.client.get(self.pages(role)['add'])

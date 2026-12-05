@@ -224,6 +224,8 @@ class PurchaseDeleteGuardMixin:
 
 
 def receive_purchase(actor, purchase_id):
+    from tax_management.services.posting import post_order
+
     if not has_role_permissions(actor, ('purchase.change_purchaseorder',)):
         raise PermissionDenied('You do not have permission to receive a purchase.')
     try:
@@ -276,7 +278,10 @@ def receive_purchase(actor, purchase_id):
                 if stock.quantity != expected_quantity:
                     raise ValidationError({'quantity': 'The database cannot store this resulting stock quantity accurately.'})
                 record_activity(stock, 'stock_changed', actor=actor)
-            post_received_purchase_payment(order, scope, actor, date=timezone.localdate(now))
+            document = post_order(order, items, actor, date=timezone.localdate(now), source='purchase')
+            invoice = order.supplier_tax_invoice if document else None
+            withheld = invoice.vds + invoice.tds if invoice else Decimal('0')
+            post_received_purchase_payment(order, scope, actor, date=timezone.localdate(now), withheld=withheld)
             record_activity(order, 'received', actor=actor)
             return order, True
     except OperationalError as exc:

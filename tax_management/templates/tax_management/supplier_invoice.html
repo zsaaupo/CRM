@@ -1,0 +1,10 @@
+{% extends 'tax_management/base.html' %}
+{% block tax_actions %}{% if order %}<a class="secondary-button" href="{% url 'purchase_pages:purchase-detail' order.pk %}">Back to purchase</a>{% endif %}{% endblock %}
+{% block tax_content %}
+{% if order %}
+    <p class="section-description mb-4">{{ order.order_number }} · {{ order.supplier }} · {{ order.currency_id }}</p>
+    {% include 'tax_management/form.html' with submit_label='Save invoice' %}
+{% else %}
+    {% include 'tax_management/form.html' with heading='Select a purchase to review' submit_label='Continue' %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% if records.has_other_pages %}
+<nav aria-label="Results pages" class="flex flex-wrap items-center gap-3 mt-4">
+    {% if records.has_previous %}<a class="secondary-button" href="{% querystring page=records.previous_page_number %}">Previous</a>{% endif %}
+    <span>Page {{ records.number }} of {{ records.paginator.num_pages }}</span>
+    {% if records.has_next %}<a class="secondary-button" href="{% querystring page=records.next_page_number %}">Next</a>{% endif %}
+</nav>
+{% endif %}

@@ -60,7 +60,7 @@ function cart() {
         ...($("pos-table")?.value ? {table: $("pos-table").value} : {}),
         items: lines.map(({product, quantity, unit_discount}) => ({product, quantity, unit_discount})),
         discount_type: $("discount-type").value, discount: $("discount").value || "0", coupon: $("coupon").value.trim(),
-        tax_rate: $("tax-rate").value || null, shipping: $("shipping").value || "0"};
+        tax_rate: $("tax-rate").disabled ? null : $("tax-rate").value || null, shipping: $("shipping").value || "0"};
 }
 
 function showPrice(container, price, regularPrice) {
@@ -178,6 +178,7 @@ async function catalog() {
         const result = await get("catalog/", {warehouse, date:$("sale-date").value, q:q.length >= 2 ? q : "",
             category:$("category").value, brand:$("brand").value, featured:$("featured").checked ? "1" : "0", page:catalogPage});
         if (version !== catalogVersion) return;
+        setTaxOverride(result.managed_vat);
         for (const p of result.results) {
             const button = node("button",undefined,"pos-tile");
             if (p.image) { const image = node("img"); image.src = p.image; image.alt = ""; image.loading = "lazy"; button.append(image); }
@@ -206,12 +207,19 @@ $("lookup").onkeydown = async event => {
     try {
         const result = await get("catalog/", {warehouse, date:$("sale-date").value, scan});
         if (ticket !== key || warehouse !== $("warehouse").value) return;
+        setTaxOverride(result.managed_vat);
         if (result.results.length === 1) addProduct(result.results[0]);
         else message("No stocked product matches that barcode or SKU.");
         if (!$("lookup").value) catalog();
     } catch (error) { fail(error); }
     finally { pendingScans--; }
 };
+function setTaxOverride(managed) {
+    const input = $("tax-rate");
+    const changedRate = managed && !input.disabled && input.value;
+    $("tax-override").hidden = input.disabled = Boolean(managed);
+    if (changedRate) changed();
+}
 for (const id of ["category","brand","featured","warehouse","sale-date"]) $(id).onchange = () => {
     catalogPage = 1; catalog(); changed();
 };
@@ -566,6 +574,7 @@ function receipt(data) {
     const body = $("receipt-body"); body.replaceChildren(node("h2",title,"section-title"),node("p",data.number,"pos-muted"));
     function pair(label, value) { const line = node("div",undefined,"pos-receipt-line"); line.append(node("span",label),node("strong",value)); body.append(line); }
     pair(data.warehouse,data.date); pair(data.customer,data.cashier);
+    if (data.vat_invoice) pair("VAT invoice", data.vat_invoice);
     if (data.table) pair("Table", data.table);
     for (const item of data.items) {
         const price = item.regular_unit_price == null ? item.unit_price
@@ -577,7 +586,9 @@ function receipt(data) {
     }
     pair("Subtotal",data.subtotal); pair("Discount",data.discount); pair("Coupon " + data.coupon_code,data.coupon);
     if (data.promotion) pair("Promotion included", data.promotion);
-    pair("Tax",data.tax); pair("Shipping",data.shipping); pair("Grand total",money(data.total));
+    pair(data.vat_invoice ? "VAT" : "Tax",data.tax);
+    if (Number(data.vat_included)) pair("VAT included in prices", money(data.vat_included));
+    pair("Shipping",data.shipping); pair("Grand total",money(data.total));
     for (const p of data.tenders) {
         pair(p.method.replace("_"," ") + (p.reference ? " · " + p.reference : ""),money(p.amount));
         if (p.received) { pair("Cash received",money(p.received)); pair("Change",money(p.change)); }

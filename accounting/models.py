@@ -308,6 +308,8 @@ class AccountTransaction(TimeStampedModel):
                                             blank=True, null=True)
     chalan_payment = models.OneToOneField(ChalanPayment, on_delete=models.PROTECT, related_name='transaction',
                                           blank=True, null=True)
+    tax_deposit = models.OneToOneField('tax_management.TaxDeposit', on_delete=models.PROTECT, related_name='transaction',
+                                       blank=True, null=True)
     date = models.DateField()
     direction = models.CharField(max_length=7, choices=Direction.choices)
     amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
@@ -321,7 +323,7 @@ class AccountTransaction(TimeStampedModel):
             models.CheckConstraint(condition=models.Q(balance_after__gte=0), name='accounting_tx_balance_nonnegative'),
             models.CheckConstraint(
                 condition=(
-                    (models.Q(chalan_payment__isnull=True) & (
+                    (models.Q(tax_deposit__isnull=True) & ((models.Q(chalan_payment__isnull=True) & (
                         models.Q(transfer__isnull=False, expense_payment__isnull=True,
                                  sales_payment__isnull=True, purchase_payment__isnull=True, income_payment__isnull=True) |
                         models.Q(transfer__isnull=True, expense_payment__isnull=False,
@@ -335,7 +337,10 @@ class AccountTransaction(TimeStampedModel):
                     )) |
                     models.Q(chalan_payment__isnull=False, transfer__isnull=True, expense_payment__isnull=True,
                              income_payment__isnull=True, sales_payment__isnull=True, purchase_payment__isnull=True,
-                             direction='inflow')
+                             direction='inflow'))) |
+                    models.Q(tax_deposit__isnull=False, chalan_payment__isnull=True, transfer__isnull=True,
+                             expense_payment__isnull=True, income_payment__isnull=True, sales_payment__isnull=True,
+                             purchase_payment__isnull=True, direction='outflow')
                 ),
                 name='accounting_tx_one_source',
             ),

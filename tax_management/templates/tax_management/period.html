@@ -1,0 +1,27 @@
+{% extends 'tax_management/base.html' %}
+{% block tax_actions %}{% if perms.tax_management.view_taxdocument %}<div class="flex flex-wrap gap-2">
+    <a class="secondary-button" href="{% url 'tax_pages:period-export' period.pk %}?register=6.1">Purchase register data</a>
+    <a class="secondary-button" href="{% url 'tax_pages:period-export' period.pk %}?register=6.2">Sales register data</a>
+    <a class="secondary-button" href="{% url 'tax_pages:period-export' period.pk %}">Combined register data</a>
+</div>{% endif %}{% endblock %}
+{% block tax_content %}
+<section class="user-form-card mb-6">
+    <h2 class="section-title mb-3">{{ period.registration }} · {{ period }}</h2>
+    <p class="mb-4">Due {{ period.due_on }} · {% if period.filing_reference %}Filed {{ period.filed_on }} · {{ period.filing_reference }}{% elif period.closed_at %}Closed{% else %}Open{% endif %}</p>
+    <div class="grid gap-6 md:grid-cols-2">
+        <div><h3 class="section-title mb-2">Return working totals in base currency</h3><dl>
+            {% for name, amount in totals.items %}<div class="flex justify-between gap-4 border-t border-slate-200 py-2"><dt>{{ name }}</dt><dd>{{ amount }}</dd></div>{% endfor %}
+        </dl></div>
+        <div><h3 class="section-title mb-2">Government settlements</h3><dl>
+            {% for name, amount in settlements.items %}<div class="flex justify-between gap-4 border-t border-slate-200 py-2"><dt>{{ name }}</dt><dd>{{ amount }}</dd></div>{% endfor %}
+        </dl></div>
+    </div>
+    {% if can_close and not period.closed_at %}<form class="user-form-actions" method="post">{% csrf_token %}
+        <button name="action" value="close" class="primary-button compact-primary" type="submit">Close period</button>
+    </form>{% endif %}
+</section>
+{% if amendments %}<section class="user-form-card mb-6"><h2 class="section-title mb-3">Filing amendments</h2>
+    <ul>{% for amendment in amendments %}<li class="border-t border-slate-200 py-2">{{ amendment.filed_on }} · {{ amendment.filing_reference }} · VAT payable {{ amendment.net_vat_payable }}<br>{{ amendment.reason }}</li>{% endfor %}</ul>
+</section>{% endif %}
+{% if form %}{% include 'tax_management/form.html' with heading='Record filing evidence' action='file' %}{% endif %}
+{% endblock %}

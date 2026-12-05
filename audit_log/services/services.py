@@ -129,6 +129,18 @@ POLICIES.update({
     'accounting.salespayment': Visibility(('account.warehouse_id', 'sales_order.warehouse_id'), SALES_PAYMENT_VIEW, True),
     'accounting.chalanpayment': Visibility(('account.warehouse_id', 'chalan.warehouse_id'), CHALAN_PAYMENT_VIEW, True),
     'accounting.purchasepayment': Visibility(('account.warehouse_id', 'purchase_order.warehouse_id'), PURCHASE_PAYMENT_VIEW, True),
+    'tax_management.taxdocument': Visibility(('warehouse_id',), ('tax_management.view_taxdocument',)),
+    'tax_management.supplierinvoice': Visibility(('purchase.warehouse_id',), ('tax_management.view_supplierinvoice',)),
+    'tax_management.purchasetaxreceipt': Visibility(('warehouse_id',), ('tax_management.view_supplierinvoice',)),
+    'tax_management.inputtaxcredit': Visibility(('document.warehouse_id',), ('tax_management.view_inputtaxcredit',)),
+    'tax_management.taxregistration': Visibility(permissions=('tax_management.change_taxregistration',)),
+    'tax_management.taxwarehouse': Visibility(('warehouse_id',), ('tax_management.change_taxregistration',)),
+    'tax_management.taxrule': Visibility(permissions=('tax_management.change_taxregistration',)),
+    'tax_management.taxperiod': Visibility(permissions=('tax_management.close_taxperiod',)),
+    'tax_management.taxdeposit': Visibility(permissions=('tax_management.view_taxdeposit',)),
+    'tax_management.taxadjustment': Visibility(permissions=('tax_management.view_taxadjustment',)),
+    'tax_management.taxfilingamendment': Visibility(permissions=('tax_management.view_taxfilingamendment',)),
+    'tax_management.withholdingcertificate': Visibility(('document.warehouse_id',), ('tax_management.view_withholdingcertificate',)),
 })
 
 

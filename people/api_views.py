@@ -51,7 +51,7 @@ class LeadEditOptionsAPIView(LeadOptionsAPIView):
 
 class PartyQuerysetMixin:
     search_fields = ['code', 'name', 'contact_person', 'email', 'phone', 'alternate_phone', 'tax_number',
-                     'address', 'city', 'state', 'postal_code', 'country']
+                     'bin_number', 'tin_number', 'address', 'city', 'state', 'postal_code', 'country']
 
     def get_queryset(self):
         queryset = super().get_queryset()

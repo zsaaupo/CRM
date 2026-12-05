@@ -18,6 +18,8 @@ from accounting.models import AccountTransaction, MAX_AMOUNT, SalesPayment
 from accounting.services import audit_fields, lock_payment_account, post_transaction
 from inventory.models import Product
 from people.models import Party
+from tax_management.models import TaxDirection
+from tax_management.services.pricing import apply_line_rule, calculate_shipping, registration_for, resolve_rules
 from warehouse.models import WareHouse
 from warehouse.scope import lock_warehouse_scope, scoped_queryset
 
@@ -103,6 +105,7 @@ def pos_catalog(scope, warehouse_id, date, *, scan='', search='', category=None,
         'results': results,
         'page': page.number,
         'pages': page.paginator.num_pages,
+        'managed_vat': registration_for(warehouse.pk, timezone.localdate()) is not None,
     }
 
 
@@ -154,6 +157,8 @@ def cancel_pos_ticket(user, key, revision):
 
 
 def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_stock=False):
+    from tax_management.services.posting import open_period
+
     warehouse = warehouse_for(scope, cart['warehouse'])
     table_name = reserved_table_name
     if cart.get('table') and table_name is None:
@@ -172,6 +177,15 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
             raise ValidationError('Choose an active customer.')
     catalog = products().filter(pk__in=[row['product'] for row in cart['items']]).select_related('product_type').order_by('pk')
     indexed = {p.pk: p for p in (catalog.select_for_update(of=('self',)) if lock else catalog)}
+    today = timezone.localdate()
+    registration = registration_for(warehouse.pk, today, lock=lock)
+    if registration and cart['date'] != today:
+        raise ValidationError({'date': 'Use the current date for VAT-managed POS sales.'})
+    if registration and cart['tax_rate'] is not None:
+        raise ValidationError({'tax_rate': 'This warehouse uses configured VAT rules. Clear the manual tax rate.'})
+    if registration:
+        open_period(registration, today, lock=lock)
+    rules = resolve_rules(registration, TaxDirection.SALE, today, indexed, cart['shipping']) if registration else {}
     recipes = priced_recipes(indexed.values())
     lines = []
     regular_prices = {}
@@ -190,9 +204,11 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
                               quantity=row['quantity'], unit_price=unit_price, pos_line=True,
                               discount_amount=(row['unit_discount'] * row['quantity']).quantize(Decimal('.0001'), rounding=ROUND_DOWN),
                               tax_rate=product.product_tax if cart['tax_rate'] is None else cart['tax_rate'])
+        if registration:
+            apply_line_rule(line, rules)
         lines.append(line)
     apply_promotions(lines, customer_id=customer.pk if customer else None, sale_date=cart['date'], exchange_rate=1)
-    bases = [line.net_amount for line in lines]
+    bases = [line.line_total if line.tax_inclusive else line.net_amount for line in lines]
     subtotal = sum(bases, ZERO)
     discount = cart['discount']
     if cart['discount_type'] == 'percentage':
@@ -221,7 +237,7 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
         allocated = target
         net, line_tax, total = line.calculate_amounts()
         floor = line.product.minimum_sale_price
-        if floor and net < money(floor * line.quantity):
+        if floor and (total if line.tax_inclusive else net) < money(floor * line.quantity):
             raise ValidationError(f'{line.product.sku} would be below its minimum sale price.')
         if total > MAX_AMOUNT or line.discount_amount >= Decimal('1e14'):
             raise ValidationError('Line exceeds the supported amount.')
@@ -229,17 +245,29 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
         details.append(dict(product=line.product_id, name=line.description, sku=line.product.sku,
                             quantity=line.quantity, unit_price=line.unit_price, subtotal=base, net=net,
                             tax=line_tax, tax_rate=line.tax_rate, total=total))
+        if registration:
+            rule = rules[line.product_id]
+            details[-1].update(vat_rule=rule.pk, vat_class=rule.classification, vat_inclusive=rule.inclusive)
         if line.discount_rule_id:
             details[-1].update(promotion_rule=line.discount_rule_id, promotion=line.promotion_amount)
         if line.product_id in recipes:
             details[-1]['components'] = recipes[line.product_id]
     if recipes or require_stock:
         check_cart_stock(warehouse, details)
-    total = sum((row['total'] for row in details), cart['shipping'])
+    shipping_tax = ZERO
+    shipping_total = cart['shipping']
+    if registration:
+        _, shipping_tax, shipping_total = calculate_shipping(cart['shipping'], rules, CENT)
+    total = sum((row['total'] for row in details), shipping_total)
     if total > MAX_AMOUNT:
         raise ValidationError('Sale exceeds the supported amount.')
-    summary = portable(dict(items=details, subtotal=subtotal, discount=discount, coupon=coupon_value, tax=tax,
+    summary = portable(dict(items=details, subtotal=subtotal, discount=discount, coupon=coupon_value, tax=tax + shipping_tax,
                             shipping=cart['shipping'], total=total, currency=settings.INVENTORY_BASE_CURRENCY))
+    if registration:
+        included = sum((row['tax'] for row in details if row['vat_inclusive']), ZERO)
+        if cart['shipping'] and rules[None].inclusive:
+            included += shipping_tax
+        summary.update(vat_included=str(included), shipping_vat_rule=rules[None].pk if cart['shipping'] else None)
     promotion = sum((line.promotion_amount for line in lines), ZERO)
     if promotion:
         summary['promotion'] = str(money(promotion))
@@ -344,6 +372,8 @@ def save_ticket(actor, data, *, checkout=False, gateway_attempt=None):
             ticket.receipt = dict(summary, tenders=tenders,
                                   number=sale.order_number, warehouse=warehouse.name, customer=customer.name if customer else 'Walk-in',
                                   cashier=actor.get_username(), date=cart['date'].isoformat(), coupon_code=cart['coupon'])
+            if document := getattr(sale, 'taxdocument', None):
+                ticket.receipt['vat_invoice'] = document.number
 
         complete_sale(actor, order.pk, settle=settle)
         ticket.order = order

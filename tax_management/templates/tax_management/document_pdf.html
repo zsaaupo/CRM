@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>{{ report.record.number }}</title></head>
+<body>
+{% with record=report.record %}
+    <header class="document-header"><div class="brand"><div><strong>{{ report.company.name }}</strong><span class="brand-caption">BIN {{ report.company.bin }}</span></div></div>
+        <div class="company-contact">{{ report.company.address|linebreaksbr }}</div></header>
+    <section class="document-title"><h1>{{ record.get_kind_display }}</h1>
+        {% if record.kind == 'sale' %}<p>Mushak 6.3 working copy</p>{% elif record.kind == 'sale_return' %}<p>Mushak 6.7 working copy</p>{% endif %}
+        <div class="reference"><span>{{ record.number }}</span><span>{{ record.tax_date|date:'d M Y' }}</span></div></section>
+    <section class="metadata"><div><span>Source</span><strong>{{ record.source_number }}</strong></div>
+        <div><span>Warehouse</span><strong>{{ record.snapshot.warehouse }}</strong></div>
+        <div><span>Issued at</span><strong>{{ record.created_at|date:'d M Y H:i' }}</strong></div>
+        {% if record.original_id %}<div><span>Original invoice</span><strong>{{ record.original }}</strong></div>{% endif %}
+        {% if record.supplier_invoice %}<div><span>Supplier invoice</span><strong>{{ record.supplier_invoice }}</strong></div>{% endif %}
+    </section>
+    <table class="parties"><tbody><tr><td><p class="eyebrow">{% if record.purchase_id or record.purchase_return_id %}Supplier{% else %}Customer{% endif %}</p>
+        <h2>{{ record.snapshot.party.name }}</h2>{% if record.snapshot.party.bin %}<p>BIN {{ record.snapshot.party.bin }}</p>{% endif %}
+        <p class="address">{{ record.snapshot.party.address|linebreaksbr }}</p></td></tr></tbody></table>
+    <table class="products"><thead><tr><th>Item / HS or service code</th><th>Quantity</th><th>Unit price</th><th>Net</th><th>VAT</th><th>Gross</th></tr></thead>
+        <tbody>{% for row in record.snapshot.rows %}<tr><td>{{ row.name }}{% if row.classification_code %}<span class="sku">{{ row.classification_code }}</span>{% endif %}</td>
+            <td>{{ row.quantity }} {{ row.unit }}</td><td>{{ row.unit_price }}</td><td>{{ row.net }}</td><td>{{ row.tax }}<span class="unit">{{ row.rate }}%</span></td><td>{{ row.total }}</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><th colspan="3">Totals in {{ record.currency }}</th><td>{{ record.net_amount }}</td><td>{{ record.tax_amount }}</td><td>{{ record.total }}</td></tr></tfoot>
+    </table>
+{% endwith %}
+</body>
+</html>

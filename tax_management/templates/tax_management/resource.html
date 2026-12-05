@@ -1,0 +1,21 @@
+{% extends 'tax_management/base.html' %}
+{% block tax_content %}
+<section class="user-form-card mb-6">
+    <div class="users-table-scroll">
+        <table class="users-table">
+            <thead><tr>{% for label in headers %}<th scope="col" class="p-2">{{ label|capfirst }}</th>{% endfor %}
+                {% if tax_key == 'registrations' or tax_key == 'periods' %}<th scope="col" class="p-2">Actions</th>{% endif %}</tr></thead>
+            <tbody>{% for record, cells in rows %}<tr class="border-t border-slate-200">
+                {% for value in cells %}<td class="p-2">{{ value|default_if_none:'—' }}</td>{% endfor %}
+                {% if tax_key == 'registrations' %}<td class="p-2">
+                    {% if can_activate and not record.is_enabled %}<form method="post" action="{% url 'tax_pages:activate' record.pk %}">
+                        {% csrf_token %}<button class="secondary-button" type="submit">Activate</button>
+                    </form>{% endif %}
+                </td>{% elif tax_key == 'periods' %}<td class="p-2"><a class="secondary-button" href="{% url 'tax_pages:period' record.pk %}">Review</a></td>{% endif %}
+            </tr>{% empty %}<tr><td class="p-2" colspan="{{ headers|length|add:1 }}">No records yet.</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    {% include 'tax_management/pagination.html' %}
+</section>
+{% if form %}{% include 'tax_management/form.html' with heading='Add record' %}{% endif %}
+{% endblock %}

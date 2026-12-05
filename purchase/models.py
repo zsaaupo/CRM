@@ -6,7 +6,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from common.document_numbers import generate_document_number
-from common.models import TradeStatus, TimeStampedModel
+from common.models import TimeStampedModel, TradeStatus, VATPricedLine, VATPricedOrder
 
 
 MONEY_PRECISION = Decimal('0.0001')
@@ -20,7 +20,7 @@ def generate_return_number():
     return generate_document_number('PR')
 
 
-class PurchaseOrder(TimeStampedModel):
+class PurchaseOrder(VATPricedOrder, TimeStampedModel):
     order_number = models.CharField(max_length=50, unique=True, default=generate_order_number, editable=False)
     supplier = models.ForeignKey('people.Party', on_delete=models.PROTECT, null=True, blank=True,
                                  related_name='purchase_orders')
@@ -83,7 +83,7 @@ class PurchaseOrder(TimeStampedModel):
         return self.order_number
 
 
-class PurchaseOrderItem(TimeStampedModel):
+class PurchaseOrderItem(VATPricedLine, TimeStampedModel):
     purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name='items')
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='purchase_order_items')

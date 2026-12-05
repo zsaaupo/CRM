@@ -27,6 +27,7 @@
     {% if packing_slip_generate_url %}<p class="form-status mb-5" data-packing-slip-feedback role="status" tabindex="-1" hidden></p>{% endif %}
     {% include 'includes/detail_status.html' %}
     <div data-record-content hidden>
+        {% include 'tax_management/trade_preview.html' %}
         <section class="user-form-card mb-6" aria-labelledby="chalan-info">
             <h2 id="chalan-info" class="section-title mb-5">Chalan details</h2>
             <dl class="profile-grid">

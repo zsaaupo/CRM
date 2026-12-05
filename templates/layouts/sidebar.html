@@ -166,6 +166,12 @@
             {% endif %}
         </div>
         {% endif %}
+        {% if tax_access %}
+        <a class="sidebar-link {% if page_section == 'tax' %}is-current{% endif %}" href="{% url 'tax_pages:home' %}" data-nav-item {% if page_section == 'tax' %}aria-current="page"{% endif %}>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h3" stroke-linejoin="round"/></svg>
+            <span>VAT &amp; Tax</span>
+        </a>
+        {% endif %}
         {% if expense_access.expenses or expense_access.categories %}
         <button type="button" class="sidebar-link sidebar-group-toggle {% if page_section == 'expense' %}is-current{% endif %}" data-nav-toggle aria-controls="expense-submenu" aria-expanded="{% if page_section == 'expense' %}true{% else %}false{% endif %}">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16v13H4zM4 6V4h13M20 10h-5a2 2 0 0 0 0 4h5" stroke-linecap="round" stroke-linejoin="round"/></svg>

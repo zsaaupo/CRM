@@ -18,13 +18,14 @@ from accounting.models import base_currency
 from accounting.services import SALES_PAYMENT_VIEW, available_payment_accounts, sale_total_in_base_currency
 from common.csv_files import MAX_PRODUCT_CSV_ROWS
 from inventory.models import Brand, ProductCategory
+from tax_management.services.trade import trade_tax_details
 from warehouse.models import WareHouse
 from warehouse.scope import WarehouseScopePageMixin, all_warehouse_access, lock_warehouse_scope, scoped_queryset, warehouse_scope
 
 from .forms import AmountForm, CouponForm, ExpiryForm, GiftCardForm, PosSettingsForm
 from .models import (
     Chalan, Courier, Delivery, DeliveryStatus, GiftCard, PackingSlip, PosSettings, PosTable, SalesQuotation,
-    SalesReturn, quotation_valid_until,
+    SalesOrder, SalesReturn, quotation_valid_until,
 )
 from .permissions import (
     ACTION_PERMISSIONS, CHALAN_CREATE, CHALAN_DELETE, CHALAN_EDIT, CHALAN_ITEM_VIEW, CHALAN_VIEW,
@@ -115,6 +116,8 @@ class SalesDetailPageView(WarehouseScopePageMixin, ProtectedAccountPageView):
             quotation_id = quotes.values_list('pk', flat=True).first()
             if quotation_id:
                 context['quotation_url'] = reverse('sale_pages:quotation-detail', args=[quotation_id])
+        context.update(trade_tax_details(self.request.user, SalesOrder.objects.all(), self.kwargs['pk'],
+                                         source='sale', finalized='is_completed', can_view_items=context['can_view_items']))
         return context
 
 
@@ -447,6 +450,8 @@ class ChalanDetailPageView(ChalanPageView):
                                delivery_status=delivery.get_status_display())
             elif has_role_permissions(self.request.user, DELIVERY_ASSIGN):
                 context['assign_courier_url'] = reverse('sale_pages:delivery-assign', args=[pk])
+        context.update(trade_tax_details(self.request.user, Chalan.objects.all(), pk, source='chalan',
+                                         finalized='is_delivered', can_view_items=context['can_view_items']))
         return context
 
 

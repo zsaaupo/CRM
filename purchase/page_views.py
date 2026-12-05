@@ -6,9 +6,10 @@ from django.utils import timezone
 
 from account.page_views import ProtectedAccountPageView
 from common.csv_files import MAX_PRODUCT_CSV_ROWS
+from tax_management.services.trade import trade_tax_details
 from warehouse.scope import WarehouseScopePageMixin, warehouse_scope
 
-from .models import PurchaseReturn
+from .models import PurchaseOrder, PurchaseReturn
 from .services.returns import RETURN_CREATE, RETURN_EDIT, RETURN_VIEW, scoped_returns
 
 
@@ -80,6 +81,8 @@ class PurchaseDetailPageView(WarehouseScopePageMixin, ProtectedAccountPageView):
             context['product_url_template'] = reverse('inventory_pages:product-detail', args=[0])
         if has_role_permissions(self.request.user, RETURN_CREATE):
             context['return_url'] = f"{reverse('purchase_pages:create-return')}?purchase_order={self.kwargs['pk']}"
+        context.update(trade_tax_details(self.request.user, PurchaseOrder.objects.all(), self.kwargs['pk'],
+                                         source='purchase', finalized='is_received', can_view_items=context['can_view_items']))
         return context
 
 

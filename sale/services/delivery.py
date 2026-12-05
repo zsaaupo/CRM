@@ -110,6 +110,10 @@ def transition_delivery(delivery, data, actor, scope):
         delivery.stock_deducted_at = now
         fields.append('stock_deducted_at')
     elif target == DeliveryStatus.DELIVERED:
+        from tax_management.services.posting import post_order
+
+        post_order(delivery.chalan, list(delivery.chalan.items.select_related('product', 'unit')), actor,
+                   date=timezone.localdate(now), source='chalan')
         post_chalan_payment(delivery.chalan, scope, actor, data.get('payment_account'), date=timezone.localdate(now))
     elif target == DeliveryStatus.RETURNED and delivery.stock_deducted_at is not None:
         adjust_delivery_stock(delivery.chalan, actor, now, returning=True)

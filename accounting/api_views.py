@@ -291,10 +291,12 @@ class AccountTransactionSerializer(serializers.ModelSerializer):
         model = AccountTransaction
         fields = [*AUDIT_FIELDS, 'date', 'account', 'direction', 'direction_label', 'amount', 'balance_after',
                   'currency', 'source', 'reference', 'transfer', 'expense_payment', 'income_payment',
-                  'sales_payment', 'purchase_payment', 'chalan_payment']
+                  'sales_payment', 'purchase_payment', 'chalan_payment', 'tax_deposit']
         read_only_fields = fields
 
     def get_source(self, row):
+        if row.tax_deposit_id:
+            return row.tax_deposit.type_label
         if row.chalan_payment_id:
             return f'{row.chalan_payment.type_label} {row.chalan_payment.number}'
         if row.income_payment_id:
@@ -307,19 +309,20 @@ class AccountTransactionSerializer(serializers.ModelSerializer):
 
     def get_reference(self, row):
         return (row.transfer or row.expense_payment or row.income_payment or row.sales_payment
-                or row.purchase_payment or row.chalan_payment).reference
+                or row.purchase_payment or row.chalan_payment or row.tax_deposit).reference
 
 
 class AccountTransactionListAPIView(WarehouseScopeAPIMixin, BaseListAPIView):
     queryset = AccountTransaction.objects.select_related(
         'account', 'transfer', 'expense_payment', 'income_payment', 'sales_payment', 'purchase_payment', 'chalan_payment',
+        'tax_deposit',
     )
     serializer_class = AccountTransactionSerializer
     required_permissions = STATEMENT_VIEW
     warehouse_lookup = 'account__warehouse_id'
     ordering = ['-pk']
     search_fields = ['transfer__reference', 'expense_payment__reference', 'income_payment__reference', 'sales_payment__reference',
-                     'purchase_payment__reference', 'chalan_payment__reference']
+                     'purchase_payment__reference', 'chalan_payment__reference', 'tax_deposit__reference']
 
 
 class AccountStatementAPIView(AccountTransactionListAPIView):
