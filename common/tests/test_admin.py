@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounting.models import AccountTransaction, AccountTransfer, ExpensePayment, IncomePayment, PurchasePayment, SalesPayment
 from common.models import (
     ERPBranding, GatewayPayout, GatewayRefund, MailSetting, PaymentAttempt, PaymentGateway, PaymentScope,
+    SmsDeliveryLog, SmsGatewaySetting,
 )
 from hrm.models import (
     ApprovedLeaveDay, Employee, EmployeeDesignationChange, EmployeeLoan, LeaveBalance, LeaveBalanceMovement,
@@ -19,6 +20,46 @@ from hrm.models import (
 from sale.models import SalesOrder, SalesReturn
 from warehouse.models import RoleWarehouseAccess, WareHouse
 from warehouse.tests.helpers import assign_warehouse_role
+
+
+# These records are managed through application workflows and their services.
+# Generic admin forms would bypass the workflow's validation and side effects.
+WORKFLOW_MODELS = {
+    'accounting.ChalanPayment',
+    'accounting.GiftCardLiabilityEntry',
+    'common.DatabaseBackup',
+    'common.LanguageSettings',
+    'common.SmsDispatch',
+    'common.SmsDispatchRecipient',
+    'common.SmsTemplate',
+    'hrm.Notice',
+    'inventory.ProductComponent',
+    'inventory.ProductCustomField',
+    'inventory.ProductCustomFieldValue',
+    'sale.Chalan',
+    'sale.ChalanItem',
+    'sale.Coupon',
+    'sale.CouponRedemption',
+    'sale.Courier',
+    'sale.Delivery',
+    'sale.DeliveryStatusUpdate',
+    'sale.Discount',
+    'sale.DiscountPlan',
+    'sale.GiftCard',
+    'sale.GiftCardTransaction',
+    'sale.PackingSlip',
+    'sale.PosSettings',
+    'sale.PosTable',
+    'sale.POSTicket',
+    'sale.RewardAward',
+    'sale.RewardPolicy',
+    'sale.RewardReversal',
+    'sale.SalesOrderItemComponent',
+    'warehouse.StockAdjustment',
+    'warehouse.StockAdjustmentItem',
+    'warehouse.StockCount',
+    'warehouse.StockCountItem',
+}
 
 
 class ProjectAdminTests(TestCase):
@@ -30,19 +71,25 @@ class ProjectAdminTests(TestCase):
     def grant(self, recipient, app_label, *codenames):
         recipient.add(*Permission.objects.filter(content_type__app_label=app_label, codename__in=codenames))
 
-    def test_all_project_models_have_admin_lists(self):
+    def test_project_admin_lists_and_add_permissions(self):
         self.client.force_login(self.root)
-        posted_models = (AccountTransaction, AccountTransfer, ExpensePayment, IncomePayment, PurchasePayment, SalesPayment,
-                         ApprovedLeaveDay, LeaveBalance, LeaveBalanceMovement, EmployeeDesignationChange, ERPBranding,
-                         MailSetting, PaymentScope, PaymentGateway, PaymentAttempt, GatewayRefund, GatewayPayout)
+        models_without_add = {
+            AccountTransaction, AccountTransfer, ExpensePayment, IncomePayment, PurchasePayment, SalesPayment,
+            ApprovedLeaveDay, LeaveBalance, LeaveBalanceMovement, EmployeeDesignationChange, ERPBranding,
+            MailSetting, PaymentScope, PaymentGateway, PaymentAttempt, GatewayRefund, GatewayPayout,
+            SmsDeliveryLog, SmsGatewaySetting,
+        }
         for app_label in ('account', 'accounting', 'common', 'hrm', 'inventory', 'people', 'purchase', 'report', 'sale', 'warehouse'):
             for model in apps.get_app_config(app_label).get_models():
                 with self.subTest(model=model._meta.label):
+                    if model._meta.label in WORKFLOW_MODELS:
+                        self.assertFalse(admin.site.is_registered(model))
+                        continue
                     self.assertTrue(admin.site.is_registered(model))
                     url = reverse(f'admin:{app_label}_{model._meta.model_name}_changelist')
                     self.assertEqual(self.client.get(url).status_code, 200)
                     add = reverse(f'admin:{app_label}_{model._meta.model_name}_add')
-                    expected = 403 if model in posted_models else 200
+                    expected = 403 if model in models_without_add else 200
                     self.assertEqual(self.client.get(add).status_code, expected)
 
     def test_leave_request_visibility_follows_reviewer_permissions(self):

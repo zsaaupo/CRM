@@ -91,7 +91,7 @@ class ProductAdmin(CatalogAdmin):
         return super().get_queryset(request).regular_products()
 
     def save_model(self, request, obj, form, change):
-        if 'description' in form.changed_data:
+        if form is not None and 'description' in form.changed_data:
             obj.description_html = None
         super().save_model(request, obj, form, change)
 
