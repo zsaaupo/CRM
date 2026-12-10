@@ -96,6 +96,21 @@ class WorkspacePageTests(TestCase):
         self.assertLess(alerts_pos, toggle_pos)
         self.assertLess(toggle_pos, user_menu_pos)
 
+    def test_workspace_frame_allows_only_same_origin_embedding(self):
+        self.client.force_login(self.user)
+        url = reverse('dashboard')
+        for headers, expected in [
+            ({}, 'DENY'),
+            ({'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'cross-site'}, 'DENY'),
+            ({'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-site'}, 'DENY'),
+            ({'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin'}, 'SAMEORIGIN'),
+        ]:
+            with self.subTest(headers=headers):
+                response = self.client.get(url, headers=headers)
+                self.assertEqual(response['X-Frame-Options'], expected)
+                self.assertIn('Sec-Fetch-Dest', response['Vary'])
+                self.assertIn('Sec-Fetch-Site', response['Vary'])
+
     def test_profile_shows_current_account_details(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse('account_pages:profile'))
@@ -111,13 +126,13 @@ class WorkspacePageTests(TestCase):
         self.account.image = 'profile_pictures/avery.png'
         self.account.save(update_fields=['image'])
         self.client.force_login(self.user)
-        for name in ['account_pages:profile', 'dashboard']:
+        for name, avatar_count in [('account_pages:profile', 2), ('dashboard', 1)]:
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, f'src="{self.account.image.url}"', count=2)
-                self.assertContains(response, 'data-avatar-image', count=2)
-                self.assertContains(response, '>AM</span>', count=2)
+                self.assertContains(response, f'src="{self.account.image.url}"', count=avatar_count)
+                self.assertContains(response, 'data-avatar-image', count=avatar_count)
+                self.assertContains(response, '>AM</span>', count=avatar_count)
 
     def test_missing_account_uses_user_identity_without_crashing(self):
         self.account.delete()

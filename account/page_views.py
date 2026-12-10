@@ -12,6 +12,7 @@ from common.services.sms_gateways import sms_gateway_is_configured
 
 from .models import Account
 from .permissions import ACCESS_RULES, access_flags, check_assignment_target, check_role_permission_target, check_user_edit_target
+from .services.dashboard import dashboard_context
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -58,6 +59,11 @@ class ProtectedAccountPageView(LoginRequiredMixin, PermissionRequiredMixin, Temp
 class DashboardPageView(ProtectedAccountPageView):
     template_name = 'account/dashboard.html'
     extra_context = {'page_label': 'Dashboard', 'page_section': 'dashboard'}
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(dashboard_context(self.request.user, self.request.GET, context['today']))
+        return context
 
 
 class ProfilePageView(ProtectedAccountPageView):

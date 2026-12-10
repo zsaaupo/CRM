@@ -67,7 +67,7 @@ MIDDLEWARE = [
     'common.localization.workspace_locale',
     'audit_log.services.services.audit_request',
     'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'account.fullscreen.WorkspaceFrameOptionsMiddleware',
 ]
 
 ROOT_URLCONF = 'eManager_project01.urls'

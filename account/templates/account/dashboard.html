@@ -1,169 +1,172 @@
 {% extends "layouts/dashboard.html" %}
-{% load static %}
+{% load static l10n %}
 
-{% block title %}Dashboard | eManager{% endblock %}
+{% block title %}{{ dashboard_title }} | eManager{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'account/css/dashboard.css' %}">{% endblock %}
+
 {% block content %}
-{% url 'account_pages:profile' as profile_url %}
-{% url 'sale_pages:sale-list' as sales_url %}
-{% url 'warehouse_pages:stock-list' as stock_url %}
-{% url 'hrm_pages:employee-list' as employees_url %}
-{% url 'accounting_pages:daybook' as daybook_url %}
-{% url 'warehouse_pages:report' as warehouse_report_url %}
-{% url 'audit_log:list' as audit_url %}
-<div class="workspace-content" data-dashboard data-today="{{ today|date:'Y-m-d' }}"
-     {% if sale_access.view %}data-sales-url="{% url 'sale:sales-order-list-view' %}" data-sale-detail-url="{% url 'sale_pages:sale-detail' 0 %}"{% endif %}
-     {% if warehouse_access.stock %}data-stock-url="{% url 'warehouse:stock-list' %}"{% endif %}
-     {% if perms.hrm.view_employee %}data-employees-url="{% url 'hrm:employee-list-view' %}"{% endif %}
-     {% if finance_access.ledger %}data-daybook-url="{% url 'accounting:daybook' %}"{% endif %}
-     {% if perms.audit_log.view_auditlog %}data-audit-url="{% url 'audit_log:api-list' %}"{% endif %}>
-    <div class="page-heading">
+<div class="workspace-content sales-dashboard" data-dashboard data-currency="{{ dashboard_currency }}">
+    <nav class="dashboard-views" aria-label="Dashboard views">
+        {% for key, label in dashboard_views.items %}
+        <a href="{% querystring view=key page=None sort=None %}"{% if key == dashboard_view %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+
+    <header class="page-heading dashboard-heading">
         <div>
-            <p class="page-eyebrow"><time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l, j F" }}</time></p>
-            <h1 class="page-title">Welcome back, {{ first_name }}</h1>
-            <p class="page-description">Here’s what’s happening in your workspace.</p>
+            <h1 class="page-title">{{ dashboard_title }}<span class="text-emerald-600">.</span></h1>
+            <p class="page-description">{% if dashboard_view == 'overview' %}Sales, collections, and order activity across your warehouses.{% elif dashboard_view == 'risk' %}Open balances and payment activity on completed sales.{% else %}Rank customers by sales activity and collections.{% endif %}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-            {% if finance_access.ledger %}<a class="secondary-button" href="{{ daybook_url }}">Open daybook</a>
-            {% elif warehouse_access.report %}<a class="secondary-button" href="{{ warehouse_report_url }}">Warehouse report</a>{% endif %}
-            {% if sale_access.add %}<a class="primary-button compact-primary" href="{% url 'sale_pages:create-sale' %}">{% include "includes/workspace_icon.html" with icon="plus" size=17 only %} Create sale</a>
-            {% elif sale_access.pos %}<a class="primary-button compact-primary" href="{% url 'sale_pages:pos' %}">Open point of sale</a>{% endif %}
-        </div>
-    </div>
-
-    <section class="dashboard-hero" aria-labelledby="dashboard-overview-title">
-        <div class="dashboard-hero-copy">
-            <p class="hero-label">Workspace overview</p>
-            <h2 id="dashboard-overview-title">{% if sale_access.view or finance_access.ledger or warehouse_access.stock %}Your business at a glance{% else %}Your workspace at a glance{% endif %}</h2>
-            <p>{% if sale_access.view or finance_access.ledger or warehouse_access.stock %}Review recent activity and open the tools you use to manage your business.{% else %}Review your account details and find the pages available to you.{% endif %}</p>
-            <div class="dashboard-hero-links">
-                {% if finance_access.ledger %}<a href="{{ daybook_url }}">View cash flow</a>
-                {% elif sale_access.view %}<a href="{{ sales_url }}">View sales</a>
-                {% else %}<a href="{{ profile_url }}">View your profile</a>{% endif %}
-                {% if warehouse_access.stock %}<a href="{{ stock_url }}">Review inventory</a>{% endif %}
-            </div>
-        </div>
-        <div class="dashboard-hero-visual">
-            <div class="hero-float hero-float-primary">
-                {% if finance_access.ledger %}<span>Cash flow this month</span><strong data-dashboard-metric="cashflow">—</strong>
-                {% elif sale_access.view %}<span>Sales orders</span><strong data-dashboard-metric="sales">—</strong>
-                {% else %}<span>Account status</span><strong>Active</strong>{% endif %}
-            </div>
-            {% if finance_access.ledger %}
-            <div class="hero-float hero-float-secondary hero-float-bars" data-hero-cashflow hidden aria-hidden="true">
-                <div class="hero-mini-bars" data-hero-cashflow-bars></div>
-                <span>Monthly inflows</span>
-            </div>
-            {% else %}
-            <div class="hero-float hero-float-secondary">
-                {% if warehouse_access.stock %}{% include "includes/workspace_icon.html" with icon="stock" only %}<div><span>Stock records</span><strong data-dashboard-metric="stock">—</strong></div>
-                {% else %}{% include "includes/workspace_icon.html" with icon="calendar" only %}<div><span>Member since</span><strong>{{ request.user.date_joined|date:"M Y" }}</strong></div>{% endif %}
-            </div>
-            {% endif %}
-        </div>
-    </section>
-
-    <div class="dashboard-stats" aria-label="Overview metrics">
-        {% if finance_access.ledger %}
-            {% include "account/includes/dashboard_stat.html" with tone="purple" icon="wallet" href=daybook_url label="Net cash flow" metric="cashflow" description="This month" only %}
-        {% else %}
-            {% include "account/includes/dashboard_stat.html" with tone="purple" icon="check" href=profile_url label="Account status" value="Active" description="Signed in" only %}
-        {% endif %}
-        {% if sale_access.view %}
-            {% include "account/includes/dashboard_stat.html" with tone="cyan" icon="sales" href=sales_url label="Sales orders" metric="sales" description="Across accessible warehouses" only %}
-        {% else %}
-            {% include "account/includes/dashboard_stat.html" with tone="cyan" icon="calendar" href=profile_url label="Member since" value=request.user.date_joined|date:"j M Y" description="Account created" only %}
-        {% endif %}
-        {% if warehouse_access.stock %}
-            {% include "account/includes/dashboard_stat.html" with tone="green" icon="stock" href=stock_url label="Stock records" metric="stock" description="Across accessible warehouses" only %}
-        {% else %}
-            {% include "account/includes/dashboard_stat.html" with tone="green" icon="clock" href=profile_url label="Last sign-in" value=request.user.last_login|date:"g:i A" description=request.user.last_login|date:"j F Y" only %}
-        {% endif %}
-        {% if perms.hrm.view_employee %}
-            {% include "account/includes/dashboard_stat.html" with tone="orange" icon="users" href=employees_url label="Employees" metric="employees" description="Employee directory" only %}
-        {% elif profile.designation %}
-            {% include "account/includes/dashboard_stat.html" with tone="orange" icon="users" href=profile_url label="Designation" value=profile.designation only %}
-        {% endif %}
-    </div>
-
-    {% if finance_access.ledger or sale_access.view %}
-    <div class="dashboard-panels">
-        {% if finance_access.ledger %}
-        <section class="users-panel dashboard-cashflow" data-dashboard-panel="cashflow">
-            <div class="dashboard-panel-heading">
-                <div><h2 class="section-title">Cash flow overview</h2><p>Inflows and outflows from the daybook</p></div>
-                <label class="sr-only" for="cashflow-period">Cash flow period</label>
-                <select class="form-input dashboard-period" id="cashflow-period" data-cashflow-period hidden>
-                    <option value="6">Last 6 months</option><option value="3">Last 3 months</option>
+        {% if dashboard_access %}
+        <form method="get" class="dashboard-filters" aria-label="Dashboard filters">
+            <input type="hidden" name="view" value="{{ dashboard_view }}">
+            {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+            <label>Warehouse
+                <select class="form-input" name="warehouse">
+                    <option value="">All accessible warehouses</option>
+                    {% for warehouse in dashboard_warehouses %}
+                    <option value="{{ warehouse.pk|unlocalize }}"{% if warehouse.pk|stringformat:"s" == dashboard_warehouse %} selected{% endif %}>{{ warehouse }}</option>
+                    {% endfor %}
                 </select>
-            </div>
-            <p class="dashboard-feedback" data-dashboard-status role="status">Loading cash flow…</p>
-            <div data-dashboard-content hidden>
-                <div class="dashboard-chart-summary">
-                    <div><span>Net cash flow</span><strong data-cashflow-total></strong></div>
-                    <div class="dashboard-chart-legend"><span>Inflow</span><span>Outflow</span></div>
-                </div>
-                <div class="dashboard-plot">
-                    <div class="dashboard-plot-values" data-chart-values aria-hidden="true"></div>
-                    <div>
-                        <svg class="dashboard-line-chart" viewBox="0 0 550 140" preserveAspectRatio="none" role="img" aria-label="Monthly inflows and outflows" data-cashflow-chart>
-                            <defs><linearGradient id="cashflow-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7367f0" stop-opacity=".25"/><stop offset="1" stop-color="#7367f0" stop-opacity="0"/></linearGradient></defs>
-                            <path fill="url(#cashflow-fill)" data-chart-fill></path>
-                            <path class="dashboard-line-in" data-chart-in></path>
-                            <path class="dashboard-line-out" data-chart-out></path>
-                        </svg>
-                        <div class="dashboard-plot-months" data-chart-months aria-hidden="true"></div>
-                    </div>
-                </div>
-            </div>
-        </section>
+            </label>
+            <label>Year
+                <select class="form-input" name="year">
+                    <option value="">All years</option>
+                    {% for year in dashboard_years %}
+                    <option value="{{ year|unlocalize }}"{% if year|stringformat:"s" == dashboard_year %} selected{% endif %}>{{ year|unlocalize }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button class="primary-button compact-primary" type="submit">Apply</button>
+        </form>
         {% endif %}
-        {% if sale_access.view %}
-        <section class="users-panel dashboard-breakdown" data-dashboard-panel="breakdown">
-            <div class="dashboard-panel-heading"><div><h2 class="section-title">Sales by status</h2><p>Breakdown of the latest orders</p></div></div>
-            <p class="dashboard-feedback" data-dashboard-status role="status">Loading orders…</p>
-            <div data-dashboard-content hidden>
-                <div class="dashboard-ring" data-sales-ring><div><strong data-sales-sample></strong><span>Orders shown</span></div></div>
-                <dl class="dashboard-breakdown-list">
-                    <div><dt>Completed</dt><dd data-sales-completed></dd></div>
-                    <div><dt>Not completed</dt><dd data-sales-incomplete></dd></div>
-                </dl>
+    </header>
+
+    {% if not dashboard_access %}
+    <p class="users-panel dashboard-notice">Sales analytics are available to roles with access to sales orders and a warehouse assignment.</p>
+    {% elif dashboard_filter_error %}
+    <p class="users-panel dashboard-notice" role="alert">{{ dashboard_filter_error }}</p>
+    {% else %}
+    <dl class="dashboard-kpis{% if dashboard_view == 'customers' %} dashboard-kpis-solid{% endif %}" aria-label="Key metrics">
+        {% for card in cards %}
+        <div class="dashboard-kpi" data-tone="{{ card.tone }}">
+            <dt>{{ card.label }}</dt>
+            <dd>{{ card.value }}</dd>
+            <small>{{ card.detail }}</small>
+        </div>
+        {% endfor %}
+    </dl>
+
+    {% if dashboard_collections %}
+    <p class="dashboard-context">Payments through {{ dashboard_cutoff|date:"j M Y" }}. Collections and balances are shown before sales returns and refunds.</p>
+    {% else %}
+    <p class="dashboard-context">Collection figures require access to sales payments and posted transactions.</p>
+    {% endif %}
+
+    {% if dashboard_view == 'customers' %}
+    <section class="users-panel" aria-labelledby="dashboard-league-title">
+        <div class="users-toolbar dashboard-league-toolbar">
+            <div>
+                <h2 class="section-title" id="dashboard-league-title">Customer rankings</h2>
+                <p class="page-description">Completed orders assigned to customers · {{ dashboard_currency }}</p>
             </div>
-        </section>
+            <form method="get" aria-label="Ranking options">
+                <input type="hidden" name="view" value="customers">
+                <input type="hidden" name="year" value="{{ dashboard_year }}">
+                <input type="hidden" name="warehouse" value="{{ dashboard_warehouse }}">
+                <label>Rank by
+                    <select class="form-input" name="sort">
+                        {% for key, label in sort_options.items %}
+                        <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button class="secondary-button" type="submit">Sort</button>
+            </form>
+        </div>
+        {% if league.object_list %}
+        <div class="users-table-scroll" tabindex="0" role="region" aria-labelledby="dashboard-league-title">
+            <table class="users-table dashboard-table">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col"{% if sort == 'name' %} aria-sort="ascending"{% endif %}>Customer</th>
+                        <th scope="col"{% if sort == 'orders' %} aria-sort="descending"{% endif %}>Orders</th>
+                        <th scope="col"{% if sort == 'invoiced' %} aria-sort="descending"{% endif %}>Invoiced</th>
+                        {% if dashboard_collections %}
+                        <th scope="col">Collected</th>
+                        <th scope="col"{% if sort == 'outstanding' %} aria-sort="descending"{% endif %}>Outstanding</th>
+                        <th scope="col">Collection rate</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in league %}
+                    <tr>
+                        <td>{{ forloop.counter0|add:league.start_index }}</td>
+                        <td><span class="user-table-identity">{{ row.name }}</span></td>
+                        <td>{{ row.orders|floatformat:"0g" }}</td>
+                        <td>{{ row.invoiced|floatformat:"2g" }}</td>
+                        {% if dashboard_collections %}
+                        <td>{{ row.collected|floatformat:"2g" }}</td>
+                        <td><span class="dashboard-cell-bar" data-tone="red" style="--bar-width:{{ row.balance_width|unlocalize }}%">{{ row.outstanding|floatformat:"2g" }}</span></td>
+                        <td>{% if row.rate is not None %}<span class="dashboard-cell-bar" data-tone="green" style="--bar-width:{{ row.rate|unlocalize }}%">{{ row.rate|floatformat:1 }}%</span>{% else %}—{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td></td>
+                        <th scope="row">All ranked customers</th>
+                        <td>{{ league_totals.orders|floatformat:"0g" }}</td>
+                        <td>{{ league_totals.invoiced|floatformat:"2g" }}</td>
+                        {% if dashboard_collections %}
+                        <td>{{ league_totals.collected|floatformat:"2g" }}</td>
+                        <td>{{ league_totals.outstanding|floatformat:"2g" }}</td>
+                        <td>{% if league_totals.rate is not None %}{{ league_totals.rate|floatformat:1 }}%{% else %}—{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        {% if league.has_other_pages %}
+        <nav class="users-pagination" aria-label="Customer ranking pages">
+            <p>{{ league.start_index }}–{{ league.end_index }} of {{ league.paginator.count }} customers</p>
+            <div class="flex gap-2">
+                {% if league.has_previous %}<a class="secondary-button" href="{% querystring page=league.previous_page_number %}">Previous</a>{% endif %}
+                {% if league.has_next %}<a class="secondary-button" href="{% querystring page=league.next_page_number %}">Next</a>{% endif %}
+            </div>
+        </nav>
         {% endif %}
+        {% else %}
+        <p class="users-empty">No completed orders assigned to customers match these filters.</p>
+        {% endif %}
+    </section>
+    {% else %}
+    <div class="dashboard-charts">
+        {% for chart in charts %}
+        <section class="users-panel dashboard-chart{% if chart.wide %} dashboard-chart-wide{% endif %}" aria-labelledby="{{ chart.key }}-title">
+            <header>
+                <h2 class="section-title" id="{{ chart.key }}-title">{{ chart.title }}</h2>
+                <p>{{ chart.detail }}</p>
+            </header>
+            {% if not chart.available %}
+            <p class="dashboard-chart-empty">Payment data is unavailable for your role.</p>
+            {% elif not chart.data %}
+            <p class="dashboard-chart-empty">No matching records for this chart.</p>
+            {% else %}
+            <div class="dashboard-chart-body" data-dashboard-chart="{{ chart.kind }}" data-chart-key="{{ chart.key }}" data-unit="{{ chart.unit }}">
+                <noscript><p class="dashboard-chart-empty">Enable JavaScript to display the chart.</p></noscript>
+            </div>
+            {{ chart.data|json_script:chart.key }}
+            {% with series_id=chart.key|add:"-series" %}{{ chart.series|json_script:series_id }}{% endwith %}
+            {% endif %}
+        </section>
+        {% endfor %}
     </div>
     {% endif %}
-    <div class="dashboard-panels dashboard-panels-lower">
-        {% if sale_access.view %}
-        <section class="users-panel" data-dashboard-panel="sales">
-            <div class="dashboard-panel-heading"><div><h2 class="section-title">Recent sales</h2><p>Latest orders across accessible warehouses</p></div><a class="text-button" href="{{ sales_url }}">View all</a></div>
-            <p class="dashboard-feedback" data-dashboard-status role="status">Loading orders…</p>
-            <div class="users-table-scroll" data-dashboard-content hidden>
-                <table class="users-table"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody data-recent-sales></tbody></table>
-            </div>
-        </section>
-        {% endif %}
-        {% if perms.audit_log.view_auditlog %}
-        <section class="users-panel" data-dashboard-panel="activity">
-            <div class="dashboard-panel-heading"><div><h2 class="section-title">Recent activity</h2><p>Updates across your workspace</p></div><a class="text-button" href="{{ audit_url }}">View log</a></div>
-            <p class="dashboard-feedback" data-dashboard-status role="status">Loading activity…</p>
-            <ol class="dashboard-activity" data-dashboard-content hidden></ol>
-            <template data-activity-icon>{% include "includes/workspace_icon.html" with icon="activity" size=17 only %}</template>
-        </section>
-        {% endif %}
-        <section class="users-panel dashboard-account">
-            <div class="dashboard-panel-heading"><div><h2 class="section-title">Account details</h2><p>Signed-in profile</p></div><a class="text-button" href="{{ profile_url }}">View profile</a></div>
-            <div class="dashboard-account-identity">
-                {% include "includes/avatar.html" with image=profile.image initials=user_initials avatar_class="avatar-large" only %}
-                <div class="min-w-0"><strong>{{ display_name }}</strong><span>{{ profile_email }}</span></div>
-            </div>
-            <dl class="dashboard-account-details">
-                <div><dt>Phone</dt><dd>{{ profile.phone_number|default:"Not provided" }}</dd></div>
-                <div><dt>Designation</dt><dd>{{ profile.designation|default:"Not provided" }}</dd></div>
-                <div><dt>Country</dt><dd>{{ profile.country|default:"Not provided" }}</dd></div>
-            </dl>
-        </section>
-    </div>
+    {% endif %}
 </div>
 {% endblock %}
 

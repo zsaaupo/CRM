@@ -250,6 +250,24 @@ button:focus-visible { outline: 2px solid var(--erp-primary); outline-offset: 3p
 .fullscreen-toggle .fullscreen-icon-exit,
 .fullscreen-toggle[aria-pressed="true"] .fullscreen-icon-enter { display: none; }
 .fullscreen-toggle[aria-pressed="true"] .fullscreen-icon-exit { display: block; }
+.workspace-frame-open { overflow: hidden; }
+.workspace-frame-open > :not([data-workspace-frame], .workspace-frame-toggle) { display: none !important; }
+.workspace-frame {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--erp-bg);
+}
+.workspace-frame-toggle {
+    position: fixed;
+    z-index: 1;
+    inset-block-start: 12px;
+    inset-inline-end: 12px;
+    background: var(--erp-surface);
+    box-shadow: var(--erp-shadow);
+}
 .inventory-delete-button { color: var(--erp-danger-icon); }
 .inventory-delete-button:hover:not(:disabled) { background: var(--erp-danger-soft); color: var(--erp-danger); }
 .inventory-delete-button:focus-visible { outline: 2px solid var(--erp-danger-icon); outline-offset: 2px; }
