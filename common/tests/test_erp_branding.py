@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.templatetags.static import static
 from django.test import TestCase
 from django.urls import reverse
 from PIL import Image
@@ -49,6 +50,7 @@ class ERPBrandingTests(TestCase):
 
     def test_default_logo_and_permissions(self):
         login = self.client.get(reverse('account_pages:login'))
+        self.assertContains(login, f'<link rel="icon" type="image/png" href="{static("images/favicon.png")}"')
         self.assertContains(login, 'data-erp-logo-default aria-hidden="true"><i></i><i></i><i></i>')
         self.assertContains(login, '<span>eManager</span>')
         self.assertEqual(self.client.get(self.page).status_code, 302)
@@ -94,7 +96,9 @@ class ERPBrandingTests(TestCase):
         self.assertEqual(image['X-Content-Type-Options'], 'nosniff')
         with Image.open(BytesIO(b''.join(image.streaming_content))) as logo:
             self.assertEqual(logo.getpixel((0, 0)), (20, 80, 110, 128))
-        self.assertContains(anon.get(reverse('account_pages:login')), f'src="{first}"')
+        login = anon.get(reverse('account_pages:login'))
+        self.assertContains(login, f'<link rel="icon" type="image/png" href="{first_sidebar}"')
+        self.assertContains(login, f'src="{first}"')
         self.assertContains(self.client.get(reverse('dashboard')), f'src="{first_sidebar}"')
 
         replaced = self.upload(self.logo(color=(80, 20, 110, 255)))
@@ -104,7 +108,9 @@ class ERPBrandingTests(TestCase):
         self.assertNotEqual(second, first)
         self.assertEqual(anon.get(first).status_code, 404)
         self.assertEqual(anon.get(first_sidebar).status_code, 404)
-        self.assertContains(self.client.get(reverse('dashboard')), f'src="{second_sidebar}"')
+        dashboard = self.client.get(reverse('dashboard'))
+        self.assertContains(dashboard, f'<link rel="icon" type="image/png" href="{second_sidebar}"')
+        self.assertContains(dashboard, f'src="{second_sidebar}"')
         self.assertEqual(ERPBranding.objects.count(), 1)
 
         self.client.credentials()
@@ -115,6 +121,7 @@ class ERPBrandingTests(TestCase):
         self.assertEqual(anon.get(second).status_code, 404)
         self.assertEqual(anon.get(second_sidebar).status_code, 404)
         login = anon.get(reverse('account_pages:login'))
+        self.assertContains(login, f'<link rel="icon" type="image/png" href="{static("images/favicon.png")}"')
         self.assertContains(login, 'data-erp-logo-default aria-hidden="true"><i></i><i></i><i></i>')
         self.assertNotContains(login, f'src="{second}"')
 

@@ -16,6 +16,8 @@
         })();
     </script>
     <title>{% block title %}eManager{% endblock %}</title>
+    {% static 'images/favicon.png' as default_favicon %}
+    <link rel="icon" type="image/png" href="{{ erp_sidebar_logo_url|default:default_favicon }}" data-erp-favicon="{{ default_favicon }}">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="{% static 'css/custom.css' %}">
     {% block extra_css %}{% endblock %}

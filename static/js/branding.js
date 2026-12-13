@@ -7,6 +7,9 @@ function showLogo(brand, url) {
 }
 
 export function showERPLogo(url, sidebarUrl) {
+    const favicon = document.querySelector("[data-erp-favicon]");
+    if (favicon) favicon.href = sidebarUrl || favicon.dataset.erpFavicon;
+
     document.querySelectorAll("[data-erp-brand]").forEach(brand => {
         showLogo(brand, brand.hasAttribute("data-erp-logo-sidebar") ? sidebarUrl : url);
     });
