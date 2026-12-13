@@ -36,10 +36,11 @@ export function initializeRecordDetail(panel, onLoad = () => {}) {
             }
             find("title").textContent = record[panel.dataset.titleField] || "Details";
             if (image) {
-                find("image-wrapper").hidden = !record.image;
-                if (record.image) {
+                const imageUrl = record.display_image ?? record.image;
+                find("image-wrapper").hidden = !imageUrl;
+                if (imageUrl) {
                     image.alt = record.name || record.full_name || "Record";
-                    image.src = record.image;
+                    image.src = imageUrl;
                 } else image.removeAttribute("src");
             }
             find("content").hidden = false;

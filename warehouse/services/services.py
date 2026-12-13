@@ -44,7 +44,7 @@ def parse_transfer_csv_items(upload, quantity_field):
     rows = parse_transfer_rows(upload)
     sku_length = Product._meta.get_field('sku').max_length
     skus = {sku for _, sku, _ in rows if 0 < len(sku) <= sku_length}
-    products = Product.objects.select_related('unit').in_bulk(skus, field_name='sku')
+    products = Product.objects.filter(has_variants=False).select_related('unit').in_bulk(skus, field_name='sku')
     items, errors = [], []
     for line_number, (row, sku, raw_quantity) in enumerate(rows, start=1):
         product = products.get(sku)
@@ -289,7 +289,7 @@ def transfer_form_options(scope):
         'product': [
             {'value': row.pk, 'label': f'{row.sku} — {row.name}', 'unit': row.unit_id,
              'unit_label': f'{row.unit.name} ({row.unit.code})'}
-            for row in Product.objects.select_related('unit').order_by('name', 'pk')
+            for row in Product.objects.filter(has_variants=False).select_related('unit').order_by('name', 'pk')
         ],
     }
 
@@ -326,6 +326,8 @@ def complete_transfer(actor, transfer_id):
             quantities = defaultdict(Decimal)
             for item in items:
                 product = products.get(item.product_id)
+                if product is not None and product.has_variants:
+                    raise ValidationError({'items': f'Line {item.line_number}: choose an individual variant to transfer.'})
                 if product is None or item.unit_id != product.unit_id:
                     raise ValidationError({'items': f'Line {item.line_number}: use the product unit.'})
                 if not item.quantity.is_finite() or item.quantity <= 0:

@@ -12,7 +12,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from account.permissions import HasRequiredPermissions
-from common.views import BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView
+from common.views import (
+    BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, ConcurrencyConflictMixin,
+)
 from report.rendering import render_pdf
 from report.views import PDFRenderer
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
@@ -24,6 +26,7 @@ from .services.services import (
     prepare_barcode_print_document, product_edit_form_options, product_form_options, search_products_for_barcode,
     unit_of_measure_base_options,
 )
+from .services.variants import VariantConflict
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -46,7 +49,8 @@ class ProductEditOptionsAPIView(ProductOptionsAPIView):
         return Response(product_edit_form_options(pk))
 
 
-class ProductListCreateAPIView(BaseListCreateAPIView):
+class ProductListCreateAPIView(ConcurrencyConflictMixin, BaseListCreateAPIView):
+    busy_exception = VariantConflict
     serializer_class = ProductSerializer
     queryset = Product.objects.regular_products().select_related(
         'product_type', 'status', 'category', 'brand', 'unit', 'variant_of', 'currency',
@@ -58,11 +62,17 @@ class ProductListCreateAPIView(BaseListCreateAPIView):
         return ProductCreateSerializer if self.request.method == 'POST' else ProductSerializer
 
 
-class ProductDetailAPIView(BaseDetailAPIView):
+class ProductDetailAPIView(ConcurrencyConflictMixin, BaseDetailAPIView):
+    busy_exception = VariantConflict
     serializer_class = ProductDetailSerializer
     queryset = Product.objects.regular_products().select_related(
         'product_type', 'status', 'category', 'brand', 'unit', 'supplier', 'variant_of', 'currency',
     )
+
+    def perform_destroy(self, instance):
+        if instance.variant_key:
+            raise VariantConflict('Remove combinations from the base product’s variant matrix.')
+        super().perform_destroy(instance)
 
 
 class ProductCategoryListCreateAPIView(BaseListCreateAPIView):
@@ -190,7 +200,8 @@ class CurrencyDetailAPIView(BaseDetailAPIView):
     queryset = Currency.objects.all()
 
 
-class ProductUpdateAPIView(BaseUpdateAPIView):
+class ProductUpdateAPIView(ConcurrencyConflictMixin, BaseUpdateAPIView):
+    busy_exception = VariantConflict
     serializer_class = ProductSerializer
     queryset = ProductDetailAPIView.queryset
 

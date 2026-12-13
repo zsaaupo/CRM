@@ -124,7 +124,7 @@ def create_stock_count(actor, *, warehouse_id, count_type, category_id=None, bra
             elif not (category_id or brand_id):
                 raise ValidationError({'count_type': 'Choose a category, a brand, or both for a partial count.'})
 
-            stocks = Stock.objects.filter(warehouse=warehouse, product__status_id='active')
+            stocks = Stock.objects.filter(warehouse=warehouse, product__status_id='active', product__has_variants=False)
             category = brand = None
             if category_id:
                 category = ProductCategory.objects.filter(pk=category_id, is_active=True).first()

@@ -47,8 +47,9 @@ def digest(value):
 
 
 def products():
-    return Product.objects.regular_products().filter(currency_id=settings.INVENTORY_BASE_CURRENCY, currency__is_active=True,
-                                                     status_id='active', status__is_active=True)
+    return Product.objects.regular_products().transaction_products().filter(
+        currency_id=settings.INVENTORY_BASE_CURRENCY, currency__is_active=True, status_id='active', status__is_active=True,
+    )
 
 
 def unit_pricing(product, date):
@@ -64,9 +65,10 @@ def price(product, date):
 
 def catalog_product(product, date):
     unit_price, regular_unit_price = unit_pricing(product, date)
+    image = product.display_image
     result = {
         'id': product.pk, 'name': product.name, 'sku': product.sku, 'unit': product.unit.code,
-        'price': str(unit_price), 'image': product.image.url if product.image else '',
+        'price': str(unit_price), 'image': image.url if image else '',
     }
     if regular_unit_price is not None:
         result['regular_unit_price'] = str(regular_unit_price)
@@ -82,7 +84,7 @@ def warehouse_for(scope, pk):
 
 def pos_catalog(scope, warehouse_id, date, *, scan='', search='', category=None, brand=None, featured=False, page_number=None):
     warehouse = warehouse_for(scope, warehouse_id)
-    rows = available_catalog(products(), warehouse).select_related('unit', 'product_type')
+    rows = available_catalog(products(), warehouse).select_related('unit', 'product_type', 'variant_of')
     if scan:
         exact = rows.filter(barcode=scan)
         rows = exact if exact.exists() else rows.filter(sku__iexact=scan)

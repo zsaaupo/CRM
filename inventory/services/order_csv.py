@@ -21,7 +21,7 @@ def order_csv_items(upload, currency, *, document, line_serializer, price_field,
 
     sku_length = Product._meta.get_field('sku').max_length
     skus = {row['sku'] for _, row in rows if 0 < len(row['sku']) <= sku_length}
-    products = Product.objects.in_bulk(skus, field_name='sku')
+    products = Product.objects.transaction_products().in_bulk(skus, field_name='sku')
     items, errors = [], []
     for line_number, (csv_row, row) in enumerate(rows, start=1):
         sku = row['sku']

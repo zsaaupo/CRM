@@ -33,6 +33,8 @@
     </div>
 </fieldset>
 
+{% include 'inventory/includes/product_variants.html' %}
+
 {% if product_custom_fields %}{% include 'inventory/includes/product_custom_fields.html' %}{% endif %}
 
 <details class="product-form-section"{% if inventory_mode == 'edit' %} open{% endif %}>

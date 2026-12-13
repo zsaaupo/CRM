@@ -166,6 +166,7 @@ USE_TZ = True
 
 # Exchange rates express base-currency units per one unit of the selected currency.
 INVENTORY_BASE_CURRENCY = os.environ.get('INVENTORY_BASE_CURRENCY', 'BDT').strip().upper()
+INVENTORY_VARIANT_LIMIT = max(1, int(os.environ.get('INVENTORY_VARIANT_LIMIT', '100')))
 TINYMCE_LICENSE_KEY = os.environ.get('TINYMCE_LICENSE_KEY') or 'gpl'
 POS_STRICT_GIFT_CARD_OWNER = os.environ.get('POS_STRICT_GIFT_CARD_OWNER', 'true').strip().lower() in ('1', 'true', 'yes')
 

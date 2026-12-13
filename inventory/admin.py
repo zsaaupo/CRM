@@ -90,6 +90,17 @@ class ProductAdmin(CatalogAdmin):
     def get_queryset(self, request):
         return super().get_queryset(request).regular_products()
 
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and not (obj and (obj.has_variants or obj.variant_key))
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and not (obj and obj.variant_key)
+
+    def delete_queryset(self, request, queryset):
+        if queryset.exclude(variant_key='').exists():
+            raise PermissionDenied('Remove combinations from the base product’s variant matrix.')
+        super().delete_queryset(request, queryset)
+
     def save_model(self, request, obj, form, change):
         if form is not None and 'description' in form.changed_data:
             obj.description_html = None

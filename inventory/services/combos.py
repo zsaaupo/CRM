@@ -6,7 +6,7 @@ from inventory.models import Product, ProductComponent
 
 def component_products():
     return (
-        Product.objects.stock_products().regular_products()
+        Product.objects.stock_products().regular_products().transaction_products()
         .exclude(product_type_id__in=('service', 'digital'))
         .filter(status_id='active', status__is_active=True, product_type__is_active=True, unit__is_active=True,
                 currency_id=settings.INVENTORY_BASE_CURRENCY, currency__is_active=True)

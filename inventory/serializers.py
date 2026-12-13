@@ -11,6 +11,10 @@ from people.models import Party
 from .services.barcodes import CUSTOM_DIMENSIONS, LABEL_FIELDS, MAX_LABELS, PRESETS, custom_layout
 from .services.combos import replace_components, validate_components
 from .services.custom_fields import display_value, normalize_value, save_values, visible_definitions
+from .services.variants import (
+    MANAGED_CHILD_FIELDS, VariantConflict, claim_product_edit, family_details, save_variant_rows,
+    validate_conversion, validate_options, validate_overrides,
+)
 from .models import RAW_MATERIAL_TYPE, Brand, Currency, Product, ProductCategory, ProductType, UnitOfMeasure
 from .product_descriptions import clean_description_html, plain_description, render_description
 
@@ -80,10 +84,52 @@ class ProductSerializer(CatalogSerializer):
     product_type = serializers.SlugRelatedField(slug_field='code', queryset=ProductType.objects.all(), required=False)
     status = serializers.SlugRelatedField(slug_field='code', queryset=ProductStatus.objects.all(), required=False)
     image = serializers.ImageField(required=False, allow_null=True)
+    display_image = serializers.ImageField(read_only=True)
     supplier = serializers.PrimaryKeyRelatedField(queryset=Party.all_objects.all(), required=False, allow_null=True)
     custom_values = serializers.JSONField(write_only=True, required=False)
     description_html = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
     combo_components = serializers.JSONField(write_only=True, required=False)
+    has_variants = serializers.BooleanField(required=False)
+    variant_options = serializers.JSONField(write_only=True, required=False)
+    variant_overrides = serializers.JSONField(write_only=True, required=False)
+    variant_version = serializers.IntegerField(min_value=0, required=False)
+    variant_managed = serializers.SerializerMethodField()
+
+    def get_variant_managed(self, product):
+        return bool(product.variant_key)
+
+    def validate_variant_matrix(self, attrs):
+        raw_options = attrs.pop('variant_options', serializers.empty)
+        raw_overrides = attrs.pop('variant_overrides', serializers.empty)
+        version = attrs.pop('variant_version', None)
+        instance = self.instance
+        matrix_enabled = attrs.get('has_variants', bool(instance and instance.has_variants))
+        if instance and instance.variant_key:
+            changed = [field for field in MANAGED_CHILD_FIELDS if field in attrs and attrs[field] != getattr(instance, field)]
+            if changed:
+                raise serializers.ValidationError({field: 'Edit this field on the base product’s variant matrix.' for field in changed})
+        if instance and instance.has_variants:
+            if not matrix_enabled:
+                raise serializers.ValidationError({'has_variants': 'A saved variant matrix requires a separate product conversion.'})
+            if version != instance.variant_version:
+                raise VariantConflict()
+        elif version is not None:
+            raise VariantConflict()
+        if not matrix_enabled:
+            if raw_options is not serializers.empty or raw_overrides is not serializers.empty:
+                raise serializers.ValidationError({'has_variants': 'Enable variants before supplying options or overrides.'})
+            return
+
+        product_type = attrs.get('product_type', instance.product_type if instance else None)
+        in_house = attrs.get('is_in_house_production', bool(instance and instance.is_in_house_production))
+        base_product = attrs.get('variant_of', instance.variant_of if instance else None)
+        if (product_type and (product_type.code != 'goods' or product_type.uses_components)) or in_house or base_product:
+            raise serializers.ValidationError({'has_variants': 'Use a standalone purchased Physical goods product for the variant matrix.'})
+        if raw_options is serializers.empty:
+            raw_options = instance.variant_options if instance else []
+        options = validate_options(raw_options)
+        overrides = validate_overrides([] if raw_overrides is serializers.empty else raw_overrides, options)
+        return options, overrides
 
     def validate_product_type(self, value):
         if value.code == RAW_MATERIAL_TYPE:
@@ -91,6 +137,7 @@ class ProductSerializer(CatalogSerializer):
         return value
 
     def validate(self, attrs):
+        matrix = self.validate_variant_matrix(attrs)
         raw_components = attrs.pop('combo_components', serializers.empty)
         submitted = attrs.pop('custom_values', {})
         if not isinstance(submitted, dict):
@@ -148,34 +195,61 @@ class ProductSerializer(CatalogSerializer):
             raise serializers.ValidationError({'custom_values': errors})
         if values:
             attrs['custom_values'] = values
+        if matrix is not None:
+            attrs['_variant_matrix'] = matrix
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not instance.has_variants:
+            data.pop('variant_version', None)
+        elif not isinstance(self.parent, serializers.ListSerializer):
+            user = getattr(self.context.get('request'), 'user', None)
+            data.update(family_details(instance, user))
+        return data
+
     def create(self, validated_data):
+        matrix = validated_data.pop('_variant_matrix', None)
+        if matrix is not None:
+            validated_data.update(variant_options=matrix[0], variant_version=1)
         values = validated_data.pop('custom_values', {})
         components = validated_data.pop('combo_components', None)
         product = super().create(validated_data)
         if components is not None:
             replace_components(product, components)
         save_values(product, values)
+        if matrix is not None:
+            save_variant_rows(product, *matrix, product.modified_by, self.context['request'].user)
         return product
 
     def update(self, instance, validated_data):
+        matrix = validated_data.pop('_variant_matrix', None)
+        instance = claim_product_edit(instance, instance.variant_version)
+        if matrix is not None:
+            if not instance.has_variants:
+                validate_conversion(instance)
+            elif 'unit' in validated_data and instance.unit_id != validated_data['unit'].pk:
+                raise serializers.ValidationError({'unit': 'Create a new product family to change the stock unit.'})
+            validated_data.update(variant_options=matrix[0], variant_version=instance.variant_version + 1)
         values = validated_data.pop('custom_values', {})
         components = validated_data.pop('combo_components', None)
         product = super().update(instance, validated_data)
         if components is not None:
             replace_components(product, components)
         save_values(product, values)
+        if matrix is not None:
+            save_variant_rows(product, *matrix, product.modified_by, self.context['request'].user)
         return product
 
     class Meta:
         model = Product
         fields = [
             'id', 'public_id', 'sku', 'name', 'barcode', 'product_type', 'status',
-            'category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'description_html', 'image',
+            'category', 'brand', 'unit', 'supplier', 'variant_of', 'description', 'description_html', 'image', 'display_image',
             'manufacturer', 'manufacturer_part_number', 'attributes', 'custom_values', 'currency', 'combo_components',
             'cost_price', 'sale_price', 'promo_price', 'promo_start_date', 'promo_end_date',
             'minimum_sale_price', 'Whole_sale_price',
+            'has_variants', 'variant_options', 'variant_overrides', 'variant_version', 'variant_managed', 'variant_retired',
             'product_tax', 'is_returnable', 'is_featured', 'is_in_house_production', *AUDIT_FIELDS[1:],
         ]
         read_only_fields = [*AUDIT_FIELDS, 'public_id']
@@ -191,6 +265,8 @@ class ProductCreateSerializer(ProductSerializer):
         raw_levels = attrs.pop('reorder_levels', serializers.empty)
         attrs = super().validate(attrs)
         if raw_levels is not serializers.empty:
+            if raw_levels and attrs.get('has_variants'):
+                raise serializers.ValidationError({'reorder_levels': 'Set reorder levels on the individual variants.'})
             if raw_levels and attrs.get('product_type') and attrs['product_type'].uses_components:
                 raise serializers.ValidationError({'reorder_levels': 'Set reorder levels on the combo components.'})
             attrs['reorder_levels'] = parse_product_reorder_levels(raw_levels, self.context['request'].user)
@@ -214,6 +290,7 @@ class ProductDetailSerializer(ProductSerializer):
     currency_name = serializers.CharField(source='currency.name', read_only=True)
     variant_of_name = serializers.CharField(source='variant_of.name', read_only=True, default=None)
     variant_of_sku = serializers.CharField(source='variant_of.sku', read_only=True, default=None)
+    base_image = serializers.ImageField(source='variant_of.image', read_only=True, default=None)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -237,7 +314,8 @@ class ProductDetailSerializer(ProductSerializer):
 
     class Meta(ProductSerializer.Meta):
         fields = [*ProductSerializer.Meta.fields, 'product_type_name', 'status_name', 'category_name',
-                  'brand_name', 'unit_name', 'unit_code', 'supplier_name', 'currency_name', 'variant_of_name', 'variant_of_sku']
+                  'brand_name', 'unit_name', 'unit_code', 'supplier_name', 'currency_name', 'variant_of_name', 'variant_of_sku',
+                  'base_image']
 
 
 # ==============================================================================

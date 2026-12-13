@@ -11,9 +11,13 @@
     </div>
     {% if inventory_mode == 'edit' %}
     <div class="mt-3" data-current-image hidden>
-        <p class="form-label">Current image</p>
+        <p class="form-label" data-current-image-label>Current image</p>
         <img data-current-image-preview alt="Current product image" class="max-h-32 rounded-lg">
         <p class="mt-2 text-xs text-stone-500">Choose a new image to replace it.</p>
     </div>
+    <label class="inventory-check-label" data-base-image-reset hidden>
+        <input type="checkbox" class="inventory-check-input" data-use-base-image data-product-form-action>
+        <span>Use the base product’s image</span>
+    </label>
     {% endif %}
 </div>

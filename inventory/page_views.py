@@ -100,7 +100,9 @@ class ProductReorderLevelsMixin:
         required = PRODUCT_REORDER_ADD_PERMISSIONS if self.mode == 'add' else PRODUCT_ALERT_PERMISSIONS
         if self.resource_key != 'product' or not has_role_permissions(user, required):
             return context
-        if self.mode != 'add' and Product.objects.filter(pk=self.kwargs['pk'], product_type__uses_components=True).exists():
+        if self.mode != 'add' and Product.objects.filter(
+            Q(product_type__uses_components=True) | Q(has_variants=True), pk=self.kwargs['pk'],
+        ).exists():
             return context
         try:
             scope = warehouse_scope(user)
@@ -149,6 +151,7 @@ class InventoryAddPageView(ProductReorderLevelsMixin, InventoryPageView):
             'form_heading': f'Add {self.resource.singular}',
             'save_label': f'Add {self.resource.singular}',
             'base_currency': settings.INVENTORY_BASE_CURRENCY,
+            'product_variant_limit': settings.INVENTORY_VARIANT_LIMIT,
             'options_api_url': (
                 reverse('inventory:product-options') if self.resource_key == 'product'
                 else reverse('inventory:unit-options') if self.resource_key == 'unit'

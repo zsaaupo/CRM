@@ -38,6 +38,13 @@ class Stock(TimeStampedModel):
     def __str__(self):
         return f'{self.product} - {self.warehouse}: {self.quantity}'
 
+    def clean(self):
+        super().clean()
+        if self.product_id and self.quantity:
+            products = self._meta.get_field('product').related_model.objects
+            if products.filter(pk=self.product_id, has_variants=True).exists():
+                raise ValidationError({'product': 'Record stock against an individual variant.'})
+
 
 def generate_adjustment_number():
     return f'SA-{uuid.uuid4().hex.upper()}'
@@ -221,6 +228,8 @@ class WarehouseTransferItem(TimeStampedModel):
                 product = self.product
             except self._meta.get_field('product').related_model.DoesNotExist:
                 return
+            if product.has_variants:
+                raise ValidationError({'product': 'Choose an individual variant to transfer.'})
             if product.unit_id != self.unit_id:
                 raise ValidationError({'unit': 'Use the product unit. Unit conversion is not supported yet.'})
 

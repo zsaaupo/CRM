@@ -17,7 +17,10 @@ class ProductQuerySet(models.QuerySet):
         return self.exclude(product_type_id=RAW_MATERIAL_TYPE)
 
     def stock_products(self):
-        return self.filter(product_type__uses_components=False)
+        return self.filter(product_type__uses_components=False, has_variants=False)
+
+    def transaction_products(self):
+        return self.filter(has_variants=False, variant_retired=False)
 
 
 class ProductCategory(TimeStampedModel):
@@ -148,6 +151,14 @@ class Product(TimeStampedModel):
     supplier = models.ForeignKey('people.Party', on_delete=models.PROTECT, null=True, blank=True,
                                  related_name='supplied_products')
     variant_of = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='variants')
+    has_variants = models.BooleanField(default=False, editable=False)
+    variant_options = models.JSONField(default=list, blank=True, editable=False)
+    variant_version = models.PositiveIntegerField(default=0, editable=False)
+    variant_key = models.TextField(blank=True, editable=False)
+    variant_auto_sku = models.BooleanField(default=False, editable=False)
+    variant_cost_adjustment = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
+    variant_price_adjustment = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
+    variant_retired = models.BooleanField(default=False, editable=False)
     description = models.TextField(blank=True)
     description_html = HTMLField(blank=True, null=True)
     image = models.ImageField(upload_to='products_image/', blank=True)
@@ -189,6 +200,18 @@ class Product(TimeStampedModel):
             models.CheckConstraint(condition=Q(product_tax__gte=0, product_tax__lte=100), name='inventory_product_tax_bounds'),
             models.CheckConstraint(condition=Q(variant_of__isnull=True) | ~Q(variant_of=F('pk')), name='inventory_product_not_own_variant'),
             models.CheckConstraint(
+                condition=Q(has_variants=False) | Q(variant_of__isnull=True, is_in_house_production=False),
+                name='inventory_product_variant_parent_valid',
+            ),
+            models.CheckConstraint(
+                condition=Q(variant_key='') | Q(variant_of__isnull=False),
+                name='inventory_product_variant_key_has_parent',
+            ),
+            models.UniqueConstraint(
+                fields=['variant_of', 'variant_key'], condition=~Q(variant_key=''),
+                name='inventory_product_variant_combination_unique',
+            ),
+            models.CheckConstraint(
                 condition=~Q(product_type_id=RAW_MATERIAL_TYPE, is_in_house_production=True),
                 name='inventory_product_not_raw_in_house',
             ),
@@ -205,6 +228,16 @@ class Product(TimeStampedModel):
     @property
     def label_code(self):
         return self.barcode if self.barcode.strip() else self.sku
+
+    @property
+    def display_image(self):
+        if not self.image and self.variant_of_id:
+            return self.variant_of.image
+        return self.image
+
+    @property
+    def can_transact(self):
+        return not (self.has_variants or self.variant_retired)
 
     def has_active_promo(self, date):
         from .services.services import product_is_promo_active

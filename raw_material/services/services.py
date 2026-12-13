@@ -74,7 +74,7 @@ def validate_bom(bom):
             errors['finished_product'] = 'Raw materials cannot be used as a finished product.'
         elif not product.is_in_house_production:
             errors['finished_product'] = 'Enable in-house production on this product or variant first.'
-        elif product.variants.exists():
+        elif product.has_variants or product.variants.exists():
             errors['finished_product'] = 'Choose a specific variant or standalone product without child variants.'
     if errors:
         raise ModelValidationError(errors)
@@ -186,7 +186,7 @@ def raw_material_form_options(user, scope, *, pk=None):
 
 
 def eligible_finished_products():
-    return Product.objects.regular_products().filter(
+    return Product.objects.regular_products().transaction_products().filter(
         is_in_house_production=True, variants__isnull=True,
     ).select_related('unit').order_by('name', 'pk')
 

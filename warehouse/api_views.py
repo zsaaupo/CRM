@@ -74,7 +74,7 @@ class WareHouseUpdateAPIView(WarehouseRecordScopeMixin, BaseUpdateAPIView):
 
 class StockListAPIView(WarehouseScopeAPIMixin, BaseListAPIView):
     serializer_class = StockReadSerializer
-    queryset = Stock.objects.select_related('warehouse', 'product__unit')
+    queryset = Stock.objects.filter(product__has_variants=False).select_related('warehouse', 'product__unit')
     search_fields = ['warehouse__name', 'warehouse__code', 'product__name', 'product__sku']
     ordering = ['warehouse__name', 'product__name', 'pk']
 

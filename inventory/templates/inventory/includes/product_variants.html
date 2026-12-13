@@ -1,0 +1,33 @@
+<fieldset class="product-variant-editor" data-variant-editor data-variant-limit="{{ product_variant_limit }}" hidden>
+    <legend class="section-title">Variants</legend>
+    <label class="inventory-check-label" data-variant-toggle-label>
+        <input type="checkbox" class="inventory-check-input" data-variant-toggle
+               aria-controls="product-variant-matrix" aria-describedby="product-variant-hint">
+        <span>This product has variants</span>
+    </label>
+    <p id="product-variant-hint" class="product-variant-help" data-variant-hint></p>
+    <div id="product-variant-matrix" class="product-variant-matrix" data-variant-matrix hidden>
+        <div class="product-variant-options" data-variant-options></div>
+        <button type="button" class="secondary-button" data-add-variant-option>Add option</button>
+        <div class="product-variant-preview">
+            <div class="product-variant-preview-heading">
+                <h3 class="section-title">Generated variants</h3>
+                <p class="product-variant-help" data-variant-count role="status"></p>
+            </div>
+            <div data-variant-table hidden>
+                <table class="product-variant-table" role="table" aria-label="Generated variants">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th scope="col" role="columnheader">Variant</th>
+                            <th scope="col" role="columnheader">SKU</th>
+                            <th scope="col" role="columnheader">Additional cost</th>
+                            <th scope="col" role="columnheader">Additional price</th>
+                        </tr>
+                    </thead>
+                    <tbody data-variant-rows role="rowgroup"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <p id="product-variant-error" class="form-error" data-variant-error role="alert" tabindex="-1" hidden></p>
+</fieldset>

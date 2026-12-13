@@ -1,5 +1,6 @@
 import { APIError, getJSON, postJSON, postFormData, patchJSON, patchFormData } from "../../js/api.js";
 import { connectComboEditor } from "./product_combo.js";
+import { connectVariantEditor } from "./product_variants.js";
 
 const form = document.querySelector("[data-catalog-form]");
 if (form) {
@@ -29,12 +30,17 @@ if (form) {
     const productActions = [...form.querySelectorAll("[data-product-form-action]")];
     const savedProduct = document.querySelector("[data-product-saved]");
     const descriptionInput = form.querySelector("[data-product-description-editor]");
+    const productImageInput = form.querySelector("[data-product-image-drop] input[type=file]");
+    const currentImage = form.querySelector("[data-current-image]");
+    const useBaseImage = form.querySelector("[data-use-base-image]");
     const comboEditor = connectComboEditor(form);
+    const variantEditor = connectVariantEditor(form);
     let ready = !form.dataset.optionsUrl && !form.dataset.detailUrl;
     let loading = false;
     let readOnly = false;
     let generatingCode = false;
     let loadedDescription;
+    let imageRecord;
     const paymentAccount = form.elements.namedItem("payment_account");
     const warehouse = form.elements.namedItem("warehouse");
 
@@ -48,6 +54,31 @@ if (form) {
 
     if (paymentAccount && warehouse) warehouse.addEventListener("change", filterPaymentAccounts);
 
+    function showCurrentImage() {
+        if (!currentImage || !imageRecord) return;
+        const { image, base_image, display_image, variant_of } = imageRecord;
+        const imageUrl = useBaseImage.checked ? base_image : display_image ?? image;
+        const fromBase = variant_of && (useBaseImage.checked || !image);
+        currentImage.hidden = !imageUrl;
+        currentImage.querySelector("[data-current-image-label]").textContent = fromBase ? "Base product image" : "Current image";
+        const preview = currentImage.querySelector("[data-current-image-preview]");
+        if (imageUrl) preview.src = imageUrl;
+        else preview.removeAttribute("src");
+        useBaseImage.closest("[data-base-image-reset]").hidden = !variant_of || !image;
+    }
+
+    useBaseImage?.addEventListener("change", () => {
+        if (useBaseImage.checked && productImageInput.files.length) {
+            productImageInput.value = "";
+            productImageInput.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        showCurrentImage();
+    });
+    if (useBaseImage) productImageInput.addEventListener("change", () => {
+        if (productImageInput.files.length) useBaseImage.checked = false;
+        showCurrentImage();
+    });
+
     function descriptionEditor() {
         const editor = descriptionInput && window.tinymce?.get(descriptionInput.id);
         return editor?.initialized ? editor : null;
@@ -55,11 +86,12 @@ if (form) {
 
     function setDisabled(disabled) {
         for (const input of [...controls, ...checkboxGroups, ...reorderInputs, ...customInputs, ...productActions, submit]) {
-            input.disabled = disabled || readOnly || input.dataset.locked === "true";
+            input.disabled = disabled || readOnly || input.dataset.locked === "true" || Boolean(variantEditor?.ownsField(input.name));
         }
         if (generateCode) generateCode.disabled = disabled || generatingCode;
         descriptionEditor()?.options.set("disabled", disabled || readOnly);
         comboEditor?.setDisabled(disabled || readOnly);
+        variantEditor?.setDisabled(disabled || readOnly);
     }
 
     function fillCustomFields(values) {
@@ -149,13 +181,14 @@ if (form) {
                         input.checked = Array.isArray(values) && values.includes(Number(input.value));
                     }
                 }
-                const image = form.querySelector("[data-current-image-preview]");
-                if (image && record.image) {
-                    image.src = record.image;
-                    form.querySelector("[data-current-image]").hidden = false;
+                if (useBaseImage) {
+                    imageRecord = record;
+                    useBaseImage.checked = false;
+                    showCurrentImage();
                 }
             }
             comboEditor?.load(options.combo_components, record?.combo_components);
+            variantEditor?.load(record);
             fillCustomFields(record?.custom_values ?? (customDefaults ? JSON.parse(customDefaults.textContent) : {}));
             filterPaymentAccounts();
             ready = true;
@@ -177,6 +210,7 @@ if (form) {
     if (!ready) initialize();
 
     function fieldError(name, message) {
+        if (variantEditor?.fieldError(name, message)) return true;
         if (name.startsWith("combo_components.")) name = "combo_components";
         const input = customFields.get(name)?.inputs[0] || form.elements.namedItem(name)
             || (name === "combo_components" ? form.querySelector("[data-combo-search]") : null)
@@ -254,6 +288,7 @@ if (form) {
         const isCombo = comboEditor?.active();
         for (const input of controls) {
             input.removeAttribute("aria-invalid");
+            if (variantEditor?.ownsField(input.name)) continue;
             if (isCombo && ["variant_of", "is_in_house_production"].includes(input.name)) continue;
             if (input === descriptionInput && isPatch && !descriptionChanged) continue;
             if (loadedTimes.get(input) === input.value) continue;
@@ -314,7 +349,9 @@ if (form) {
                 invalid ??= invalidComponent || form.querySelector("[data-combo-search]");
             }
         }
-        if (reorderInputs.length && !isCombo) {
+        const invalidVariant = variantEditor?.payload(payload);
+        invalid ??= invalidVariant;
+        if (reorderInputs.length && !isCombo && !variantEditor?.active()) {
             const reorderLevels = [];
             for (const input of reorderInputs) {
                 input.removeAttribute("aria-invalid");
@@ -339,6 +376,7 @@ if (form) {
             invalid.focus();
             return;
         }
+        if (useBaseImage?.checked) payload.image = null;
         const fileInputs = controls.filter((input) => input.type === "file");
         const multipart = fileInputs.some((input) => input.files[0]) || (!isPatch && fileInputs.length > 0);
         let data = payload;

@@ -86,6 +86,8 @@ def validate_product(product):
             errors['variant_of'] = 'Choose an existing base product.'
         elif parent.variant_of_id:
             errors['variant_of'] = 'Choose a base product, not another variant.'
+        elif parent.has_variants and not product.variant_key:
+            errors['variant_of'] = 'Add this variant from the base product’s variant matrix.'
         elif product.pk and product.variants.exists():
             errors['variant_of'] = 'A product with variants cannot itself become a variant.'
         elif parent.product_type_id != product.product_type_id:
@@ -153,6 +155,8 @@ def product_form_options(product=None, *, include_component_cost=False):
     base_products = Product.objects.regular_products().stock_products().filter(variant_of__isnull=True)
     if product is not None:
         base_products = Product.objects.none() if product.variants.exists() else base_products.exclude(pk=product.pk)
+        if product.variant_key:
+            base_products = Product.objects.filter(pk=product.variant_of_id)
 
     return {
         'product_type': [
@@ -199,7 +203,7 @@ def search_products_for_barcode(query, *, exact=False):
     if len(query) < (1 if exact else 2) or len(query) > 255:
         return []
     identity = Q(barcode__iexact=query) | Q(sku__iexact=query)
-    products = Product.objects.regular_products()
+    products = Product.objects.regular_products().transaction_products()
     if exact:
         # Some scanners report UPC-A with the equivalent EAN-13 leading zero.
         if (len(query) == 12 or query.startswith('0')) and retail_barcode(query) is not None:
@@ -225,7 +229,7 @@ def search_products_for_barcode(query, *, exact=False):
 def prepare_barcode_print_document(job):
     """Load catalog products for a validated print job and build the barcode label layout."""
     items = job['items']
-    products = Product.objects.regular_products().select_related('currency').in_bulk(
+    products = Product.objects.regular_products().transaction_products().select_related('currency').in_bulk(
         [item['product_id'] for item in items],
     )
     if len(products) != len(items):

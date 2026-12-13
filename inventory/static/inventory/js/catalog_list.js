@@ -105,13 +105,14 @@ export function catalogRow(record, columns, editUrlTemplate = "", onDelete = nul
             avatar.className = "user-avatar inventory-product-thumb";
             avatar.setAttribute("aria-hidden", "true");
             avatar.textContent = (record.name || record.full_name || "P").trim().slice(0, 1).toUpperCase();
-            if (record.image) {
+            const imageUrl = record.display_image ?? record.image;
+            if (imageUrl) {
                 const image = document.createElement("img");
                 image.className = "avatar-image";
                 image.alt = "";
                 image.loading = "lazy";
                 image.addEventListener("error", () => image.remove(), { once: true });
-                image.src = record.image;
+                image.src = imageUrl;
                 avatar.append(image);
             }
             const name = document.createElement("span");

@@ -276,6 +276,8 @@ class StockAdjustmentLineSerializer(serializers.ModelSerializer):
         missing = {'product', 'operation', 'quantity'} - attrs.keys()
         if missing:
             raise serializers.ValidationError({field: 'This field is required.' for field in sorted(missing)})
+        if attrs['product'].has_variants:
+            raise serializers.ValidationError({'product': 'Choose an individual variant to adjust.'})
         return attrs
 
 

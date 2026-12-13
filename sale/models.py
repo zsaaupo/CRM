@@ -37,7 +37,7 @@ def validate_sales_product_line(line):
             product = line.product
         except line._meta.get_field('product').related_model.DoesNotExist:
             return
-        if product.product_type_id == RAW_MATERIAL_TYPE:
+        if product.product_type_id == RAW_MATERIAL_TYPE or not product.can_transact:
             raise ValidationError({'product': 'Choose a sellable product.'})
         if product.product_type.uses_components and not getattr(line, 'pos_line', False):
             raise ValidationError({'product': 'Sell combos through POS.'})

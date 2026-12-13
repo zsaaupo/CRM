@@ -9,6 +9,7 @@
     </div>
     {% include 'includes/detail_status.html' %}
     <div data-record-content hidden>
+        <p class="form-status mb-6" data-retired-variant hidden>This variant is retired from purchasing and sales. Its transaction history is available.</p>
         <figure class="user-form-card mb-6" data-record-image-wrapper hidden><img data-record-image class="max-h-72 max-w-full rounded-xl object-contain" alt=""></figure>
         <section class="user-form-card mb-6" aria-labelledby="product-information-heading">
             <h2 id="product-information-heading" class="section-title mb-6">Product information</h2>
@@ -37,6 +38,11 @@
         <section class="user-form-card mb-6" aria-labelledby="product-combo-heading" data-product-combo-details hidden>
             <h2 id="product-combo-heading" class="section-title mb-4">Components per combo</h2>
             <ul class="space-y-2" data-product-combo-list></ul>
+        </section>
+        <section class="user-form-card mb-6" aria-labelledby="product-variants-heading" data-product-variants-details hidden>
+            <h2 id="product-variants-heading" class="section-title mb-4">Variants</h2>
+            <p class="section-description mb-3" data-product-variants-stock hidden></p>
+            <ul class="space-y-2" data-product-variants-list data-detail-url="{% url 'inventory_pages:product-detail' 0 %}"></ul>
         </section>
         {% include 'inventory/includes/product_reorder_levels.html' %}
         <section class="user-form-card mb-6" aria-labelledby="product-pricing-heading">

@@ -82,6 +82,8 @@ def adjust_delivery_stock(chalan, actor, now, *, returning=False):
         quantities = defaultdict(Decimal)
         for item in items:
             product = products[item.product_id]
+            if not returning and not product.can_transact:
+                raise ValidationError({'items': f'Line {item.line_number}: choose an individual, current product SKU.'})
             if item.unit_id != product.unit_id:
                 raise ValidationError({'items': f'Line {item.line_number}: the Chalan unit must match the product unit.'})
             quantities[item.product_id] += item.quantity

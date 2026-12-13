@@ -87,7 +87,8 @@ def sales_product_options(*, include_unit_name=True):
          'currency': row.currency_id, 'sale_price': str(row.sale_price),
          'minimum_sale_price': str(row.minimum_sale_price) if row.minimum_sale_price is not None else None,
          'tax_rate': str(row.product_tax)}
-        for row in Product.objects.regular_products().stock_products().select_related('unit').order_by('name', 'pk')
+        for row in Product.objects.regular_products().stock_products().transaction_products()
+        .select_related('unit').order_by('name', 'pk')
     ]
 
 
@@ -334,6 +335,8 @@ def complete_sale(actor, sale_id, *, settle=None):
             quantities = defaultdict(Decimal)
             for item in items:
                 product = products.get(item.product_id)
+                if product is not None and not product.can_transact:
+                    raise ValidationError({'items': f'Line {item.line_number}: choose an individual, current product SKU.'})
                 if product is None or item.unit_id != product.unit_id:
                     raise ValidationError({'items': f'Line {item.line_number}: the sale unit must match the product unit.'})
                 if item.quantity <= 0:
