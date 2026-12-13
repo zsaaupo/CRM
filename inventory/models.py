@@ -156,8 +156,8 @@ class Product(TimeStampedModel):
     variant_version = models.PositiveIntegerField(default=0, editable=False)
     variant_key = models.TextField(blank=True, editable=False)
     variant_auto_sku = models.BooleanField(default=False, editable=False)
-    variant_cost_adjustment = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
-    variant_price_adjustment = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
+    variant_cost_adjustment = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'), editable=False)
+    variant_price_adjustment = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'), editable=False)
     variant_retired = models.BooleanField(default=False, editable=False)
     description = models.TextField(blank=True)
     description_html = HTMLField(blank=True, null=True)
@@ -168,15 +168,15 @@ class Product(TimeStampedModel):
 
     # Catalog defaults. Transaction prices and tax rules belong on order/invoice lines.
     currency = models.ForeignKey(Currency, to_field='code', on_delete=models.PROTECT, related_name='products')
-    cost_price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), validators=[MinValueValidator(0)])
-    sale_price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), validators=[MinValueValidator(0)])
-    promo_price = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True,
-                                      validators=[MinValueValidator(Decimal('0.0001'))])
+    cost_price = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'), validators=[MinValueValidator(0)])
+    sale_price = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'), validators=[MinValueValidator(0)])
+    promo_price = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True,
+                                      validators=[MinValueValidator(Decimal('0.01'))])
     promo_start_date = models.DateField(null=True, blank=True)
     promo_end_date = models.DateField(null=True, blank=True)
-    minimum_sale_price = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
-    Whole_sale_price = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True, validators=[MinValueValidator(0)])
-    product_tax = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'), validators=[MinValueValidator(0), MaxValueValidator(100)])
+    minimum_sale_price = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
+    Whole_sale_price = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
+    product_tax = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'), validators=[MinValueValidator(0), MaxValueValidator(100)])
     is_returnable = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False, help_text='Show in the featured POS catalog.')
     is_in_house_production = models.BooleanField(
@@ -248,7 +248,7 @@ class ProductComponent(models.Model):
     combo = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='components')
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name='combo_memberships')
     unit = models.ForeignKey(UnitOfMeasure, on_delete=models.PROTECT)
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['product_id']

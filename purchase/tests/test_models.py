@@ -42,8 +42,8 @@ class PurchaseModelTests(TestCase):
         self.assertTrue(order.order_number.startswith('PO-'))
         self.assertEqual(order.status.code, 'draft')
         self.assertEqual(order.items.get(), item)
-        self.assertEqual(order.subtotal, Decimal('200.0000'))
-        self.assertEqual(order.grand_total, Decimal('200.0000'))
+        self.assertEqual(order.subtotal, Decimal('200.00'))
+        self.assertEqual(order.grand_total, Decimal('200.00'))
         self.assertEqual(str(order), order.order_number)
         self.assertFalse(Stock.objects.exists())
 
@@ -131,26 +131,26 @@ class PurchaseModelTests(TestCase):
         with self.assertRaises(ValidationError):
             self.item(order, unit=other_unit).full_clean()
 
-    def test_totals_recalculate_with_line_changes_and_round_at_four_decimal_places(self):
+    def test_totals_recalculate_with_line_changes_and_round_at_two_decimal_places(self):
         order = self.order(shipping_cost=Decimal('5'))
         order.save()
         item = self.item(order, quantity=Decimal('3'), unit_price=Decimal('10'),
                          discount_amount=Decimal('2'), tax_rate=Decimal('15'))
         item.save()
-        self.assertEqual(item.net_amount, Decimal('28.0000'))
-        self.assertEqual(item.tax_amount, Decimal('4.2000'))
-        self.assertEqual(item.line_total, Decimal('32.2000'))
-        self.assertEqual(order.grand_total, Decimal('37.2000'))
+        self.assertEqual(item.net_amount, Decimal('28.00'))
+        self.assertEqual(item.tax_amount, Decimal('4.20'))
+        self.assertEqual(item.line_total, Decimal('32.20'))
+        self.assertEqual(order.grand_total, Decimal('37.20'))
         item.quantity = Decimal('4')
         item.save()
-        self.assertEqual(order.grand_total, Decimal('48.7000'))
+        self.assertEqual(order.grand_total, Decimal('48.70'))
         item.delete()
         self.assertEqual(order.grand_total, Decimal('5'))
-        tiny = self.item(order, quantity=Decimal('0.000001'), unit_price=Decimal('50'), tax_rate=Decimal('50'))
-        self.assertEqual(tiny.net_amount, Decimal('0.0001'))
-        self.assertEqual(tiny.tax_amount, Decimal('0.0001'))
-        self.assertEqual(tiny.line_total, Decimal('0.0002'))
-        large = self.item(order, quantity=Decimal('999999999999.999999'), unit_price=Decimal('99999999999999.9999'))
+        tiny = self.item(order, quantity=Decimal('0.05'), unit_price=Decimal('0.10'), tax_rate=Decimal('50'))
+        self.assertEqual(tiny.net_amount, Decimal('0.01'))
+        self.assertEqual(tiny.tax_amount, Decimal('0.01'))
+        self.assertEqual(tiny.line_total, Decimal('0.02'))
+        large = self.item(order, quantity=Decimal('999999999999.99'), unit_price=Decimal('99999999999999.99'))
         self.assertGreater(large.line_total, Decimal('1E25'))
 
     def test_agreed_price_description_unit_and_rate_are_snapshots(self):

@@ -204,7 +204,7 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
             raise ValidationError(f'Discount exceeds the price of {product.sku}.')
         line = SalesOrderItem(line_number=number, product=product, unit_id=product.unit_id, description=product.name,
                               quantity=row['quantity'], unit_price=unit_price, pos_line=True,
-                              discount_amount=(row['unit_discount'] * row['quantity']).quantize(Decimal('.0001'), rounding=ROUND_DOWN),
+                              discount_amount=(row['unit_discount'] * row['quantity']).quantize(Decimal('0.01'), rounding=ROUND_DOWN),
                               tax_rate=product.product_tax if cart['tax_rate'] is None else cart['tax_rate'])
         if registration:
             apply_line_rule(line, rules)
@@ -235,7 +235,7 @@ def price_cart(cart, scope, *, lock=False, reserved_table_name=None, require_sto
         target = money((discount + coupon_value) * running / subtotal) if subtotal else ZERO
         gross = line.quantity * line.unit_price
         line.discount_amount = min(line.discount_amount + target - allocated,
-                                   gross.quantize(Decimal('.0001'), rounding=ROUND_DOWN) - line.promotion_amount)
+                                   gross.quantize(Decimal('0.01'), rounding=ROUND_DOWN) - line.promotion_amount)
         allocated = target
         net, line_tax, total = line.calculate_amounts()
         floor = line.product.minimum_sale_price

@@ -29,7 +29,7 @@ function donut(body, points, format) {
         const item = node("li");
         const swatch = node("span");
         swatch.style.backgroundColor = color;
-        item.append(swatch, document.createTextNode(`${label} · ${format(value)} (${(position - start).toFixed(1)}%)`));
+        item.append(swatch, document.createTextNode(`${label} · ${format(value)} (${(position - start).toFixed(2)}%)`));
         legend.append(item);
         return `${color} ${start}% ${position}%`;
     });
@@ -116,7 +116,7 @@ if (chart) {
     const points = JSON.parse(document.getElementById("report-chart-data").textContent)
         .map(([label, value]) => [label, Number(value)])
         .filter(([, value]) => Number.isFinite(value));
-    const numbers = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+    const numbers = new Intl.NumberFormat(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const axisNumbers = new Intl.NumberFormat(undefined, {notation: "compact", maximumFractionDigits: 1});
     const unit = chart.dataset.chartUnit;
     const format = (value, withUnit = true) => (

@@ -210,7 +210,7 @@ class POSCheckoutTests(TestCase):
         completed = self.post('checkout', payload)
         self.assertEqual(completed.status_code, 200, completed.data)
         self.assertEqual(self.post('checkout', payload).data['order'], completed.data['order'])
-        self.assertEqual(completed.data['receipt']['items'][0]['components'][0]['quantity'], '2.000000')
+        self.assertEqual(completed.data['receipt']['items'][0]['components'][0]['quantity'], '2.00')
         self.stock.refresh_from_db()
         juice_stock.refresh_from_db()
         self.assertEqual((self.stock.quantity, juice_stock.quantity), (0, 0))

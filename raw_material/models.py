@@ -12,7 +12,7 @@ from common.services.reorder_queries import is_low_stock
 from inventory.models import RAW_MATERIAL_TYPE
 
 
-QUANTITY_PRECISION = Decimal('0.000001')
+QUANTITY_PRECISION = Decimal('0.01')
 
 
 class RawMaterial(TimeStampedModel):
@@ -21,7 +21,7 @@ class RawMaterial(TimeStampedModel):
         related_name='raw_material', limit_choices_to={'product_type_id': RAW_MATERIAL_TYPE},
     )
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, related_name='raw_materials')
-    reorder_level = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True,
+    reorder_level = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                         validators=[MinValueValidator(Decimal('0'))])
 
     class Meta:
@@ -70,7 +70,7 @@ class BillOfMaterials(TimeStampedModel):
         'inventory.Product', on_delete=models.PROTECT, related_name='boms',
     )
     base_output_qty = models.DecimalField(
-        max_digits=18, decimal_places=6, default=Decimal('1'),
+        max_digits=14, decimal_places=2, default=Decimal('1'),
         validators=[MinValueValidator(QUANTITY_PRECISION)],
     )
     is_active = models.BooleanField(default=True)
@@ -107,7 +107,7 @@ class BOMComponent(TimeStampedModel):
     )
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='bom_components')
     qty_per_base_output = models.DecimalField(
-        max_digits=18, decimal_places=6, validators=[MinValueValidator(QUANTITY_PRECISION)],
+        max_digits=14, decimal_places=2, validators=[MinValueValidator(QUANTITY_PRECISION)],
     )
     wastage_percent = models.DecimalField(
         max_digits=5, decimal_places=2, default=Decimal('0'),
@@ -115,7 +115,7 @@ class BOMComponent(TimeStampedModel):
     )
     quantity_basis = models.CharField(max_length=10, choices=QuantityBasis.choices, default=QuantityBasis.NET)
     issue_multiple = models.DecimalField(
-        max_digits=18, decimal_places=6, default=Decimal('0'),
+        max_digits=14, decimal_places=2, default=Decimal('0'),
         validators=[MinValueValidator(Decimal('0'))],
     )
 
@@ -164,10 +164,10 @@ class ProductionOrder(TimeStampedModel):
         'inventory.Product', on_delete=models.PROTECT, related_name='production_orders',
     )
     planned_qty = models.DecimalField(
-        max_digits=18, decimal_places=6, validators=[MinValueValidator(QUANTITY_PRECISION)],
+        max_digits=14, decimal_places=2, validators=[MinValueValidator(QUANTITY_PRECISION)],
     )
     actual_good_qty = models.DecimalField(
-        max_digits=18, decimal_places=6, null=True, blank=True,
+        max_digits=14, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal('0'))],
     )
     order_date = models.DateField(default=timezone.localdate)
@@ -204,10 +204,10 @@ class ProductionMaterialLine(TimeStampedModel):
     )
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='production_material_lines')
     planned_qty = models.DecimalField(
-        max_digits=18, decimal_places=6, validators=[MinValueValidator(QUANTITY_PRECISION)],
+        max_digits=14, decimal_places=2, validators=[MinValueValidator(QUANTITY_PRECISION)],
     )
     actual_qty = models.DecimalField(
-        max_digits=18, decimal_places=6, null=True, blank=True,
+        max_digits=14, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal('0'))],
     )
 

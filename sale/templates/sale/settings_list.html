@@ -33,7 +33,7 @@
                         {% if resource == 'discount-plans' %}<td>{{ item.customers.count }}</td>
                         {% elif resource == 'discounts' %}
                         <td>{% for plan in item.plans.all %}{{ plan.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-                        <td>{{ item.value|floatformat:"-4" }}{% if item.kind == 'percent' %}%{% endif %}</td>
+                        <td>{{ item.value|floatformat:"2" }}{% if item.kind == 'percent' %}%{% endif %}</td>
                         <td>{{ item.starts_on|date:"j M Y" }} – {{ item.ends_on|date:"j M Y" }}</td>
                         {% else %}<td>{{ item.warehouse.name }}</td><td>{{ item.capacity }}</td><td>{{ item.description }}</td>{% endif %}
                         <td>{% if item.is_active %}{% translate "Active" %}{% else %}{% translate "Inactive" %}{% endif %}</td>

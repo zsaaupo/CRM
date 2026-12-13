@@ -265,12 +265,9 @@ def return_refund_amount(order, quantities, previous):
         line_total = line.line_total
         before += line_total * returned / line.quantity
         after += line_total * (returned + quantities.get(line.pk, 0)) / line.quantity
-    from sale.services import CENT
-
     rate = order.exchange_rate
-    precision = CENT if hasattr(order, 'pos_ticket') else MONEY_PRECISION
-    return ((after * rate).quantize(precision, rounding=ROUND_HALF_UP)
-            - (before * rate).quantize(precision, rounding=ROUND_HALF_UP))
+    return ((after * rate).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
+            - (before * rate).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP))
 
 
 def post_completed_sale_payment(sales_order, scope, actor, *, date):

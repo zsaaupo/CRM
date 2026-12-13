@@ -30,7 +30,7 @@ class RawMaterialProductSerializer(ProductSerializer):
 class RawMaterialSerializer(WarehouseScopedSerializerMixin, serializers.ModelSerializer):
     id = serializers.IntegerField(source='pk', read_only=True)
     warehouse_name = serializers.CharField(source='warehouse.name', read_only=True)
-    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, read_only=True)
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     low_stock = serializers.BooleanField(read_only=True)
 
     class Meta:
@@ -258,7 +258,7 @@ class BillOfMaterialsDetailSerializer(BillOfMaterialsSerializer):
 
 class BOMPreviewSerializer(serializers.Serializer):
     bom = serializers.PrimaryKeyRelatedField(queryset=BillOfMaterials.objects.all())
-    output_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+    output_qty = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     warehouse = serializers.IntegerField(required=False, allow_null=True)
 
 
@@ -379,6 +379,11 @@ def build_lines_from_bom(bom, planned_qty):
     calc = calculate_bom_requirements(bom, planned_qty)
     if not calc['requirements']:
         raise serializers.ValidationError({'bom': 'The selected BOM has no raw material components.'})
+    for row in calc['requirements']:
+        if Decimal(row['required_stock_qty']) == 0:
+            raise serializers.ValidationError({
+                'planned_qty': f"Increase the output quantity so {row['raw_material_sku']} requires at least 0.01 in its stock unit.",
+            })
     return [
         {
             'line_number': row['line_number'],
@@ -470,7 +475,7 @@ class ProductionOrderDetailSerializer(ProductionOrderSerializer):
 class ProductionMaterialConfirmSerializer(serializers.Serializer):
     id = serializers.IntegerField(required=False)
     raw_material = serializers.IntegerField(required=False)
-    actual_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0'))
+    actual_qty = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0'))
 
     def validate(self, attrs):
         if attrs.get('id') is None and attrs.get('raw_material') is None:
@@ -482,7 +487,7 @@ class ProductionCompleteSerializer(serializers.Serializer):
     production_order_id = serializers.IntegerField(min_value=1)
     is_completed = serializers.BooleanField(default=True)
     actual_good_qty = serializers.DecimalField(
-        max_digits=18, decimal_places=6, min_value=Decimal('0.000001'), required=False,
+        max_digits=14, decimal_places=2, min_value=Decimal('0.01'), required=False,
     )
     materials = ProductionMaterialConfirmSerializer(many=True, required=False)
 

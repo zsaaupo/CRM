@@ -46,14 +46,14 @@
                 <thead><tr><th scope="col">Unit</th><th scope="col">Expected</th><th scope="col">Counted</th><th scope="col">Overage</th><th scope="col">Shortage</th><th scope="col">Net variance</th></tr></thead>
                 <tbody>
                 {% for total in summary.quantities %}
-                <tr><th scope="row">{{ total.unit }}</th><td>{{ total.expected|floatformat:'-6u' }}</td><td>{{ total.counted|floatformat:'-6u' }}</td>
-                    <td>{{ total.overage|floatformat:'-6u' }}</td><td>{{ total.shortage|floatformat:'-6u' }}</td><td>{{ total.variance|floatformat:'-6u' }}</td></tr>
+                <tr><th scope="row">{{ total.unit }}</th><td>{{ total.expected|floatformat:'2u' }}</td><td>{{ total.counted|floatformat:'2u' }}</td>
+                    <td>{{ total.overage|floatformat:'2u' }}</td><td>{{ total.shortage|floatformat:'2u' }}</td><td>{{ total.variance|floatformat:'2u' }}</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
         </div>
         <dl class="profile-grid mt-5 text-sm">
-            {% for total in summary.values %}<div><dt class="form-label">Net value variance ({{ total.currency }})</dt><dd>{{ total.variance|floatformat:'-10u' }}</dd></div>{% endfor %}
+            {% for total in summary.values %}<div><dt class="form-label">Net value variance ({{ total.currency }})</dt><dd>{{ total.variance|floatformat:'2u' }}</dd></div>{% endfor %}
         </dl>
     </section>
     <section class="user-form-card" aria-labelledby="count-lines-heading">
@@ -66,9 +66,9 @@
                 {% for item in items %}
                 <tr>
                     <td class="font-mono">{{ item.sku }}</td><td>{{ item.product_name }}</td><td>{{ item.unit_code }}</td>
-                    <td>{{ item.expected_qty|floatformat:'-6u' }}</td><td>{{ item.counted_qty|floatformat:'-6u' }}</td>
-                    <td>{{ item.variance_qty|floatformat:'-6u' }}</td><td>{{ item.currency_code }} {{ item.unit_cost|floatformat:'-4u' }}</td>
-                    <td>{{ item.currency_code }} {{ item.variance_value|floatformat:'-10u' }}</td>
+                    <td>{{ item.expected_qty|floatformat:'2u' }}</td><td>{{ item.counted_qty|floatformat:'2u' }}</td>
+                    <td>{{ item.variance_qty|floatformat:'2u' }}</td><td>{{ item.currency_code }} {{ item.unit_cost|floatformat:'2u' }}</td>
+                    <td>{{ item.currency_code }} {{ item.variance_value|floatformat:'2u' }}</td>
                     <td>{% if item.stock_moved %}Moved after snapshot{% endif %}</td>
                 </tr>
                 {% endfor %}

@@ -138,7 +138,7 @@ class VariantMatrixTests(TestCase):
         self.assertEqual(len(rows), 6)
         self.assertEqual(rows['S/Ruby']['id'], original['Red/S']['id'])
         self.assertEqual(rows['S/Ruby']['sku'], 'TS-RED-S')
-        self.assertEqual(rows['S/Ruby']['sale_price'], '210.0000')
+        self.assertEqual(rows['S/Ruby']['sale_price'], '210.00')
         self.assertEqual(rows['M/Ruby']['sku'], 'M/Ruby-NEW')
         self.assertEqual(changed.data['variant_stock'], '3')
         self.assertEqual(self.edit_matrix(parent, sale_price='250').status_code, 409)

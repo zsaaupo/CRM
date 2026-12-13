@@ -70,7 +70,7 @@ async function setup({edit = true, completed = false, conflict = false, failLoad
             {value: 6, label: 'Box', unit: 10, unit_label: 'PCS'}]};
     const record = {id: 7, source_warehouse: 1, source_warehouse_name: 'Historical source', destination_warehouse: 2,
         destination_warehouse_name: 'Destination', transfer_date: '2026-11-17', notes: 'Saved note', is_completed: completed,
-        items: Array.from({length: 26}, (_, index) => ({id: index + 101, line_number: index + 1, product: 5, unit: 9, unit_code: 'KG', quantity: '2.500000'}))};
+        items: Array.from({length: 26}, (_, index) => ({id: index + 101, line_number: index + 1, product: 5, unit: 9, unit_code: 'KG', quantity: '2.50'}))};
     const calls = [], redirects = []; let release;
     const wait = delayed ? new Promise(resolve => {release = resolve;}) : Promise.resolve();
     const save = async (method, url, data, csrf) => {
@@ -101,7 +101,7 @@ await editor.form.listeners.submit(event);
 assert.equal(editor.calls[0].method, 'PATCH'); assert.equal(editor.calls[0].csrf, 'csrf');
 assert.equal(editor.calls[0].data.items.length, 26);
 assert.equal(editor.calls[0].data.items[0].id, 101);
-assert.equal(editor.calls[0].data.items[0].quantity, '2.500000');
+assert.equal(editor.calls[0].data.items[0].quantity, '2.50');
 assert.deepEqual(editor.redirects, ['/warehouse/transfers/']);
 const creator = await setup({edit: false, delayed: true});
 assert.equal(creator.parts.lines.children.length, 1);
@@ -147,7 +147,7 @@ const selectProduct = (row, value, operation, quantity) => {
     field('quantity').value = quantity;
 };
 const addLine = adjustment.parts.lines.children[0];
-selectProduct(addLine, '5', 'add', '5.000001');
+selectProduct(addLine, '5', 'add', '5.01');
 assert.equal(addLine.querySelector('[data-line-unit-label]').value, 'KG');
 adjustment.parts['add-line'].listeners.click();
 const subtractLine = adjustment.parts.lines.children[1];
@@ -155,7 +155,7 @@ selectProduct(subtractLine, '6', 'subtract', '2');
 assert.equal(subtractLine.querySelector('[data-line-unit-label]').value, 'PCS');
 await adjustment.form.listeners.submit(event);
 assert.deepEqual(adjustment.calls[0].data.items, [
-    {line_number: 1, product: '5', operation: 'add', quantity: '5.000001'},
+    {line_number: 1, product: '5', operation: 'add', quantity: '5.01'},
     {line_number: 2, product: '6', operation: 'subtract', quantity: '2'},
 ]);
 assert.deepEqual(adjustment.redirects, ['/warehouse/adjustments/']);
@@ -165,9 +165,9 @@ const detailSource = (await readFile(new URL('../static/warehouse/js/transfer_de
 const rows = new Element();
 const ctx = vm.createContext({document: {querySelector: () => null, createElement: tag => new Element(tag)}});
 vm.runInContext(detailSource, ctx); ctx.testPanel = {querySelector: () => rows};
-ctx.record = {items: [{line_number: 1, product_sku: 'P-1', product_name: '<Product>', quantity: '2.500001', unit_code: 'KG'},
-    {line_number: 2, product_sku: 'P-2', product_name: 'Box', quantity: '3.000000', unit_code: 'PCS'}]};
+ctx.record = {items: [{line_number: 1, product_sku: 'P-1', product_name: '<Product>', quantity: '2.51', unit_code: 'KG'},
+    {line_number: 2, product_sku: 'P-2', product_name: 'Box', quantity: '3.00', unit_code: 'PCS'}]};
 vm.runInContext('renderTransferItems(testPanel, record)', ctx);
-assert.equal(rows.children.length, 2); assert.equal(rows.children[0].children[3].textContent, '2.500001');
+assert.equal(rows.children.length, 2); assert.equal(rows.children[0].children[3].textContent, '2.51');
 assert.equal(rows.children[0].children[2].textContent, '<Product>');
 console.log('Transfer details render every product and its quantity safely.');

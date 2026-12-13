@@ -48,7 +48,7 @@ class QuotationTests(TestCase):
 
     def line(self, **changes):
         return {'line_number': 1, 'product': self.product.pk, 'unit': self.unit.pk, 'description': 'Quoted description',
-                'quantity': '2.500000', 'unit_price': '100.0000', 'discount_amount': '10.0000', 'tax_rate': '5.0000',
+                'quantity': '2.50', 'unit_price': '100.00', 'discount_amount': '10.00', 'tax_rate': '5.00',
                 **changes}
 
     def create(self, expected=201, **changes):
@@ -70,13 +70,13 @@ class QuotationTests(TestCase):
         self.assertEqual(record['status'], 'draft')
         self.assertEqual(record['warehouse'], self.warehouse.pk)
         self.assertEqual(record['valid_until'], (self.today + timedelta(days=30)).isoformat())
-        self.assertEqual((record['subtotal'], record['tax_total'], record['grand_total']), ('240.0000', '12.0000', '255.0000'))
+        self.assertEqual((record['subtotal'], record['tax_total'], record['grand_total']), ('240.00', '12.00', '255.00'))
         detail = reverse('sale:quotation-detail', args=[record['id']])
         item = self.client.get(detail).data['items'][0]
-        data = {'items': [self.line(id=item['id'], unit_price='120.0000')]}
+        data = {'items': [self.line(id=item['id'], unit_price='120.00')]}
         response = self.client.patch(detail, data, format='json', HTTP_X_CSRFTOKEN=self.token)
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['grand_total'], '307.5000')
+        self.assertEqual(response.data['grand_total'], '307.50')
         self.assertEqual(self.client.get(detail).data['items'][0]['id'], item['id'])
         self.create(expected=400, valid_until=(self.today - timedelta(days=1)).isoformat())
         self.create(expected=403, warehouse=self.other_warehouse.pk)
@@ -125,9 +125,9 @@ class QuotationTests(TestCase):
         self.assertEqual(order.status_id, 'draft')
         self.assertEqual(order.payment_account, self.payment_account)
         self.assertFalse(order.is_completed)
-        self.assertEqual(order.grand_total, Decimal('255.0000'))
-        self.assertEqual(order.items.get().quantity, Decimal('2.500000'))
-        self.assertEqual(order.items.get().unit_price, Decimal('100.0000'))
+        self.assertEqual(order.grand_total, Decimal('255.00'))
+        self.assertEqual(order.items.get().quantity, Decimal('2.50'))
+        self.assertEqual(order.items.get().unit_price, Decimal('100.00'))
         self.assertEqual(order.exchange_rate, Decimal('1'))
         self.assertEqual(order.notes, 'Customer terms')
         self.stock.refresh_from_db()
@@ -138,7 +138,7 @@ class QuotationTests(TestCase):
             {'sale_id': order.pk, 'is_completed': True}, format='json', HTTP_X_CSRFTOKEN=self.token)
         self.assertEqual(response.status_code, 200, response.data)
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('7.500000'))
+        self.assertEqual(self.stock.quantity, Decimal('7.50'))
 
     def test_expiry_decline_and_revision_preserve_original(self):
         expired = self.create(valid_until=self.today.isoformat())

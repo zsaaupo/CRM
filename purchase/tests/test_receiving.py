@@ -27,7 +27,7 @@ class PurchaseReceivingTests(TestCase):
         self.unit = UnitOfMeasure.objects.create(name='Pieces', code='RECEIVE-PCS')
         self.product = Product.objects.create(name='Rice', sku='RECEIVE-RICE', unit=self.unit, currency_id='BDT')
         self.other = Product.objects.create(name='Tea', sku='RECEIVE-TEA', unit=self.unit, currency_id='BDT')
-        self.order = self.order_with_item('3.123456')
+        self.order = self.order_with_item('3.12')
         self.item = self.order.items.get()
         self.client = APIClient(enforce_csrf_checks=True)
         self.client.force_login(self.user)
@@ -59,7 +59,7 @@ class PurchaseReceivingTests(TestCase):
         self.assertEqual(response.data['purchase_order']['warehouse'], self.warehouse.pk)
         self.assertIn('no-store', response['Cache-Control'])
         stock = Stock.objects.get(warehouse=self.warehouse, product=self.product)
-        self.assertEqual(stock.quantity, Decimal('3.123456'))
+        self.assertEqual(stock.quantity, Decimal('3.12'))
         self.assertEqual(stock.create_by, self.user.username)
         self.order.refresh_from_db()
         self.assertTrue(self.order.is_received)
@@ -74,10 +74,10 @@ class PurchaseReceivingTests(TestCase):
         self.assertFalse(self.receive().data['received_now'])
         self.order.refresh_from_db()
         self.assertEqual(self.order.updated_at, received_at)
-        self.assertEqual(Stock.objects.get().quantity, Decimal('3.123456'))
+        self.assertEqual(Stock.objects.get().quantity, Decimal('3.12'))
         payment = PurchasePayment.objects.get(purchase_order=self.order)
         self.assertEqual(AccountTransaction.objects.count(), 1)
-        self.assertEqual(payment.amount, Decimal('31.2346'))
+        self.assertEqual(payment.amount, Decimal('31.20'))
 
     def test_foreign_currency_receipt_posts_an_outflow_at_the_order_exchange_rate(self):
         currency = Currency.objects.create(code='EUR', name='Euro', exchange_rate=150)
@@ -88,7 +88,7 @@ class PurchaseReceivingTests(TestCase):
         self.item.save(update_fields=['quantity'])
 
         response = self.receive()
-        self.assertEqual(response.data['purchase_order']['payment_amount'], '125.5000')
+        self.assertEqual(response.data['purchase_order']['payment_amount'], '125.50')
         payment = PurchasePayment.objects.get(purchase_order=self.order)
         self.assertEqual(payment.account_id, self.payment_account.pk)
         self.role.permissions.add(*Permission.objects.filter(content_type__app_label='accounting', codename__in=[
@@ -99,8 +99,8 @@ class PurchaseReceivingTests(TestCase):
         entry, = statement['results']
         self.assertEqual((entry['purchase_payment'], entry['source'], entry['direction'], entry['amount'],
                           entry['balance_after'], entry['reference']),
-                         (payment.pk, f'Purchase payment {payment.number}', 'outflow', '125.5000',
-                          '874.5000', self.order.order_number))
+                         (payment.pk, f'Purchase payment {payment.number}', 'outflow', '125.50',
+                          '874.50', self.order.order_number))
 
     def test_insufficient_funds_rolls_back_receipt_and_stock(self):
         empty_account = FinancialAccount.objects.create(name='Empty bank', type='bank', warehouse=self.warehouse)
@@ -118,13 +118,13 @@ class PurchaseReceivingTests(TestCase):
         Stock.objects.create(warehouse=self.warehouse, product=self.product, quantity='10', create_by='opening')
         stock_id = Stock.objects.get().pk
         PurchaseOrderItem.objects.create(purchase_order=self.order, line_number=2, product=self.product, unit=self.unit,
-                                         quantity='1.000001', unit_price=1)
+                                         quantity='1.01', unit_price=1)
         self.receive()
         supplier = Party.objects.create(code='RECEIVE-SUP', name='Other supplier', is_supplier=True)
         self.receive(self.order_with_item('2', supplier=supplier))
         self.receive(self.order_with_item('7', warehouse=self.branch))
         self.assertEqual(Stock.objects.get(warehouse=self.warehouse).pk, stock_id)
-        self.assertEqual(Stock.objects.get(warehouse=self.warehouse).quantity, Decimal('16.123457'))
+        self.assertEqual(Stock.objects.get(warehouse=self.warehouse).quantity, Decimal('16.13'))
         self.assertEqual(Stock.objects.get(warehouse=self.branch).quantity, Decimal('7'))
         self.assertEqual(Stock.objects.count(), 2)
 
@@ -225,7 +225,7 @@ class PurchaseReceivingTests(TestCase):
     def test_all_stock_updates_and_receipt_flag_roll_back_on_failure(self):
         PurchaseOrderItem.objects.create(purchase_order=self.order, line_number=2, product=self.other, unit=self.unit,
                                          quantity='5', unit_price=1)
-        Stock.objects.create(warehouse=self.warehouse, product=self.other, quantity=Decimal('999999999998.000000'))
+        Stock.objects.create(warehouse=self.warehouse, product=self.other, quantity=Decimal('999999999998.00'))
         self.receive(status=400)
         self.order.refresh_from_db()
         self.assertFalse(self.order.is_received)
@@ -295,7 +295,7 @@ class PurchaseReceivingTests(TestCase):
         listing = self.client.get(page.context['list_api_url']).data
         self.assertTrue(next(record for record in listing['results'] if record['id'] == self.order.pk)['is_received'])
         self.assertFalse(self.receive().data['received_now'])
-        self.assertEqual(Stock.objects.get().quantity, Decimal('3.123456'))
+        self.assertEqual(Stock.objects.get().quantity, Decimal('3.12'))
 
     def test_list_delete_action_requires_both_delete_permissions_and_disables_received_rows(self):
         self.grant('view_purchaseorder')

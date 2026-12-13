@@ -19,7 +19,7 @@
                 {% include 'inventory/includes/field.html' with name='bom_code' label='BOM code' maxlength='50' hint='Optional. Leave blank to auto-generate a unique BOM code.' only %}
                 {% include 'inventory/includes/field.html' with name='name' label='Name' required=True maxlength='255' only %}
                 {% include 'inventory/includes/field.html' with name='finished_product' label='Finished product' field_type='select' required=True hint='Only in-house production standalone products and variants are listed.' only %}
-                {% include 'inventory/includes/field.html' with name='base_output_qty' label='Base output quantity' field_type='number' required=True value='1' minimum='0.000001' step='0.000001' hint='Yield batch quantity that component amounts produce.' only %}
+                {% include 'inventory/includes/field.html' with name='base_output_qty' label='Base output quantity' field_type='number' required=True value='1' minimum='0.01' step='0.01' hint='Yield batch quantity that component amounts produce.' only %}
                 {% include 'inventory/includes/field.html' with name='is_active' label='Active' field_type='checkbox' checked=True only %}
                 {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' only %}
             </div>
@@ -44,10 +44,10 @@
             <div class="user-form-grid">
                 {% include 'raw_material/includes/line_field.html' with name='raw_material' label='Raw material' field_type='select' placeholder='Select raw material' only %}
                 {% include 'raw_material/includes/line_field.html' with name='unit' label='Unit' field_type='select' placeholder='Select unit' only %}
-                {% include 'raw_material/includes/line_field.html' with name='qty_per_base_output' label='Qty per base output' value='1' minimum='0.000001' step='0.000001' only %}
+                {% include 'raw_material/includes/line_field.html' with name='qty_per_base_output' label='Qty per base output' value='1' minimum='0.01' step='0.01' only %}
                 {% include 'raw_material/includes/line_field.html' with name='wastage_percent' label='Wastage (%)' value='0' minimum='0' maximum='100' step='0.01' only %}
                 {% include 'raw_material/includes/line_field.html' with name='quantity_basis' label='Quantity basis' field_type='select' placeholder='Select basis' only %}
-                {% include 'raw_material/includes/line_field.html' with name='issue_multiple' label='Issue multiple' value='0' minimum='0' step='0.000001' optional=True only %}
+                {% include 'raw_material/includes/line_field.html' with name='issue_multiple' label='Issue multiple' value='0' minimum='0' step='0.01' optional=True only %}
                 <div><label class="form-label">Calculated issued qty</label><input type="text" class="form-input" data-line-preview value="—" readonly></div>
             </div>
         </fieldset>

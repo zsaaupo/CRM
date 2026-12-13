@@ -38,7 +38,7 @@ class SalesReturnTests(TestCase):
         cls.order = SalesOrder.objects.create(currency_id='BDT', exchange_rate=1, warehouse=cls.warehouse,
                                              payment_account=cls.account)
         cls.sold = SalesOrderItem.objects.create(sales_order=cls.order, product=cls.product, unit=cls.unit, line_number=1,
-                                                quantity=Decimal('5.123456'), unit_price=10)
+                                                quantity=Decimal('5.12'), unit_price=10)
         complete_sale(cls.admin, cls.order.pk)
 
     def setUp(self):
@@ -67,37 +67,37 @@ class SalesReturnTests(TestCase):
         branch_stock = Stock.objects.create(warehouse=self.branch, product=self.product, quantity=100)
         self.order.refresh_from_db()
         fulfilled_at = self.order.fulfilled_at
-        record = self.create_return('1.123456', is_completed=True)
+        record = self.create_return('1.12', is_completed=True)
         self.assertFalse(record['is_completed'])
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('4.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('4.88'))
         first = self.complete(record['id'])
         self.assertTrue(first['completed_now'])
         self.assertFalse(self.complete(record['id'])['completed_now'])
         refund = SalesPayment.objects.get(sales_return_id=record['id'])
-        self.assertEqual(refund.amount, Decimal('11.2346'))
+        self.assertEqual(refund.amount, Decimal('11.20'))
         self.assertEqual(refund.account_id, self.account.pk)
         self.assertEqual(refund.transaction.direction, AccountTransaction.Direction.OUTFLOW)
-        self.assertEqual(refund.transaction.balance_after, Decimal('40.0000'))
+        self.assertEqual(refund.transaction.balance_after, Decimal('40.00'))
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('6'))
         self.assertEqual(self.stock.create_by, 'initial')
         self.assertEqual(self.stock.modified_by, self.actor.username)
 
-        self.create_return('4.000001', expected=400)
+        self.create_return('4.01', expected=400)
         self.complete(self.create_return('4')['id'])
-        self.create_return('0.000001', expected=400)
+        self.create_return('0.001', expected=400)
         self.stock.refresh_from_db()
         branch_stock.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual((self.stock.quantity, branch_stock.quantity), (Decimal('10'), Decimal('100')))
         self.assertEqual(self.order.fulfilled_at, fulfilled_at)
-        self.assertEqual(self.account.transactions.first().balance_after, Decimal('0.0000'))
+        self.assertEqual(self.account.transactions.first().balance_after, Decimal('0.00'))
         detail = reverse('sale:sales-return-detail', args=[record['id']])
         self.assertEqual(self.client.patch(detail, {'notes': 'Change'}, format='json', HTTP_X_CSRFTOKEN=self.token).status_code, 409)
         self.assertEqual(self.client.delete(detail, HTTP_X_CSRFTOKEN=self.token).status_code, 409)
-        self.assertEqual(self.client.get(detail).data['items'][0]['quantity'], '1.123456')
-        self.assertEqual(self.client.get(detail).data['refund_amount'], '11.2346')
+        self.assertEqual(self.client.get(detail).data['items'][0]['quantity'], '1.12')
+        self.assertEqual(self.client.get(detail).data['refund_amount'], '11.20')
         self.role.permissions.add(*Permission.objects.filter(content_type__app_label='accounting', codename__in=[
             'view_financialaccount', 'view_accounttransaction', 'view_salespayment',
         ]))
@@ -108,11 +108,11 @@ class SalesReturnTests(TestCase):
         cash_flow = self.client.get(reverse('accounting:cash-flow-list'), {'account': self.account.pk})
         self.assertEqual(cash_flow.status_code, 200, cash_flow.data)
         self.assertEqual([(entry['direction'], entry['amount']) for entry in cash_flow.data['results']], [
-            ('outflow', '40.0000'), ('outflow', '11.2346'), ('inflow', '51.2346'),
+            ('outflow', '40.00'), ('outflow', '11.20'), ('inflow', '51.20'),
         ])
         payments_page = self.client.get(reverse('sale_pages:sales-payment-list', args=[self.order.pk]))
-        self.assertEqual(payments_page.context['refunded'], Decimal('51.2346'))
-        self.assertEqual(payments_page.context['due'], Decimal('0.0000'))
+        self.assertEqual(payments_page.context['refunded'], Decimal('51.20'))
+        self.assertEqual(payments_page.context['due'], Decimal('0.00'))
 
     def test_partial_refunds_reconcile_original_discount_tax_and_exchange_rate(self):
         currency = Currency.objects.create(code='EUR', name='Euro', exchange_rate=10)
@@ -128,9 +128,9 @@ class SalesReturnTests(TestCase):
             self.complete(record['id'])
             amounts.append(SalesPayment.objects.get(sales_return_id=record['id']).amount)
 
-        self.assertEqual(amounts, [Decimal('1.2833'), Decimal('1.2834'), Decimal('1.2833')])
+        self.assertEqual(amounts, [Decimal('1.28'), Decimal('1.29'), Decimal('1.28')])
         receipt = order.payments.get(sales_return__isnull=True)
-        self.assertEqual(receipt.amount - sum(amounts), Decimal('0.5500'))
+        self.assertEqual(receipt.amount - sum(amounts), Decimal('0.55'))
 
     def test_refund_is_limited_to_legacy_payments_and_uses_their_original_accounts(self):
         order = SalesOrder.objects.create(warehouse=self.warehouse, currency_id='BDT', exchange_rate=1,
@@ -161,7 +161,7 @@ class SalesReturnTests(TestCase):
         response = self.complete(record['id'], expected=400)
         self.assertIn('amount', response['errors'])
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('4.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('4.88'))
         self.assertFalse(SalesReturn.objects.get(pk=record['id']).is_completed)
         self.assertFalse(SalesPayment.objects.filter(sales_return_id=record['id']).exists())
 
@@ -174,7 +174,7 @@ class SalesReturnTests(TestCase):
         self.assertIsNone(second_row.completed_at)
         line_id = second_row.items.get().pk
         response = self.client.patch(reverse('sale:sales-return-update', args=[second['id']]),
-            {'items': [{'sales_order_item': self.sold.pk, 'quantity': '2.123456'}]}, format='json', HTTP_X_CSRFTOKEN=self.token)
+            {'items': [{'sales_order_item': self.sold.pk, 'quantity': '2.12'}]}, format='json', HTTP_X_CSRFTOKEN=self.token)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(second_row.items.get().pk, line_id)
         self.complete(second['id'])
@@ -200,7 +200,7 @@ class SalesReturnTests(TestCase):
         self.complete(record['id'], expected=400)
         self.assertFalse(SalesReturn.objects.get(pk=record['id']).is_completed)
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('4.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('4.88'))
 
     def test_stock_limit_on_later_product_rolls_back_the_entire_return(self):
         product = Product.objects.create(sku='RETURN-OTHER', name='Other product', currency_id='BDT', unit=self.unit)
@@ -212,7 +212,7 @@ class SalesReturnTests(TestCase):
         self.complete(record['id'], expected=400)
         self.stock.refresh_from_db()
         full_stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('4.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('4.88'))
         self.assertEqual(full_stock.quantity, Decimal('999999999999'))
         self.assertFalse(SalesReturn.objects.get(pk=record['id']).is_completed)
 
@@ -225,7 +225,7 @@ class SalesReturnTests(TestCase):
         Product.objects.filter(pk=self.product.pk).update(unit=other_unit)
         self.assertIn('items', self.complete(record['id'], expected=400)['errors'])
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('4.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('4.88'))
 
     def test_pages_and_options_follow_role_permissions_and_use_existing_api_patterns(self):
         listing = self.client.get(reverse('sale_pages:return-list'))
@@ -238,7 +238,7 @@ class SalesReturnTests(TestCase):
         self.assertContains(form, f'data-success-url="{reverse("sale_pages:return-list")}"')
         options = reverse('sale:sales-return-options')
         self.assertEqual([item['value'] for item in self.client.get(options).data['orders']], [self.order.pk])
-        self.assertEqual(self.client.get(options, {'sales_order': self.order.pk}).data['lines'][0]['remaining_quantity'], '5.123456')
+        self.assertEqual(self.client.get(options, {'sales_order': self.order.pk}).data['lines'][0]['remaining_quantity'], '5.12')
         record = self.create_return()
         detail_url = reverse('sale:sales-return-detail', args=[record['id']])
         self.assertContains(self.client.get(reverse('sale_pages:return-detail', args=[record['id']])),

@@ -17,7 +17,7 @@ class TimeStampedModel(models.Model):
 
 
 class VATPricedOrder(models.Model):
-    shipping_vat = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'), editable=False)
+    shipping_vat = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'), editable=False)
     shipping_vat_included = models.BooleanField(default=False, editable=False)
 
     class Meta:
@@ -262,7 +262,7 @@ class ProductReorderLevel(models.Model):
     product = models.ForeignKey('inventory.Product', on_delete=models.CASCADE, related_name='reorder_levels')
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.CASCADE,
                                   related_name='product_reorder_levels')
-    reorder_level = models.DecimalField(max_digits=18, decimal_places=6,
+    reorder_level = models.DecimalField(max_digits=14, decimal_places=2,
                                         validators=[MinValueValidator(Decimal('0'))])
 
     class Meta:

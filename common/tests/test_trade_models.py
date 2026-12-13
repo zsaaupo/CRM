@@ -10,30 +10,31 @@ from sale import models as sale
 
 class TradeCalculationTests(SimpleTestCase):
     def test_unsaved_orders_add_shipping_without_querying_items(self):
-        shipping = Decimal('1.23456')
+        shipping = Decimal('1.23')
         for model in (purchase.PurchaseOrder, sale.SalesOrder):
             with self.subTest(model=model.__name__):
                 order = model(shipping_cost=shipping)
-                self.assertEqual(order.calculate_totals(), (Decimal('0.0000'), Decimal('0.0000'), shipping))
+                self.assertEqual(order.calculate_totals(), (Decimal('0.00'), Decimal('0.00'), shipping))
 
     def test_sales_totals_use_explicit_items_including_an_empty_list(self):
-        shipping = Decimal('0.00005')
+        shipping = Decimal('0.01')
         order = sale.SalesOrder(id=1, shipping_cost=shipping)
-        self.assertEqual(order.calculate_totals(items=[]), (Decimal('0.0000'), Decimal('0.0000'), shipping))
+        self.assertEqual(order.calculate_totals(items=[]), (Decimal('0.00'), Decimal('0.00'), shipping))
 
         items = iter([
             sale.SalesOrderItem(quantity=2, unit_price='4.50', discount_amount='0.25', tax_rate=10),
             sale.SalesOrderItem(quantity=1, unit_price='1.25'),
         ])
         self.assertEqual(order.calculate_totals(items=items), (
-            Decimal('10.0000'), Decimal('0.8750'), Decimal('10.87505'),
+            Decimal('10.00'), Decimal('0.88'), Decimal('10.89'),
         ))
 
-    def test_pos_and_standard_lines_round_net_before_tax_at_their_own_precision(self):
-        line = sale.SalesOrderItem(quantity=1, unit_price='1.005', tax_rate=50)
-        self.assertEqual(line.calculate_amounts(), (Decimal('1.0050'), Decimal('0.5025'), Decimal('1.5075')))
-        line.pos_line = True
-        self.assertEqual(line.calculate_amounts(), (Decimal('1.01'), Decimal('0.51'), Decimal('1.52')))
+    def test_pos_and_standard_lines_round_half_up_before_calculating_tax(self):
+        expected = (Decimal('0.01'), Decimal('0.01'), Decimal('0.02'))
+        for pos_line in (False, True):
+            with self.subTest(pos_line=pos_line):
+                line = sale.SalesOrderItem(quantity='0.05', unit_price='0.10', tax_rate=50, pos_line=pos_line)
+                self.assertEqual(line.calculate_amounts(), expected)
 
 
 class DocumentNumberTests(SimpleTestCase):

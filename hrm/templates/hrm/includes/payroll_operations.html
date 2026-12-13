@@ -16,7 +16,7 @@
             <fieldset class="user-form-grid">
                 <legend class="section-title mb-3">Record a payment attempt</legend>
                 <div><label class="form-label" for="payment-payslip">Payslip</label><select class="form-input" id="payment-payslip" name="payslip" required></select></div>
-                <div><label class="form-label" for="payment-amount">Amount</label><input class="form-input" type="number" id="payment-amount" name="amount" min="0.0001" step="0.0001" required></div>
+                <div><label class="form-label" for="payment-amount">Amount</label><input class="form-input" type="number" id="payment-amount" name="amount" min="0.01" step="0.01" required></div>
                 <div><label class="form-label" for="payment-method">Method</label><select class="form-input" id="payment-method" name="method">{% for key, label in payment_methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
                 <div class="flex items-end"><button class="primary-button compact-primary" type="submit">Record attempt</button></div>
             </fieldset>

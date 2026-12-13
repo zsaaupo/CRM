@@ -28,7 +28,7 @@ class SaleCompletionTests(TestCase):
         self.product = Product.objects.create(name='Rice', sku='COMPLETE-RICE', unit=self.unit, currency_id='BDT')
         self.other = Product.objects.create(name='Tea', sku='COMPLETE-TEA', unit=self.unit, currency_id='BDT')
         self.stock = Stock.objects.create(warehouse=self.warehouse, product=self.product, quantity='10', create_by='opening')
-        self.order = self.new_order('3.123456')
+        self.order = self.new_order('3.12')
         self.item = self.order.items.get()
         self.client = APIClient(enforce_csrf_checks=True)
         self.client.force_login(self.user)
@@ -59,7 +59,7 @@ class SaleCompletionTests(TestCase):
         self.assertTrue(response.data['sales_order']['is_completed'])
         self.assertIn('no-store', response['Cache-Control'])
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('6.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('6.88'))
         self.assertEqual(self.stock.modified_by, self.user.username)
         self.assertEqual(self.stock.create_by, 'opening')
         self.assertEqual(Stock.objects.count(), 1)
@@ -72,17 +72,17 @@ class SaleCompletionTests(TestCase):
         self.assertFalse(self.complete().data['completed_now'])
         self.order.refresh_from_db()
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('6.876544'))
+        self.assertEqual(self.stock.quantity, Decimal('6.88'))
         self.assertEqual((self.order.fulfilled_at, self.order.updated_at), (completed_at, updated_at))
 
     def test_repeated_products_aggregate_and_only_selected_branch_is_deducted(self):
         Stock.objects.create(warehouse=self.branch, product=self.product, quantity=100)
         SalesOrderItem.objects.create(sales_order=self.order, line_number=2, product=self.product, unit=self.unit,
-                                       quantity='1.000001', unit_price=1)
+                                       quantity='1.01', unit_price=1)
         self.complete()
         self.complete(self.new_order('2'))
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('3.876543'))
+        self.assertEqual(self.stock.quantity, Decimal('3.87'))
         self.assertEqual(Stock.objects.get(warehouse=self.branch).quantity, Decimal('100'))
         self.assertEqual(Stock.objects.count(), 2)
 

@@ -31,7 +31,7 @@ class ProductExpiryLot(TimeStampedModel):
     stock = models.ForeignKey('warehouse.Stock', on_delete=models.PROTECT, related_name='expiry_lots')
     lot_number = models.CharField(max_length=80)
     expiry_date = models.DateField(db_index=True)
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
 
     class Meta:
         ordering = ['expiry_date', 'pk']
@@ -46,7 +46,7 @@ class ProductExpiryLot(TimeStampedModel):
 
 class StockThreshold(TimeStampedModel):
     stock = models.OneToOneField('warehouse.Stock', on_delete=models.CASCADE, related_name='report_threshold')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gte=0), name='report_threshold_nonnegative')]
@@ -58,7 +58,7 @@ class StockThreshold(TimeStampedModel):
 class DailySalesObjective(TimeStampedModel):
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, related_name='daily_sales_objectives')
     date = models.DateField()
-    amount = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))],
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))],
                                  help_text='Enter the target amount in the project’s base currency.')
 
     class Meta:

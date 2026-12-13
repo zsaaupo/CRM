@@ -187,6 +187,11 @@ Apply the metadata migration to register the custom permission:
 .\venv\Scripts\python.exe manage.py migrate
 ```
 
+The two-decimal upgrade checks existing values before changing the schema. If
+the check reports values that require more than two decimal places, reconcile
+the listed records before running the migration. Exchange rates and unit
+conversion factors retain the precision needed for conversions.
+
 Use an existing active superuser to bootstrap access. If none exists, run
 `manage.py createsuperuser`. Superusers have all permissions; `is_staff` alone
 does not grant application access.
@@ -1121,10 +1126,10 @@ JSON requests use Content-Type application/json. Responses are not cached.
   "unit": 1,
   "product_type": "goods",
   "status": "draft",
-  "sale_price": "1500.0000",
-  "cost_price": "1000.0000",
-  "Whole_sale_price": "1200.0000",
-  "product_tax": "15.0000",
+  "sale_price": "1500.00",
+  "cost_price": "1000.00",
+  "Whole_sale_price": "1200.00",
+  "product_tax": "15.00",
   "attributes": {"color": "blue"}
 }
 ```
@@ -1426,8 +1431,8 @@ are seeded records, not hard-coded choices. New statuses need no schema change.
 Dates, positive exchange rates, nonnegative shipping, and valid status references
 have database constraints.
 
-Item quantities have six decimal places, prices/discounts four, and tax percentages
-four. Line numbers are unique within an order. Quantity and line number must be
+Item quantities, prices, discounts, and tax percentages use two decimal places.
+Line numbers are unique within an order. Quantity and line number must be
 positive; prices/discounts cannot be negative, discounts cannot exceed the gross
 line amount, and tax is between zero and 100. For now, each line uses the product's
 unit; unit conversion is not supported.
@@ -1439,7 +1444,7 @@ must have rate 1. An unknown catalog rate must be supplied explicitly before use
 
 Totals are computed properties, not editable database columns: item.net_amount
 is quantity * unit_price - discount_amount; tax_amount applies tax_rate to that
-rounded net amount; line_total adds the two. Amounts use Decimal and four-place
+rounded net amount; line_total adds the two. Amounts use Decimal and two-place
 ROUND_HALF_UP rounding. Order subtotal and tax_total sum item amounts; grand_total
 adds shipping_cost. Prefetch items when calculating totals for multiple orders.
 
@@ -1512,7 +1517,7 @@ Creating an order with nested `items` also requires
   "exchange_rate": "1.00000000",
   "status": "draft",
   "supplier_reference": "SUP-1001",
-  "shipping_cost": "50.0000",
+  "shipping_cost": "50.00",
   "notes": "Deliver during office hours."
 }
 ```
@@ -1574,9 +1579,9 @@ normal Receive action adds stock and posts payment.
   "description": "Keyboard",
   "unit": 1,
   "quantity": "3.000000",
-  "unit_price": "100.0000",
-  "discount_amount": "20.0000",
-  "tax_rate": "15.0000"
+  "unit_price": "100.00",
+  "discount_amount": "20.00",
+  "tax_rate": "15.00"
 }
 ```
 
@@ -1588,7 +1593,7 @@ be between 0 and 100.
 
 A successful creation returns 201 with `message` and `purchase_order_item` keys.
 The response includes read-only `net_amount`, `tax_amount` and `line_total`.
-For this example they are `280.0000`, `42.0000` and `322.0000`.
+For this example they are `280.00`, `42.00` and `322.00`.
 IDs and audit fields are also read-only; the server records the current user.
 
 ### Lists and updates
@@ -1700,9 +1705,9 @@ the complete desired item list and must contain at least one line:
       "product": 3,
       "unit": 1,
       "quantity": "5.000000",
-      "unit_price": "10.0000",
-      "discount_amount": "0.0000",
-      "tax_rate": "0.0000",
+      "unit_price": "10.00",
+      "discount_amount": "0.00",
+      "tax_rate": "0.00",
       "description": "Agreed product"
     }
   ]
@@ -1826,7 +1831,7 @@ Send `{"return_id": 7, "is_completed": true}` to complete a draft. Completion
 deducts stock from the original receiving warehouse and posts the supplier
 refund to the account that paid for the purchase. The refund covers returned
 merchandise at its original discounted and taxed value using the exchange rate
-saved on the purchase. Partial return values are rounded cumulatively to four
+saved on the purchase. Partial return values are rounded cumulatively to two
 decimals. Earlier refunds reduce the amount available from the original payment.
 
 The account statement shows the refund as an inflow with the return number as
@@ -1861,8 +1866,8 @@ SalesOrder.status references the independent common.TradeStatus table.
 Products use ProductStatus; purchase and sales orders share TradeStatus.
 Trade status changes do not affect product statuses.
 
-Quantities use six decimal places; prices, discounts, tax rates and calculated
-amounts use four. Discounts apply to the whole line. Units must match products.
+Quantities, prices, discounts, tax rates, and calculated amounts use two decimal
+places. Discounts apply to the whole line. Units must match products.
 Totals use Decimal and ROUND_HALF_UP, matching purchase orders. Later product
 price, tax or Party address changes do not rewrite saved line values or addresses.
 
@@ -2062,16 +2067,16 @@ POST `/sale/api/sales-orders/`:
   "customer_reference": "CUSTOMER-PO-100",
   "billing_address": "Agreed billing address",
   "shipping_address": "Agreed delivery address",
-  "shipping_cost": "5.0000",
+  "shipping_cost": "5.00",
   "items": [
     {
       "line_number": 1,
       "product": 7,
       "unit": 1,
       "quantity": "3.000000",
-      "unit_price": "10.0000",
-      "discount_amount": "2.0000",
-      "tax_rate": "15.0000",
+      "unit_price": "10.00",
+      "discount_amount": "2.00",
+      "tax_rate": "15.00",
       "description": "Keyboard"
     }
   ]
@@ -2509,7 +2514,7 @@ IDs; invalid filters return 400. Missing detail records return 404. Read APIs
 reject POST/PUT/PATCH/DELETE with 405 and never cache responses.
 
 Read records include the stock ID, warehouse/product IDs, warehouse name/code,
-product name/SKU, six-decimal quantity, unit name/code and audit fields. Related
+product name/SKU, two-decimal quantity, unit name/code and audit fields. Related
 labels are loaded in the stock query. Purchase receipts update the existing
 Stock balance, so the next list/detail request shows the new quantity.
 
@@ -2542,7 +2547,7 @@ requires a role parameter.
 ### Warehouse transfers
 
 Each transfer contains multiple product lines moving from one source warehouse to
-one destination. Each line records its product, unit and quantity (six decimal
+one destination. Each line records its product, unit and quantity (two decimal
 places). Creating, editing
 or deleting a draft never changes stock. Completed transfers cannot be edited or
 deleted, including through the dedicated update endpoint.
@@ -2648,7 +2653,7 @@ and `brand` IDs, and optional `blind_count`. The list accepts `q`, `ordering`,
 
 Finalize with multipart `file` or a JSON `items` array containing one
 `{"sku":"A-100","counted_qty":"0"}` entry for each snapshot SKU. Counted
-quantities support six decimal places. The CSV headings are Product Name,
+quantities support two decimal places. The CSV headings are Product Name,
 Product Code, IMEI or Serial Numbers, Expected, and Counted. Save as UTF-8.
 
 Reading requires `warehouse.view_stockcount`. Creating and finalizing also
@@ -3074,8 +3079,8 @@ Only local report assets can be fetched during rendering; arbitrary network and
 file URLs are disabled. Model text uses Django template escaping.
 
 The renderer uses A4 pages, repeated product-table headings, page numbers,
-document references, state labels, notes, signature areas and four-decimal money
-values. Quantities retain up to six decimal places. Totals use the existing order
+document references, state labels, notes, signature areas and two-decimal money
+values. Quantities also use two decimal places. Totals use the existing order
 calculation methods; discounts are already included in the subtotal.
 
 ### API and access

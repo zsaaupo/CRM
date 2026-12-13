@@ -68,7 +68,7 @@ class SalesIntegrationTests(TestCase):
         self.assertTrue(data['order_number'].startswith('SO-'))
         self.assertEqual(data['status'], 'confirmed')
         self.assertIsNone(data['confirmed_at'])
-        self.assertEqual(data['grand_total'], '37.2000')
+        self.assertEqual(data['grand_total'], '37.20')
         order = SalesOrder.objects.get(pk=data['id'])
         self.assertEqual(order.items.count(), 1)
         self.assertEqual(order.items.get().create_by, self.user.username)
@@ -85,7 +85,7 @@ class SalesIntegrationTests(TestCase):
                              self.line(2, id=self.first.pk, quantity='4')]}
         response = self.client.patch(self.update, payload, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['grand_total'], '68.7000')
+        self.assertEqual(response.data['grand_total'], '68.70')
         self.first.refresh_from_db()
         self.second.refresh_from_db()
         self.assertEqual(self.first.line_number, 2)
@@ -142,7 +142,7 @@ class SalesIntegrationTests(TestCase):
         self.grant_only('add_salesorder', 'add_salesorderitem', 'view_salesorder', 'change_salesorder')
         options = self.client.get(reverse('sale:sale-options')).data
         self.assertEqual({item['value'] for item in options['customer']}, {self.customer.pk, both.pk})
-        self.assertEqual(options['product'][0]['sale_price'], '10.0000')
+        self.assertEqual(options['product'][0]['sale_price'], '10.00')
         self.assertIsNone(options['product'][0]['minimum_sale_price'])
         self.assertEqual(self.client.get(reverse('people:party-list')).status_code, 403)
         for invalid in [supplier.pk, deleted.pk, 999999]:
@@ -167,14 +167,14 @@ class SalesIntegrationTests(TestCase):
         self.assertEqual(self.stock.quantity, Decimal('20'))
 
     def test_create_and_edit_options_include_all_trade_statuses_only(self):
-        self.product.minimum_sale_price = Decimal('8.1250')
+        self.product.minimum_sale_price = Decimal('8.13')
         self.product.save(update_fields=['minimum_sale_price'])
         status = TradeStatus.objects.create(code='awaiting-payment', name='Awaiting payment')
         ProductStatus.objects.create(code='product-only', name='Product only')
         for route in ['sale:sale-options', 'sale:sales-edit-options']:
             response = self.client.get(reverse(route))
             self.assertEqual(response.status_code, 200, response.data)
-            self.assertEqual(response.data['product'][0]['minimum_sale_price'], '8.1250')
+            self.assertEqual(response.data['product'][0]['minimum_sale_price'], '8.13')
             self.assertEqual(response.data['product'][0]['currency'], 'BDT')
             choices = {row['value']: row['label'] for row in response.data['status']}
             self.assertEqual(choices[status.code], status.name)

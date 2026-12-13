@@ -50,7 +50,7 @@ def amount(value, places=0):
 
 
 def rate(value):
-    return '—' if value is None else f'{amount(value, 1)}%'
+    return '—' if value is None else f'{amount(value, 2)}%'
 
 
 def card(label, value, detail, tone):
@@ -206,7 +206,7 @@ class SalesDashboard:
                 card('Outstanding balance', amount(total.outstanding if can_collect else None, 2),
                      settings.INVENTORY_BASE_CURRENCY, 'red'),
                 card('Open orders', amount(self.open_count if can_collect else None), 'Orders with a balance', 'amber'),
-                card('Average open age', f'{amount(aging, 1)} days' if can_collect and aging is not None else '—',
+                card('Average open age', f'{amount(aging, 2)} days' if can_collect and aging is not None else '—',
                      'From order date to cutoff', 'blue'),
                 card('Fully unpaid value', amount(self.payment_status['Unpaid'] if can_collect else None, 2),
                      settings.INVENTORY_BASE_CURRENCY, 'red'),

@@ -50,8 +50,8 @@
                     {% for item, value in rows %}
                     <tr>
                         <td class="font-mono">{{ item.sku }}</td><td>{{ item.product_name }}</td><td>{{ item.unit_code }}</td>
-                        {% if not count.blind_count %}<td>{{ item.expected_qty|floatformat:'-6u' }}</td>{% endif %}
-                        <td><input class="form-input stock-count-quantity" type="number" min="0" step="0.000001" inputmode="decimal"
+                        {% if not count.blind_count %}<td>{{ item.expected_qty|floatformat:'2u' }}</td>{% endif %}
+                        <td><input class="form-input stock-count-quantity" type="number" min="0" step="0.01" inputmode="decimal"
                             name="count_{{ item.pk }}" value="{{ value }}" aria-label="Counted quantity for {{ item.sku }}" data-count-sku="{{ item.sku }}"></td>
                     </tr>
                     {% endfor %}

@@ -22,11 +22,11 @@ class StockModelTests(TestCase):
     def test_default_zero_and_fractional_quantities(self):
         stock = self.stock()
         self.assertEqual(stock.quantity, Decimal('0'))
-        stock.quantity = Decimal('12.123456')
+        stock.quantity = Decimal('12.12')
         stock.full_clean()
         stock.save()
         stock.refresh_from_db()
-        self.assertEqual(stock.quantity, Decimal('12.123456'))
+        self.assertEqual(stock.quantity, Decimal('12.12'))
         self.assertEqual(self.warehouse.stocks.get(), stock)
         self.assertEqual(self.product.stocks.get(), stock)
 
@@ -42,9 +42,9 @@ class StockModelTests(TestCase):
 
     def test_negative_quantities_are_rejected_by_validation_and_database(self):
         with self.assertRaises(ValidationError):
-            self.stock(quantity=Decimal('-0.000001')).full_clean()
+            self.stock(quantity=Decimal('-0.01')).full_clean()
         with self.assertRaises(IntegrityError), transaction.atomic():
-            self.stock(quantity=Decimal('-0.000001')).save()
+            self.stock(quantity=Decimal('-0.01')).save()
 
     def test_referenced_product_and_warehouse_cannot_be_deleted(self):
         self.stock().save()

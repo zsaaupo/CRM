@@ -5,11 +5,9 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from common.calculations import MONEY_PRECISION
 from common.document_numbers import generate_document_number
 from common.models import TimeStampedModel, TradeStatus, VATPricedLine, VATPricedOrder
-
-
-MONEY_PRECISION = Decimal('0.0001')
 
 
 def generate_order_number():
@@ -39,7 +37,7 @@ class PurchaseOrder(VATPricedOrder, TimeStampedModel):
     status = models.ForeignKey(TradeStatus, to_field='code', on_delete=models.PROTECT,
                                default='draft', related_name='purchase_orders')
     supplier_reference = models.CharField(max_length=100, blank=True)
-    shipping_cost = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    shipping_cost = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                         validators=[MinValueValidator(0)])
     notes = models.TextField(blank=True)
 
@@ -89,12 +87,16 @@ class PurchaseOrderItem(VATPricedLine, TimeStampedModel):
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='purchase_order_items')
     description = models.TextField(blank=True, help_text='Description snapshot for this order line.')
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='purchase_order_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
-    unit_price = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
-    discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
+    unit_price = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(0)])
+    discount_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                           validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
-    tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
+    rounding_adjustment = models.DecimalField(
+        max_digits=16, decimal_places=2, default=Decimal('0.00'), editable=False,
+        help_text='Preserves the posted amount when a received line is converted to two decimal places.',
+    )
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'),
                                    validators=[MinValueValidator(0), MaxValueValidator(100)])
 
     class Meta:
@@ -161,8 +163,8 @@ class PurchaseReturn(TimeStampedModel):
 class PurchaseReturnItem(TimeStampedModel):
     purchase_return = models.ForeignKey(PurchaseReturn, on_delete=models.PROTECT, related_name='items')
     purchase_order_item = models.ForeignKey(PurchaseOrderItem, on_delete=models.PROTECT, related_name='return_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['purchase_order_item__line_number', 'pk']

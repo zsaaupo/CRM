@@ -91,7 +91,7 @@ class InventoryUpdateAPITests(TestCase):
                 response = self.client.patch(url, invalid, format='json')
                 self.assertEqual(response.status_code, 400, response.data)
         self.product.refresh_from_db()
-        self.assertEqual(str(self.product.sale_price), '20.0000')
+        self.assertEqual(str(self.product.sale_price), '20.00')
 
     def test_immutable_lookup_codes_and_currency_rate_validation(self):
         for route, record, required in self.resources:

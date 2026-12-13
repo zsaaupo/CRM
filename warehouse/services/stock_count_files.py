@@ -21,7 +21,7 @@ from ..models import StockCount
 
 COUNT_HEADERS = ('Product Name', 'Product Code', 'IMEI or Serial Numbers', 'Expected', 'Counted')
 MAX_COUNT_FILE = 5 * 1024 * 1024
-QUANTITY = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal(0))
+QUANTITY = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal(0))
 FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠')
 INVALID_XML_TEXT = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
 
@@ -50,8 +50,7 @@ def csv_sku(value):
 def decimal_text(value):
     if value is None:
         return ''
-    text = format(value, 'f')
-    return text.rstrip('0').rstrip('.') if '.' in text else text
+    return format(value, '.2f')
 
 
 def parse_count_file(upload):
@@ -91,7 +90,7 @@ def parse_count_file(upload):
                     baseline = QUANTITY.run_validation(expected) if expected else None
                 except ValidationError:
                     errors.append(f'Row {reader.line_num} ({sku}): enter a nonnegative Counted number and use '
-                                  'the original Expected value. Quantities support up to six decimal places.')
+                                  'the original Expected value. Quantities support up to two decimal places.')
                 else:
                     entries.append(CountEntry(reader.line_num, sku, counted, baseline))
     except (UnicodeError, csv.Error, ValueError) as exc:

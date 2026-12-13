@@ -46,7 +46,7 @@ class StockAdjustmentTests(TestCase):
 
     def test_completion_applies_stock_once_for_products_without_suppliers(self):
         record = self.draft(self.line(self.rice, '5'),
-                            self.line(self.rice, '2', 'subtract'), self.line(self.oil, '0.125001'),
+                            self.line(self.rice, '2', 'subtract'), self.line(self.oil, '0.13'),
                             warehouse=self.main.pk, is_completed=True)
         self.assertEqual(record['status_label'], 'Draft')
         self.assertNotIn('supplier', record['items'][0])
@@ -63,7 +63,7 @@ class StockAdjustmentTests(TestCase):
         for line in posted['items']:
             self.assertTrue({'supplier', 'supplier_name'}.isdisjoint(line))
         self.assertEqual(self.stock(self.rice), 13)
-        self.assertEqual(self.stock(self.oil), Decimal('0.125001'))
+        self.assertEqual(self.stock(self.oil), Decimal('0.13'))
         self.assertEqual(self.stock(self.rice, self.other), 30)
 
         retry = self.complete(record['id'])
@@ -157,7 +157,7 @@ class AdjustmentConcurrencyTests(TransactionTestCase):
         unit = UnitOfMeasure.objects.create(name='Pieces', code='ADJ-RACE-PCS')
         product = Product.objects.create(name='Rice', sku='ADJ-RACE', unit=unit, currency_id='BDT')
         record = StockAdjustment.objects.create(warehouse=warehouse)
-        record.items.create(line_number=1, product=product, unit=unit, operation='add', quantity='2.000001')
+        record.items.create(line_number=1, product=product, unit=unit, operation='add', quantity='2.01')
         barrier = Barrier(2)
 
         def complete():
@@ -178,4 +178,4 @@ class AdjustmentConcurrencyTests(TransactionTestCase):
             first = pool.submit(complete)
             second = pool.submit(complete)
             self.assertEqual(sorted([first.result(), second.result()]), [False, True])
-        self.assertEqual(Stock.objects.get(warehouse=warehouse, product=product).quantity, Decimal('2.000001'))
+        self.assertEqual(Stock.objects.get(warehouse=warehouse, product=product).quantity, Decimal('2.01'))

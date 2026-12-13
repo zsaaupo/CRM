@@ -47,7 +47,7 @@ def csv_response(report):
         for key in COLUMNS:
             value = row[key]
             if key in AMOUNTS:
-                value = format(value, '.4f')
+                value = format(value, '.2f')
             elif value.lstrip().startswith(('=', '+', '-', '@')) or value.startswith(('\t', '\r', '\n')):
                 value = "'" + value
             values.append(value)

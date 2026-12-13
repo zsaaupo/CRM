@@ -18,11 +18,11 @@ from .catalog import REPORTS
 
 
 def money(value):
-    return f'{Decimal(value):,.4f}'
+    return f'{Decimal(value):,.2f}'
 
 
 def quantity(value):
-    return f'{Decimal(value):,.6f}'.rstrip('0').rstrip('.')
+    return f'{Decimal(value):,.2f}'
 
 
 def date_label(value):
@@ -55,9 +55,11 @@ def product_row(item, *, financial):
     if financial:
         _, tax, total = item.calculate_amounts()
         row.update({'price': money(item.unit_price), 'discount': money(getattr(item, 'total_discount', item.discount_amount)),
-                    'tax': money(tax), 'tax_rate': format(item.tax_rate.normalize(), 'f') if item.tax_rate else '0',
+                    'tax': money(tax), 'tax_rate': format(item.tax_rate, '.2f'),
                     'total': money(total), 'description_parts': wrap(item.description, width=650,
                         replace_whitespace=False, drop_whitespace=False)})
+        if adjustment := getattr(item, 'rounding_adjustment', None):
+            row['rounding_adjustment'] = money(adjustment)
     return row
 
 

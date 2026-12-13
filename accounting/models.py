@@ -10,9 +10,9 @@ from django.utils import timezone
 from common.models import TimeStampedModel
 
 
-ZERO = Decimal('0.0000')
-MIN_AMOUNT = Decimal('0.0001')
-MAX_AMOUNT = Decimal('99999999999.9999')
+ZERO = Decimal('0.00')
+MIN_AMOUNT = Decimal('0.01')
+MAX_AMOUNT = Decimal('99999999999.99')
 
 
 def base_currency():
@@ -65,7 +65,7 @@ class IncomeExpense(TimeStampedModel):
     date = models.DateField(default=timezone.localdate, db_index=True)
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, related_name='%(class)ss')
     # SQLite converts stored decimal values with 15 significant digits.
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     payment_account = models.ForeignKey('FinancialAccount', on_delete=models.PROTECT, null=True, blank=True,
                                         related_name='%(class)ss_to_pay')
     is_completed = models.BooleanField(default=False, editable=False)
@@ -118,7 +118,7 @@ class FinancialAccount(TimeStampedModel):
     warehouse = models.ForeignKey('warehouse.WareHouse', on_delete=models.PROTECT, blank=True, null=True,
                                   related_name='financial_accounts', help_text='Leave blank for a shared account.')
     currency = models.CharField(max_length=3, default=base_currency, editable=False)
-    opening_balance = models.DecimalField(max_digits=15, decimal_places=4, default=ZERO,
+    opening_balance = models.DecimalField(max_digits=13, decimal_places=2, default=ZERO,
                                           validators=[MinValueValidator(ZERO)])
     is_active = models.BooleanField(default=True)
 
@@ -145,7 +145,7 @@ class AccountTransfer(TimeStampedModel):
     destination_account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT,
                                             related_name='incoming_transfers')
     date = models.DateField(default=timezone.localdate)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     reference = models.CharField(max_length=150, blank=True)
     request_key = models.UUIDField(default=uuid4, unique=True, editable=False)
 
@@ -170,7 +170,7 @@ class AccountTransfer(TimeStampedModel):
 
 class IncomeExpensePayment(TimeStampedModel):
     date = models.DateField(default=timezone.localdate)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     method = models.CharField(max_length=20, choices=FinancialAccount.Type.choices)
     reference = models.CharField(max_length=150, blank=True)
     request_key = models.UUIDField(default=uuid4, unique=True, editable=False)
@@ -213,7 +213,7 @@ class SalesPayment(TimeStampedModel):
                                      related_name='refund_payments')
     account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT, related_name='sales_payments')
     date = models.DateField(default=timezone.localdate)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     method = models.CharField(max_length=20, choices=FinancialAccount.Type.choices)
     reference = models.CharField(max_length=150, blank=True)
     request_key = models.UUIDField(default=uuid4, unique=True, editable=False)
@@ -243,7 +243,7 @@ class PurchasePayment(TimeStampedModel):
                                            related_name='refund_payment')
     account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT, related_name='purchase_payments')
     date = models.DateField(default=timezone.localdate)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     method = models.CharField(max_length=20, choices=FinancialAccount.Type.choices)
     reference = models.CharField(max_length=150, blank=True)
 
@@ -271,7 +271,7 @@ class ChalanPayment(TimeStampedModel):
     chalan = models.OneToOneField('sale.Chalan', on_delete=models.PROTECT, related_name='delivery_payment')
     account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT, related_name='chalan_payments')
     date = models.DateField(default=timezone.localdate)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
     reference = models.CharField(max_length=150)
 
     class Meta:
@@ -312,8 +312,8 @@ class AccountTransaction(TimeStampedModel):
                                        blank=True, null=True)
     date = models.DateField()
     direction = models.CharField(max_length=7, choices=Direction.choices)
-    amount = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(MIN_AMOUNT)])
-    balance_after = models.DecimalField(max_digits=15, decimal_places=4, validators=[MinValueValidator(ZERO)])
+    amount = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(MIN_AMOUNT)])
+    balance_after = models.DecimalField(max_digits=13, decimal_places=2, validators=[MinValueValidator(ZERO)])
 
     class Meta:
         ordering = ['-pk']

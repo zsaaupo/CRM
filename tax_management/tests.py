@@ -96,7 +96,7 @@ class VATWorkflowTests(TestCase):
         self.assertEqual(list(original.adjustments.values_list('base_tax', flat=True)), [Decimal('15'), Decimal('15')])
         self.assertEqual(SalesPayment.objects.filter(sales_return__isnull=False).count(), 2)
         original.refresh_from_db()
-        self.assertEqual(original.snapshot['rows'][0]['rate'], '15.0000')
+        self.assertEqual(original.snapshot['rows'][0]['rate'], '15.00')
 
     def test_supplier_settlement_and_credit_review_reconcile_to_period(self):
         order = self.create_purchase()

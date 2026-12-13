@@ -86,7 +86,7 @@ export function initializeReturnForm(form) {
             qty.type = "number";
             qty.className = "form-input min-w-28";
             qty.min = "0";
-            qty.step = "0.000001";
+            qty.step = "0.01";
             qty.max = item.returnable ? item.remaining_quantity : "0";
             qty.value = saved.get(item.id) ?? "";
             qty.disabled = Number(qty.max) === 0 && !qty.value;

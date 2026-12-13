@@ -64,7 +64,7 @@ class DeliveryTests(TestCase):
         cls.product = Product.objects.create(sku='DEL-ITEM', name='Delivery product', currency_id='BDT', unit=cls.unit)
         cls.chalan = Chalan.objects.create(customer=cls.customer, warehouse=cls.warehouse, shipping_address='Ship here')
         cls.item = ChalanItem.objects.create(chalan=cls.chalan, line_number=1, product=cls.product, unit=cls.unit,
-                                            quantity='1.500001')
+                                            quantity='1.50')
         cls.stock = Stock.objects.create(warehouse=cls.warehouse, product=cls.product, quantity=10)
         cls.courier = Courier.objects.create(name='Primary courier')
         cls.other_courier = Courier.objects.create(name='Alternate courier')
@@ -120,7 +120,7 @@ class DeliveryTests(TestCase):
         self.assertIsNotNone(response.data['delivery']['stock_deducted_at'])
         self.assertFalse(self.transition(delivery_id, DeliveryStatus.HANDED_OVER, expected_status='assigned').data['changed'])
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('8.499999'))
+        self.assertEqual(self.stock.quantity, Decimal('8.50'))
         self.assertEqual(self.transition(delivery_id, DeliveryStatus.IN_TRANSIT, expected_status='assigned').status_code, 409)
         response = self.client.patch(detail_api, {'courier': self.other_courier.pk}, format='json')
         self.assertEqual(response.status_code, 409, response.data)
@@ -228,12 +228,12 @@ class DeliveryTests(TestCase):
         payment = ChalanPayment.objects.get(chalan=self.chalan)
         entry = AccountTransaction.objects.get(chalan_payment=payment)
         self.assertEqual((entry.account, entry.direction, entry.amount, entry.balance_after),
-                         (account, 'inflow', Decimal('1740.0000'), Decimal('1790.0000')))
+                         (account, 'inflow', Decimal('1740.00'), Decimal('1790.00')))
         self.assertEqual(payment.reference, self.chalan.chalan_number)
-        self.assertContains(self.client.get(detail_page), 'BDT 1740.0000')
+        self.assertContains(self.client.get(detail_page), 'BDT 1740.00')
         self.assertEqual(self.transition(delivery_id, DeliveryStatus.RETURNED).status_code, 409)
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('8.499999'))
+        self.assertEqual(self.stock.quantity, Decimal('8.50'))
 
         self.role.permissions.add(*Permission.objects.filter(content_type__app_label='accounting',
             codename__in=['view_financialaccount', 'view_accounttransaction']))
@@ -246,7 +246,7 @@ class DeliveryTests(TestCase):
     def test_return_restores_dispatched_quantities_and_legacy_return_leaves_stock_alone(self):
         grant(self.role, 'view_chalan', 'view_delivery', 'add_delivery', 'change_delivery', 'change_chalan',
               'change_chalanitem', 'delete_chalan', 'delete_chalanitem')
-        ChalanItem.objects.create(chalan=self.chalan, line_number=2, product=self.product, unit=self.unit, quantity='0.499999')
+        ChalanItem.objects.create(chalan=self.chalan, line_number=2, product=self.product, unit=self.unit, quantity='0.50')
         PackingSlip.objects.create(chalan=self.chalan)
         delivery_id = self.assignment().data['delivery']['id']
         self.assertEqual(self.transition(delivery_id, DeliveryStatus.HANDED_OVER).status_code, 200)

@@ -29,7 +29,7 @@
             </select>
             {% else %}
             <input class="form-input" id="custom-{{ field.key }}" data-custom-value-input aria-describedby="custom-{{ field.key }}-error"
-                   {% if field.kind == 'number' %}type="number" step="any"{% elif field.kind == 'date' %}type="date"{% else %}type="text" maxlength="500"{% endif %}
+                   {% if field.kind == 'number' %}type="number" step="0.01"{% elif field.kind == 'date' %}type="date"{% else %}type="text" maxlength="500"{% endif %}
                    {% if field.required %} required{% endif %}>
             {% endif %}
             {% endif %}

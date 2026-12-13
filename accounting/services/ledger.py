@@ -16,7 +16,7 @@ from ..models import MAX_AMOUNT, ZERO, AccountTransaction, Income
 def accounts_with_balances(queryset):
     balances = AccountTransaction.objects.filter(account_id=OuterRef('pk')).values('balance_after')[:1]
     return queryset.annotate(balance=Coalesce(Subquery(balances), F('opening_balance'), output_field=DecimalField(
-        max_digits=15, decimal_places=4,
+        max_digits=13, decimal_places=2,
     )))
 
 

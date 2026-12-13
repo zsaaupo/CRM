@@ -382,8 +382,8 @@ class ReorderAlertSerializer(serializers.Serializer):
     sku = serializers.CharField()
     warehouse_name = serializers.CharField()
     unit_code = serializers.CharField()
-    quantity = serializers.DecimalField(source='on_hand', max_digits=18, decimal_places=6)
-    reorder_level = serializers.DecimalField(max_digits=18, decimal_places=6)
+    quantity = serializers.DecimalField(source='on_hand', max_digits=14, decimal_places=2)
+    reorder_level = serializers.DecimalField(max_digits=14, decimal_places=2)
     detail_url = serializers.SerializerMethodField()
 
     def get_detail_url(self, row):

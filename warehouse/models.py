@@ -1,5 +1,5 @@
 import uuid
-from decimal import Decimal, localcontext
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -26,7 +26,7 @@ class WareHouse(TimeStampedModel):
 class Stock(TimeStampedModel):
     warehouse = models.ForeignKey(WareHouse, on_delete=models.PROTECT, related_name='stocks')
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='stocks')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, default=Decimal('0'),
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'),
                                    validators=[MinValueValidator(Decimal('0'))])
 
     class Meta:
@@ -75,8 +75,8 @@ class StockAdjustmentItem(TimeStampedModel):
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='stock_adjustment_items')
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='stock_adjustment_items')
     operation = models.CharField(max_length=8, choices=Operation.choices)
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['line_number', 'pk']
@@ -150,9 +150,9 @@ class StockCountItem(models.Model):
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT)
     unit_code = models.CharField(max_length=20)
     currency_code = models.CharField(max_length=3)
-    expected_qty = models.DecimalField(max_digits=18, decimal_places=6)
-    counted_qty = models.DecimalField(max_digits=18, decimal_places=6, null=True)
-    unit_cost = models.DecimalField(max_digits=18, decimal_places=4)
+    expected_qty = models.DecimalField(max_digits=14, decimal_places=2)
+    counted_qty = models.DecimalField(max_digits=14, decimal_places=2, null=True)
+    unit_cost = models.DecimalField(max_digits=16, decimal_places=2)
     source_stock_id = models.PositiveBigIntegerField()
     source_stock_updated_at = models.DateTimeField()
     source_stock_event_id = models.PositiveBigIntegerField(null=True)
@@ -176,7 +176,7 @@ class StockCountItem(models.Model):
         if self.counted_qty is not None:
             with localcontext() as context:
                 context.prec = 50
-                return self.variance_qty * self.unit_cost
+                return (self.variance_qty * self.unit_cost).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
 class WarehouseTransfer(TimeStampedModel):
@@ -210,8 +210,8 @@ class WarehouseTransferItem(TimeStampedModel):
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='warehouse_transfer_items')
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='warehouse_transfer_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['line_number', 'pk']

@@ -26,7 +26,7 @@ from ..scope import all_warehouse_access, check_warehouse, is_lock_or_deadlock, 
 from .stock import decrement_stock_if_available, verify_stored_stock_quantity
 
 
-MAX_STOCK_QUANTITY = Decimal('999999999999.999999')
+MAX_STOCK_QUANTITY = Decimal('999999999999.99')
 TRANSFER_CSV_HEADERS = ('sku', 'quantity')
 
 
@@ -146,8 +146,8 @@ def stock_chart_summary(scope, requested_warehouse):
             sale_total += Decimal(row['sale_value'] or 0) * rate
             cost_total += Decimal(row['cost_value'] or 0) * rate
 
-    total_price = sale_total.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
-    total_cost = cost_total.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
+    total_price = sale_total.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    total_cost = cost_total.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     total_profit = total_price - total_cost
 
     return {
@@ -157,7 +157,7 @@ def stock_chart_summary(scope, requested_warehouse):
         'total_items': stock_summary['total_items'],
         'total_quantity': format(
             (stock_summary['total_quantity'] or Decimal('0')).quantize(
-                Decimal('0.000001'), rounding=ROUND_HALF_UP,
+                Decimal('0.01'), rounding=ROUND_HALF_UP,
             ),
             'f',
         ),

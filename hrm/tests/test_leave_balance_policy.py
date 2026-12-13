@@ -161,7 +161,7 @@ class LeaveBalancePolicyTests(TestCase):
         self.assertEqual(Decimal(summary['late_penalty_days']), Decimal('2'))
         self.assertEqual(Decimal(summary['early_penalty_days']), Decimal('0.50'))
         self.assertEqual(Decimal(summary['unpaid_days']), Decimal('2.50'))
-        self.assertEqual(preview['payslips'][0]['total_deductions'], '3750.0000')
+        self.assertEqual(preview['payslips'][0]['total_deductions'], '3750.00')
         token = preview['preview_token']
         run, created = save_payroll(month, 'BDT', token, self.reviewer)
         self.assertTrue(created)

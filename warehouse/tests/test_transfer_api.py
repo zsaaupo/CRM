@@ -28,7 +28,7 @@ class WarehouseTransferAPITests(TestCase):
         self.record = WarehouseTransfer.objects.create(source_warehouse=self.source, destination_warehouse=self.destination,
             create_by='original', modified_by='original')
         self.item = WarehouseTransferItem.objects.create(transfer=self.record, line_number=1, product=self.product,
-            unit=self.product.unit, quantity='2.500000', create_by='original', modified_by='original')
+            unit=self.product.unit, quantity='2.50', create_by='original', modified_by='original')
         self.client = APIClient(enforce_csrf_checks=True)
         self.login(self.actor)
         self.list_url = reverse('warehouse:transfer-list')
@@ -43,7 +43,7 @@ class WarehouseTransferAPITests(TestCase):
         self.client.credentials(HTTP_X_CSRFTOKEN=token)
 
     def line(self, **changes):
-        return {'line_number': 1, 'product': self.product.pk, 'unit': self.product.unit_id, 'quantity': '3.000000', **changes}
+        return {'line_number': 1, 'product': self.product.pk, 'unit': self.product.unit_id, 'quantity': '3.00', **changes}
 
     def payload(self, **changes):
         item = self.line(**{key: changes.pop(key) for key in ['product', 'quantity'] if key in changes})
@@ -66,8 +66,8 @@ class WarehouseTransferAPITests(TestCase):
         unit = UnitOfMeasure.objects.create(name='Box', code='TRANSFER-BOX')
         other = Product.objects.create(name='Box item', sku='001,BOX', unit=unit, currency_id='BDT')
         Stock.objects.create(warehouse=self.source, product=other, quantity=2)
-        response = self.import_csv(b'\xef\xbb\xbf Quantity , SKU \r\n2.500001,TRANSFER-API\r\n'
-                                   b'\r\n1,"001,BOX"\r\n0.499999,TRANSFER-API\r\n',
+        response = self.import_csv(b'\xef\xbb\xbf Quantity , SKU \r\n2.51,TRANSFER-API\r\n'
+                                   b'\r\n1,"001,BOX"\r\n0.49,TRANSFER-API\r\n',
                                    transfer_date='2026-11-20', notes='Branch replenishment', is_completed=True)
         self.assertEqual(response.status_code, 201, response.data)
         draft = response.data['warehouse_transfer']
@@ -78,9 +78,9 @@ class WarehouseTransferAPITests(TestCase):
         self.assertEqual([
             (line['line_number'], line['product'], line['unit'], line['quantity']) for line in draft['items']
         ], [
-            (1, self.product.pk, self.product.unit_id, '2.500001'),
-            (2, other.pk, unit.pk, '1.000000'),
-            (3, self.product.pk, self.product.unit_id, '0.499999'),
+            (1, self.product.pk, self.product.unit_id, '2.51'),
+            (2, other.pk, unit.pk, '1.00'),
+            (3, self.product.pk, self.product.unit_id, '0.49'),
         ])
         self.assertEqual(self.balances(), {self.source.pk: Decimal('10')})
         self.assertFalse(Stock.objects.filter(warehouse=self.destination).exists())
@@ -177,9 +177,9 @@ class WarehouseTransferAPITests(TestCase):
         self.assertTrue(created['transfer_number'].startswith('WT-'))
         self.assertFalse(created['is_completed'])
         self.assertEqual(created['create_by'], self.actor.username)
-        response = self.client.patch(self.update_url, {'items': [self.line(id=self.item.pk, quantity='4.125000')], 'notes': 'Updated', 'is_completed': True}, format='json')
+        response = self.client.patch(self.update_url, {'items': [self.line(id=self.item.pk, quantity='4.13')], 'notes': 'Updated', 'is_completed': True}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['items'][0]['quantity'], '4.125000')
+        self.assertEqual(response.data['items'][0]['quantity'], '4.13')
         self.assertFalse(response.data['is_completed'])
         self.assertEqual(response.data['create_by'], 'original')
         self.assertEqual(response.data['modified_by'], self.actor.username)
@@ -237,7 +237,7 @@ class WarehouseTransferAPITests(TestCase):
         self.record.refresh_from_db(); self.assertFalse(self.record.is_completed)
 
     def test_overflow_and_late_failure_roll_back_both_balances_and_flag(self):
-        destination = Stock.objects.create(warehouse=self.destination, product=self.product, quantity='999999999999.000000')
+        destination = Stock.objects.create(warehouse=self.destination, product=self.product, quantity='999999999999.00')
         before = self.balances()
         self.assertEqual(self.complete().status_code, 400)
         self.assertEqual(self.balances(), before)

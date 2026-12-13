@@ -1,19 +1,23 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 
+MONEY_PRECISION = Decimal('0.01')
+
+
 def calculate_order_totals(order, *, items=None):
     """Sum rounded line amounts and add shipping to the grand total."""
     if items is None:
         items = order.items.all() if order.pk else ()
     with localcontext() as context:
         context.prec = 50
-        subtotal = tax = Decimal('0.0000')
+        subtotal = tax = Decimal('0.00')
         for item in items:
             net, item_tax, _ = item.calculate_amounts()
             subtotal += net
             tax += item_tax
         tax += order.shipping_vat
-        return subtotal, tax, subtotal + tax + order.shipping_net
+        grand_total = (subtotal + tax + order.shipping_net).quantize(MONEY_PRECISION, rounding=ROUND_HALF_UP)
+        return subtotal, tax, grand_total
 
 
 def calculate_line_amounts(line, *, precision=None):

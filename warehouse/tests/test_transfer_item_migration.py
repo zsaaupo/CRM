@@ -31,7 +31,7 @@ class TransferItemMigrationTests(TransactionTestCase):
         destination = Warehouse.objects.create(name='Destination', address='Dhaka', phone='2')
         apps.get_model('warehouse', 'Stock').objects.create(warehouse_id=source.pk, product_id=product.pk, quantity='8.750000')
         record = apps.get_model('warehouse', 'WarehouseTransfer').objects.create(source_warehouse_id=source.pk,
-            destination_warehouse_id=destination.pk, product_id=product.pk, quantity='1.250001',
+            destination_warehouse_id=destination.pk, product_id=product.pk, quantity='1.25',
             is_completed=True, notes='History', create_by='creator', modified_by='completer')
         return record, unit
 
@@ -44,7 +44,7 @@ class TransferItemMigrationTests(TransactionTestCase):
         self.assertEqual(record.transfer_number, old.transfer_number)
         self.assertEqual(item.product_id, old.product_id)
         self.assertEqual(item.unit_id, unit.pk)
-        self.assertEqual(item.quantity, Decimal('1.250001'))
+        self.assertEqual(item.quantity, Decimal('1.25'))
         self.assertEqual(item.line_number, 1)
         for field in ['created_at', 'updated_at', 'create_by', 'modified_by']:
             self.assertEqual(getattr(item, field), getattr(old, field))

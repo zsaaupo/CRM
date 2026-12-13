@@ -52,7 +52,7 @@
                     </select>
                     <p class="form-error" data-line-error="operation" hidden></p>
                 </div>
-                {% include 'sale/includes/line_field.html' with name='quantity' label='Quantity' minimum='0.000001' maximum='999999999999.999999' step='0.000001' only %}
+                {% include 'sale/includes/line_field.html' with name='quantity' label='Quantity' minimum='0.01' maximum='999999999999.99' step='0.01' only %}
                 <div><label class="form-label" data-line-label="unit">Unit</label><input class="form-input" data-line-unit-label readonly></div>
             </div>
         </fieldset>

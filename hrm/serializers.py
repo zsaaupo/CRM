@@ -520,7 +520,7 @@ class AttendanceCSVImportSerializer(serializers.Serializer):
 
 class PayrollAdjustmentSerializer(CatalogSerializer):
     currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
-    amount = serializers.DecimalField(max_digits=18, decimal_places=4, required=False, allow_null=True)
+    amount = serializers.DecimalField(max_digits=16, decimal_places=2, required=False, allow_null=True)
     employee_name = serializers.CharField(source='employee.full_name', read_only=True)
     component_name = serializers.CharField(source='component.name', read_only=True)
     source_name = serializers.CharField(source='get_source_display', read_only=True)

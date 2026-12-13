@@ -65,7 +65,7 @@ class ProductDetailPageTests(TestCase):
         expected = {'name': 'Blue keyboard', 'product_type_name': 'Physical goods',
                     'status_name': 'Draft', 'category_name': 'Accessories', 'brand_name': 'Sample brand',
                     'unit_name': 'Pieces', 'unit_code': 'PCS', 'variant_of_name': 'Base keyboard',
-                    'variant_of_sku': 'BASE', 'is_returnable': False, 'minimum_sale_price': '0.0000',
+                    'variant_of_sku': 'BASE', 'is_returnable': False, 'minimum_sale_price': '0.00',
                     'Whole_sale_price': None, 'attributes': {'color': 'blue'}}
         # The product type label is administrator-editable; check against its current value.
         expected['product_type_name'] = self.product.product_type.name

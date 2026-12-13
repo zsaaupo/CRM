@@ -390,8 +390,8 @@ class StockCountSerializer(serializers.ModelSerializer):
 
 class InlineCountSerializer(serializers.Serializer):
     sku = serializers.CharField(max_length=64)
-    counted_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=0)
-    expected_qty = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=0, required=False)
+    counted_qty = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0)
+    expected_qty = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0, required=False)
 
 
 class StockCountFinalizeSerializer(serializers.Serializer):

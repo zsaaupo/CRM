@@ -75,7 +75,7 @@ class ReturnCompleteSerializer(serializers.Serializer):
 
 class ReorderLevelSerializer(serializers.Serializer):
     reorder_level = serializers.DecimalField(
-        max_digits=18, decimal_places=6, min_value=Decimal('0'), allow_null=True,
+        max_digits=14, decimal_places=2, min_value=Decimal('0'), allow_null=True,
     )
 
 

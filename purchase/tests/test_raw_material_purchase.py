@@ -66,7 +66,7 @@ class RawMaterialPurchaseTests(TestCase):
             ('4', '0', '0'),
             ('4.1', '0.1', '1'),
             ('10', '6', '6'),
-            ('45.708333', '41.708333', '42'),
+            ('45.71', '41.71', '42'),
         ]:
             with self.subTest(required=required):
                 self.bom.components.update(qty_per_base_output=Decimal(required))

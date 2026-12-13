@@ -17,13 +17,13 @@ function element(tag = 'div') {
 
 const option = {value: 42, label: 'SO-42', warehouse: 'Main', order_date: '2026-11-01'};
 const lines = [
-    {id: 12, line_number: 1, product_name: 'Rice <5kg>', product_sku: 'RICE', unit_code: 'PCS', sold_quantity: '3.000000',
-        returned_quantity: '1.000000', remaining_quantity: '2.000000', returnable: true},
-    {id: 13, line_number: 2, product_name: 'Other', product_sku: 'OTHER', unit_code: 'PCS', sold_quantity: '1.000000',
-        returned_quantity: '0.000000', remaining_quantity: '1.000000', returnable: false},
+    {id: 12, line_number: 1, product_name: 'Rice <5kg>', product_sku: 'RICE', unit_code: 'PCS', sold_quantity: '3.00',
+        returned_quantity: '1.00', remaining_quantity: '2.00', returnable: true},
+    {id: 13, line_number: 2, product_name: 'Other', product_sku: 'OTHER', unit_code: 'PCS', sold_quantity: '1.00',
+        returned_quantity: '0.00', remaining_quantity: '1.00', returnable: false},
 ];
 const original = {id: 8, sales_order: 42, return_date: '2026-11-02', notes: 'Draft notes', is_completed: false,
-    items: [{sales_order_item: 12, quantity: '1.250000'}]};
+    items: [{sales_order_item: 12, quantity: '1.25'}]};
 const selectorKey = selector => selector.match(/^\[data-return-(.+)\]$/)?.[1];
 const submit = form => form.listeners.submit({preventDefault() {}});
 
@@ -77,21 +77,21 @@ assert.equal(draft.parts.submit.disabled, true);
 assert.equal(draft.parts.retry.hidden, false);
 await draft.parts.retry.listeners.click();
 assert.equal(draft.fields.sales_order.value, '42');
-assert.equal(draft.quantity(0).max, '2.000000');
+assert.equal(draft.quantity(0).max, '2.00');
 assert.equal(draft.quantity(1).disabled, true);
 assert.equal(draft.parts.warehouse.textContent, 'Restocking warehouse: Main');
 await submit(draft.form);
 assert.equal(draft.requests.length, 0);
-draft.quantity(0).value = '0.125001';
+draft.quantity(0).value = '0.13';
 await submit(draft.form);
 assert.equal(draft.requests[0].token, 'csrf');
 assert.equal(draft.requests[0].data.sales_order, '42');
-assert.equal(draft.requests[0].data.items[0].quantity, '0.125001');
+assert.equal(draft.requests[0].data.items[0].quantity, '0.13');
 assert.deepEqual(draft.redirects, ['/sale/sales-returns/']);
 
 const editor = await setup({editing: true, stale: true});
 assert.equal(editor.fields.sales_order.disabled, true);
-assert.equal(editor.quantity(0).value, '1.250000');
+assert.equal(editor.quantity(0).value, '1.25');
 await submit(editor.form);
 assert.equal(editor.requests[0].data.sales_order, undefined);
 assert.equal(editor.parts.submit.disabled, true);
@@ -101,12 +101,12 @@ assert.deepEqual(editor.redirects, []);
 const purchaseDraft = await setup({purchase: true});
 assert.equal(purchaseDraft.fields.purchase_order.value, '42');
 assert.equal(purchaseDraft.parts.warehouse.textContent, 'Receiving warehouse: Main');
-assert.equal(purchaseDraft.parts.rows.children[0].children[3].textContent, '3.000000');
-purchaseDraft.quantity(0).value = '0.125001';
+assert.equal(purchaseDraft.parts.rows.children[0].children[3].textContent, '3.00');
+purchaseDraft.quantity(0).value = '0.13';
 await submit(purchaseDraft.form);
 assert.equal(purchaseDraft.requests[0].data.purchase_order, '42');
 assert.equal(purchaseDraft.requests[0].data.items[0].purchase_order_item, 12);
-assert.equal(purchaseDraft.requests[0].data.items[0].quantity, '0.125001');
+assert.equal(purchaseDraft.requests[0].data.items[0].quantity, '0.13');
 assert.deepEqual(purchaseDraft.redirects, ['/purchase/purchase-returns/']);
 
 for (const [type, resultKey, completeUrl] of [

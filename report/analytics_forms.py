@@ -34,7 +34,7 @@ class ReportFilters(forms.Form):
     q = forms.CharField(label='Search', max_length=160, required=False)
     interval = forms.ChoiceField(choices=[('day', 'Daily'), ('month', 'Monthly')])
     metric = forms.ChoiceField(label='Rank by', choices=[('value', 'Net sales value'), ('quantity', 'Net units sold')])
-    threshold = forms.DecimalField(label='Quantity threshold', min_value=0, max_digits=18, decimal_places=6, required=False)
+    threshold = forms.DecimalField(label='Quantity threshold', min_value=0, max_digits=14, decimal_places=2, required=False)
 
     def __init__(self, *args, fields, access, **kwargs):
         super().__init__(*args, **kwargs)

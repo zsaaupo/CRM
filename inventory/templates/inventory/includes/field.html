@@ -15,7 +15,7 @@
     {% endif %}
     {% else %}
     {% if code_purpose %}<div class="flex items-center gap-2">{% endif %}
-    <input id="{{ field_id }}" name="{{ name }}" type="{{ field_type|default:'text' }}" class="form-input" aria-describedby="{{ field_id }}_hint {{ field_id }}_error"{% if nullable_field %} data-nullable-field="true"{% endif %}{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if field_type == 'file' %} accept="image/*"{% else %} value="{{ value }}"{% endif %}{% if field_type == 'number' %} min="{{ minimum|default:'0' }}" step="{{ step|default:'0.0001' }}"{% if maximum %} max="{{ maximum }}"{% endif %}{% elif step %} step="{{ step }}"{% endif %}{% if locked %} disabled{% endif %}>
+    <input id="{{ field_id }}" name="{{ name }}" type="{{ field_type|default:'text' }}" class="form-input" aria-describedby="{{ field_id }}_hint {{ field_id }}_error"{% if nullable_field %} data-nullable-field="true"{% endif %}{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if field_type == 'file' %} accept="image/*"{% else %} value="{{ value }}"{% endif %}{% if field_type == 'number' %} min="{{ minimum|default:'0' }}" step="{{ step|default:'0.01' }}"{% if maximum %} max="{{ maximum }}"{% endif %}{% elif step %} step="{{ step }}"{% endif %}{% if locked %} disabled{% endif %}>
     {% if code_purpose %}
         <button type="button" class="secondary-button" data-generate-code="{{ code_purpose }}" data-generator-url="{% url 'common:generate-code' %}" aria-controls="{{ field_id }}" aria-label="Generate {{ label }}" disabled>Generate</button>
     </div>

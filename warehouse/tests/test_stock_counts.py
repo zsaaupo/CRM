@@ -41,7 +41,7 @@ class StockCountTests(TestCase):
     @classmethod
     def add_product(cls, sku, quantity, **fields):
         product = Product.objects.create(
-            name=f'Product {sku}', sku=sku, unit=cls.unit, cost_price=Decimal('2.5001'), currency_id='BDT',
+            name=f'Product {sku}', sku=sku, unit=cls.unit, cost_price=Decimal('2.51'), currency_id='BDT',
             **{'status_id': 'active', **fields},
         )
         Stock.objects.create(warehouse=cls.main, product=product, quantity=quantity)
@@ -87,7 +87,7 @@ class StockCountTests(TestCase):
             'items': [{'sku': '00120', 'counted_qty': 12}, {'sku': 'ZERO', 'counted_qty': 0}],
         }, format='json')
         self.assertEqual(result.status_code, 200, result.data)
-        self.assertEqual(self.report(count_id).data['items'][0]['variance_value'], '5.0002')
+        self.assertEqual(self.report(count_id).data['items'][0]['variance_value'], '5.02')
         self.assertTrue(self.report(count_id).data['items'][0]['stock_moved'])
 
     def test_csv_reorders_rows_and_keeps_zero_as_a_count(self):
@@ -112,14 +112,14 @@ class StockCountTests(TestCase):
         self.assertEqual(result.status_code, 200, result.data)
         report = self.report(count_id).data
         self.assertEqual(report['summary']['quantities'][0], {
-            'unit': self.unit.code, 'expected': '12', 'counted': '12',
-            'overage': '2', 'shortage': '2', 'variance': '0',
+            'unit': self.unit.code, 'expected': '12.00', 'counted': '12.00',
+            'overage': '2.00', 'shortage': '2.00', 'variance': '0.00',
         })
-        self.assertEqual(report['summary']['values'], [{'currency': 'BDT', 'variance': '0'}])
-        self.assertEqual(report['items'][1]['counted_qty'], '0')
+        self.assertEqual(report['summary']['values'], [{'currency': 'BDT', 'variance': '0.00'}])
+        self.assertEqual(report['items'][1]['counted_qty'], '0.00')
         self.assertFalse(StockAdjustment.objects.exists())
         self.assertFalse(self.finalize(count_id).data['finalized_now'])
-        self.assertEqual(self.report(count_id).data['items'][0]['counted_qty'], '12')
+        self.assertEqual(self.report(count_id).data['items'][0]['counted_qty'], '12.00')
         self.assertTrue(AuditLog.objects.filter(resource='warehouse.stockcount', action='finalized',
                                                object_id=str(count_id)).exists())
 
@@ -326,7 +326,7 @@ class StockCountTests(TestCase):
         self.assertContains(review, 'data-stock-count-review')
         self.assertContains(review, 'Product 00120')
         self.assertContains(review, 'Product OIL')
-        self.assertContains(review, '2.5001')
+        self.assertContains(review, '2.51')
         self.assertContains(review, 'value="create"')
         self.assertContains(review, 'value="cancel"')
         count.refresh_from_db()

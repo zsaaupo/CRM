@@ -47,7 +47,7 @@ function line() {
 }
 
 async function setup({ completed = false, failPage = false, conflict = false, edit = true, restricted = false,
-    minimumPrice = '8.0000', quotation = false, csvImport = false } = {}) {
+    minimumPrice = '8.00', quotation = false, csvImport = false } = {}) {
     const form = new Element('form');
     const fields = Object.fromEntries(['customer', 'warehouse', 'customer_reference', 'order_date', 'expected_delivery_date', 'currency',
         'billing_address', 'shipping_address', 'exchange_rate', 'status', 'shipping_cost', 'notes', 'payment_account',
@@ -90,9 +90,9 @@ async function setup({ completed = false, failPage = false, conflict = false, ed
     const record = { id: 7, is_completed: completed, customer: 44, customer_name: 'Historical customer', warehouse: restricted ? 1 : 2,
         payment_account: restricted ? 30 : 31,
         warehouse_name: 'Inactive branch', customer_reference: 'REF', order_date: '2026-11-15', expected_delivery_date: null,
-        currency: 'USD', exchange_rate: '121.50000000', status: 'review', shipping_cost: '3.0000', notes: 'Agreed terms' };
+        currency: 'USD', exchange_rate: '121.50000000', status: 'review', shipping_cost: '3.00', notes: 'Agreed terms' };
     const items = Array.from({ length: 26 }, (_, index) => ({ id: index + 101, line_number: index + 1, product: 5, unit: 9,
-        unit_code: 'PCS', quantity: '2.500000', unit_price: '11.2500', discount_amount: '0.0000', tax_rate: '5.0000', description: 'Agreed item' }));
+        unit_code: 'PCS', quantity: '2.50', unit_price: '11.25', discount_amount: '0.00', tax_rate: '5.00', description: 'Agreed item' }));
     if (quotation) Object.assign(record, {is_locked: completed, valid_until: '2026-12-15', terms: 'Quoted terms', items});
     const calls = []; const saved = []; const redirects = [];
     const context = vm.createContext({
@@ -141,7 +141,7 @@ const editor = await setup();
 assert.equal(editor.parts.submit.disabled, false, editor.parts.status.textContent);
 assert.equal(editor.fields.status.value, 'review');
 assert.equal(editor.parts.lines.children.length, 26);
-assert.equal(editor.parts.lines.children[0].querySelector('[data-line-minimum-sale-price]').value, '8.0000 BDT');
+assert.equal(editor.parts.lines.children[0].querySelector('[data-line-minimum-sale-price]').value, '8.00 BDT');
 assert.equal(editor.fields.exchange_rate.value, '121.50000000');
 assert.equal(editor.fields.payment_account.value, '31');
 assert.equal(editor.fields.warehouse.children.at(-1).textContent, 'Inactive branch (existing warehouse)');
@@ -151,7 +151,7 @@ assert.equal(editor.saved[0].method, 'PATCH');
 assert.equal(editor.saved[0].data.status, 'draft');
 assert.equal(editor.saved[0].data.items.length, 26);
 assert.equal(editor.saved[0].data.items[0].id, 101);
-assert.equal(editor.saved[0].data.items[0].unit_price, '11.2500');
+assert.equal(editor.saved[0].data.items[0].unit_price, '11.25');
 assert.deepEqual(editor.redirects, ['/sales/']);
 const locked = await setup({completed: true});
 assert.equal(locked.parts.submit.disabled, true);
@@ -212,15 +212,15 @@ const priceLine = priceCreator.parts.lines.children[0];
 assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, 'Select a product');
 const productField = priceLine.querySelector('[data-line-field="product"]');
 productField.value = '5'; productField.listeners.change();
-assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, '8.0000 BDT');
+assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, '8.00 BDT');
 priceCreator.fields.currency.value = 'USD'; priceCreator.fields.currency.listeners.change();
-assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, '8.0000 BDT');
+assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, '8.00 BDT');
 productField.value = ''; productField.listeners.change();
 assert.equal(priceLine.querySelector('[data-line-minimum-sale-price]').value, 'Select a product');
 const noMinimum = await setup({minimumPrice: null});
 assert.equal(noMinimum.parts.lines.children[0].querySelector('[data-line-minimum-sale-price]').value, 'Not set');
-const zeroMinimum = await setup({minimumPrice: '0.0000'});
-assert.equal(zeroMinimum.parts.lines.children[0].querySelector('[data-line-minimum-sale-price]').value, '0.0000 BDT');
+const zeroMinimum = await setup({minimumPrice: '0.00'});
+assert.equal(zeroMinimum.parts.lines.children[0].querySelector('[data-line-minimum-sale-price]').value, '0.00 BDT');
 console.log('Minimum sale price displays on existing lines and product changes, with currency and zero/null handling.');
 
 const quotationEditor = await setup({quotation: true});

@@ -1289,7 +1289,7 @@ class PayrollRunTransitionAPIView(PayrollActionAPIView):
 
 class SalaryPaymentInputSerializer(serializers.Serializer):
     payslip = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-    amount = serializers.DecimalField(min_value=Decimal('0.0001'), max_digits=18, decimal_places=4)
+    amount = serializers.DecimalField(min_value=Decimal('0.01'), max_digits=16, decimal_places=2)
     method = serializers.ChoiceField(choices=SalaryPayment.Method.choices)
     request_key = serializers.UUIDField()
 

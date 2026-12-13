@@ -45,13 +45,13 @@ class ReportTests(TestCase):
         self.chalan = Chalan.objects.create(customer=self.party, warehouse=self.source,
             shipping_address='Saved Chalan shipping address', notes='Internal Chalan notes', shipping_cost=2)
         ChalanItem.objects.create(chalan=self.chalan, line_number=1, product=self.product, unit=unit,
-            quantity='1.500001', unit_price=10, discount_amount='0.5000', tax_rate=15, description='Packing instruction')
+            quantity='1.51', unit_price=10, discount_amount='0.50', tax_rate=15, description='Packing instruction')
         self.packing_slip = PackingSlip.objects.create(chalan=self.chalan)
         for model, parent in [(PurchaseOrderItem, {'purchase_order': self.purchase}), (SalesOrderItem, {'sales_order': self.sale}),
                               (SalesQuotationItem, {'quotation': self.quotation})]:
             model.objects.create(**parent, line_number=1, product=self.product, unit=unit, quantity='1.5', unit_price=10,
                 discount_amount='0.5', tax_rate=15, description='Order description snapshot')
-        WarehouseTransferItem.objects.create(transfer=self.transfer, line_number=1, product=self.product, unit=unit, quantity='1.500001')
+        WarehouseTransferItem.objects.create(transfer=self.transfer, line_number=1, product=self.product, unit=unit, quantity='1.51')
         self.quotation.refresh_from_db()
         self.quotation.issued_document = document_context('quotation', self.quotation)
         self.quotation.save(update_fields=['issued_document'])
@@ -88,11 +88,11 @@ class ReportTests(TestCase):
                 text = '\n'.join(page.extract_text() for page in reader.pages)
                 self.assertIn('REPORT-ITEM', text)
                 self.assertIn(REPORTS[kind].title, text)
-                self.assertIn('1.500001' if kind in ('transfer', 'packing-slip') else '1.5', text)
+                self.assertIn('1.51' if kind in ('transfer', 'packing-slip') else '1.5', text)
                 if kind != 'transfer':
                     priced = self.chalan if kind == 'packing-slip' else self.records[kind]
                     self.assertIn(money(priced.grand_total), text)
-                    self.assertIn('10.0000', text); self.assertNotIn('9,999.0000', text)
+                    self.assertIn('10.00', text); self.assertNotIn('9,999.00', text)
                 self.records[kind].refresh_from_db()
                 record = self.records[kind]
                 self.assertEqual(before[kind], (getattr(record, REPORTS[kind].completed_field), record.updated_at))
@@ -100,16 +100,16 @@ class ReportTests(TestCase):
 
     @override_settings(REPORT_COMPANY={'name': 'Example company'})
     def test_packing_slip_reprints_use_current_chalan_and_respect_warehouse_scope(self):
-        ChalanItem.objects.filter(chalan=self.chalan).update(quantity='7.510001')
+        ChalanItem.objects.filter(chalan=self.chalan).update(quantity='7.51')
         self.chalan.shipping_address = 'Updated delivery address'
         self.chalan.save(update_fields=['shipping_address'])
         _, reader, _ = self.pdf('packing-slip')
         text = '\n'.join(page.extract_text() for page in reader.pages)
         for value in (self.packing_slip.slip_number, self.chalan.chalan_number, 'Updated delivery address',
-                      '7.510001', 'Packing instruction', 'Packed by', 'Checked by', 'Unit price', '15%',
-                      '10.0000', '0.5000', '11.1900', '85.7900', 'BDT 74.6000', 'BDT 2.0000', 'BDT 87.7900'):
+                      '7.51', 'Packing instruction', 'Packed by', 'Checked by', 'Unit price', '15.00%',
+                      '10.00', '0.50', '11.19', '85.79', 'BDT 74.60', 'BDT 2.00', 'BDT 87.79'):
             self.assertIn(value, ' '.join(text.split()))
-        for value in ('Internal Chalan notes', '9,999.0000'):
+        for value in ('Internal Chalan notes', '9,999.00'):
             self.assertNotIn(value, text)
         self.access.all_warehouses = False
         self.access.warehouse = self.destination

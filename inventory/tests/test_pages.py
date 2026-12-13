@@ -163,7 +163,7 @@ class InventoryPageTests(TestCase):
             'currency': {'name': 'US dollar', 'code': 'USD', 'exchange_rate': '120', 'is_active': True},
             'product': {'name': 'Sample product', 'sku': 'PAGE-001', 'currency': 'BDT',
                         'unit': self.unit.pk, 'product_type': 'goods', 'status': 'draft',
-                        'sale_price': '10.0000', 'attributes': '{"color":"blue"}', 'is_returnable': 'false'},
+                        'sale_price': '10.00', 'attributes': '{"color":"blue"}', 'is_returnable': 'false'},
         }
         for resource in RESOURCES:
             with self.subTest(resource=resource.key):

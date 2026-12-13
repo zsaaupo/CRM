@@ -37,7 +37,7 @@ function renderCompletionInputs(container, lines) {
         input.type = "number";
         input.className = "form-input";
         input.min = "0";
-        input.step = "0.000001";
+        input.step = "0.01";
         input.required = true;
         input.value = line.planned_qty;
         input.dataset.lineId = String(line.id);

@@ -48,7 +48,7 @@ class SalesAPITests(TestCase):
 
     def item_payload(self, **changes):
         return {'sales_order': self.order.pk, 'line_number': 2, 'product': self.product.pk, 'unit': self.unit.pk,
-                'quantity': '3.000000', 'unit_price': '10.0000', 'discount_amount': '2.0000', 'tax_rate': '15', **changes}
+                'quantity': '3.00', 'unit_price': '10.00', 'discount_amount': '2.00', 'tax_rate': '15', **changes}
 
     def import_csv(self, contents, **changes):
         return self.client.post(reverse('sale:sales-order-import'), self.order_payload(
@@ -60,7 +60,7 @@ class SalesAPITests(TestCase):
         self.grant(SalesOrderItem, 'add')
         warehouse = WareHouse.objects.create(name='Sales branch')
         stock = Stock.objects.create(warehouse=warehouse, product=self.product, quantity=10)
-        self.product.sale_price, self.product.product_tax = Decimal('12.5000'), Decimal('10')
+        self.product.sale_price, self.product.product_tax = Decimal('12.50'), Decimal('10')
         self.product.save(update_fields=['sale_price', 'product_tax'])
         box = UnitOfMeasure.objects.create(name='Box', code='SALE-BOX')
         other = Product.objects.create(sku='001,BOX', name='Box', currency_id='BDT', unit=box, product_tax=18)
@@ -74,7 +74,7 @@ class SalesAPITests(TestCase):
         order = response.data['sales_order']
         self.assertEqual(order['status'], 'draft')
         self.assertFalse(order['is_completed'])
-        self.assertEqual(order['grand_total'], '41.3750')
+        self.assertEqual(order['grand_total'], '41.38')
         items = list(SalesOrderItem.objects.filter(sales_order_id=order['id']))
         self.assertEqual([item.line_number for item in items], [1, 2])
         self.assertEqual([item.product_id for item in items], [self.product.pk, other.pk])
@@ -118,7 +118,7 @@ class SalesAPITests(TestCase):
         self.assertIn('unit price in USD', response.data['errors']['file'][0])
         response = self.import_csv(b'sku,quantity,unit_price\nKEYBOARD,2,0\n', **order)
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data['sales_order']['grand_total'], '0.0000')
+        self.assertEqual(response.data['sales_order']['grand_total'], '0.00')
 
     def test_csv_import_page_template_options_and_warehouse_scope(self):
         self.grant(SalesOrder, 'view', 'add')
@@ -177,12 +177,12 @@ class SalesAPITests(TestCase):
                 self.assertEqual(data['modified_by'], self.user.username)
                 if model is SalesOrder:
                     self.assertNotEqual(data['order_number'], 'SPOOF')
-                    self.assertEqual(data['subtotal'], '0.0000')
+                    self.assertEqual(data['subtotal'], '0.00')
                     self.assertEqual(data['status'], 'draft')
                 else:
-                    self.assertEqual(data['net_amount'], '28.0000')
-                    self.assertEqual(data['tax_amount'], '4.2000')
-                    self.assertEqual(data['line_total'], '32.2000')
+                    self.assertEqual(data['net_amount'], '28.00')
+                    self.assertEqual(data['tax_amount'], '4.20')
+                    self.assertEqual(data['line_total'], '32.20')
                 detail = reverse(f'sale:{route}-detail', args=[data['id']])
                 update = reverse(f'sale:{route}-update', args=[data['id']])
                 self.assertEqual(self.client.get(detail).status_code, 403)
@@ -289,19 +289,19 @@ class SalesAPITests(TestCase):
         self.grant(SalesOrder, 'view', 'change')
         self.grant(SalesOrderItem, 'add', 'change', 'delete')
         detail = reverse('sale:sales-order-detail', args=[self.order.pk])
-        self.assertEqual(self.client.get(detail).data['grand_total'], '25.0000')
+        self.assertEqual(self.client.get(detail).data['grand_total'], '25.00')
         response = self.client.post(reverse('sale:sales-order-item-list'), self.item_payload(), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         item_id = response.data['sales_order_item']['id']
-        self.assertEqual(self.client.get(detail).data['grand_total'], '57.2000')
+        self.assertEqual(self.client.get(detail).data['grand_total'], '57.20')
         response = self.client.patch(reverse('sale:sales-order-item-update', args=[item_id]),
                                      {'quantity': '4', 'line_total': '999'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['line_total'], '43.7000')
+        self.assertEqual(response.data['line_total'], '43.70')
         response = self.client.patch(detail, {'grand_total': '999', 'subtotal': '999'}, format='json')
-        self.assertEqual(response.data['grand_total'], '68.7000')
+        self.assertEqual(response.data['grand_total'], '68.70')
         self.assertEqual(self.client.delete(reverse('sale:sales-order-item-detail', args=[item_id])).status_code, 204)
-        self.assertEqual(self.client.get(detail).data['grand_total'], '25.0000')
+        self.assertEqual(self.client.get(detail).data['grand_total'], '25.00')
         self.assertFalse(Stock.objects.exists())
 
     def test_protected_orders_and_missing_records(self):

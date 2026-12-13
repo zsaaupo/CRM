@@ -20,7 +20,6 @@ from warehouse.services import restock
 from ..models import MONEY_PRECISION, SalesOrder, SalesOrderItemComponent, SalesReturn, SalesReturnItem
 from ..permissions import RETURN_WRITE
 from .combos import sold_stock
-from .instruments import CENT
 from .rewards import reverse_rewards
 
 
@@ -237,7 +236,7 @@ def complete_return(user, pk):
             from tax_management.services.posting import post_return
 
             post_return(record, order, quantities, previous, user, date=record.return_date, source='sale',
-                        precision=CENT if hasattr(order, 'pos_ticket') else MONEY_PRECISION)
+                        precision=MONEY_PRECISION)
             restock(warehouse, stock_quantities, user, now)
             post_sales_return_refund(record, scope, user, date=timezone.localdate(now), amount=refund_amount)
             reverse_rewards(record, order, quantities, previous)

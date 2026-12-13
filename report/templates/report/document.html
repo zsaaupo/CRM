@@ -26,6 +26,7 @@
             {% if forloop.last and report.kind == 'packing-slip' %}</tbody><tbody class="packing-slip-end">{% endif %}
             <tr><td class="line-number">{{ row.number }}</td><td><strong>{{ row.name }}</strong><span class="sku">{{ row.sku }}</span></td><td class="numeric">{{ row.quantity }}{% if report.financial %}<span class="unit">{{ row.unit }}</span>{% endif %}</td>{% if report.financial %}<td class="numeric">{{ row.price }}</td><td class="numeric">{{ row.discount }}</td><td class="numeric">{{ row.tax }}<span class="unit">{{ row.tax_rate }}%</span></td><td class="numeric line-total">{{ row.total }}</td>{% else %}<td>{{ row.unit }}</td>{% endif %}</tr>
             {% for part in row.description_parts %}<tr class="description-row"><td></td><td colspan="{% if report.financial %}6{% else %}3{% endif %}">{{ part }}</td></tr>{% endfor %}
+            {% if row.rounding_adjustment %}<tr class="description-row"><td></td><td colspan="6">Rounding adjustment {{ row.rounding_adjustment }}</td></tr>{% endif %}
         {% empty %}<tr><td colspan="{% if report.financial %}7{% else %}4{% endif %}" class="empty">No product lines recorded.</td></tr>{% endfor %}
         {% if report.kind == 'packing-slip' %}
             <tr class="packing-slip-summary"><td colspan="7">

@@ -170,7 +170,7 @@ export function connectVariantEditor(form) {
                 } else {
                     field.type = "number";
                     field.inputMode = "decimal";
-                    field.step = "0.0001";
+                    field.step = "0.01";
                     field.placeholder = "0";
                     field.addEventListener("input", () => {
                         draft[name] = field.value;

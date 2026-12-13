@@ -14,7 +14,7 @@ export function connectComboEditor(form) {
     let options = [];
 
     const active = () => type.selectedOptions[0]?.dataset.usesComponents === "true";
-    const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     function refresh() {
         editor.hidden = !active();
@@ -69,9 +69,9 @@ export function connectComboEditor(form) {
         const quantity = document.createElement("input");
         quantity.className = "form-input";
         quantity.type = "number";
-        quantity.min = "0.000001";
-        quantity.max = "999999999999.999999";
-        quantity.step = "0.000001";
+        quantity.min = "0.01";
+        quantity.max = "999999999999.99";
+        quantity.step = "0.01";
         quantity.required = true;
         quantity.value = initialQuantity;
         quantity.setAttribute("aria-label", "Quantity of " + product.label + " in " + product.unit);

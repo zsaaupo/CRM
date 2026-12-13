@@ -8,7 +8,7 @@ from common.models import TimeStampedModel
 
 
 ZERO = Decimal('0')
-MONEY = Decimal('.0001')
+MONEY = Decimal('0.01')
 NONNEGATIVE = [MinValueValidator(ZERO)]
 
 
@@ -56,7 +56,7 @@ class TaxRule(TimeStampedModel):
                                 help_text='Leave blank for the shipping charge.')
     classification = models.CharField(max_length=16, choices=TaxClassification.choices)
     classification_code = models.CharField('HS or service code', max_length=40, blank=True)
-    rate = models.DecimalField(max_digits=7, decimal_places=4, validators=[*NONNEGATIVE, MaxValueValidator(100)])
+    rate = models.DecimalField(max_digits=5, decimal_places=2, validators=[*NONNEGATIVE, MaxValueValidator(100)])
     inclusive = models.BooleanField('price includes VAT', default=False)
     legal_reference = models.CharField(max_length=200)
     effective_from = models.DateField()
@@ -88,7 +88,7 @@ class TaxPeriod(TimeStampedModel):
     ends_on = models.DateField()
     due_on = models.DateField()
     return_form = models.CharField(max_length=5, choices=ReturnForm.choices)
-    opening_credit = models.DecimalField(max_digits=18, decimal_places=4, default=ZERO, validators=NONNEGATIVE)
+    opening_credit = models.DecimalField(max_digits=16, decimal_places=2, default=ZERO, validators=NONNEGATIVE)
     closed_at = models.DateTimeField(null=True, blank=True, editable=False)
     closing_totals = models.JSONField(default=dict, editable=False)
     filing_reference = models.CharField(max_length=120, blank=True, editable=False)
@@ -142,10 +142,10 @@ class TaxDocument(TimeStampedModel):
     supplier_invoice = models.CharField(max_length=100, blank=True)
     currency = models.CharField(max_length=12)
     exchange_rate = models.DecimalField(max_digits=20, decimal_places=8)
-    net_amount = models.DecimalField(max_digits=22, decimal_places=4)
-    tax_amount = models.DecimalField(max_digits=22, decimal_places=4)
-    total = models.DecimalField(max_digits=22, decimal_places=4)
-    base_tax = models.DecimalField(max_digits=22, decimal_places=4)
+    net_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    total = models.DecimalField(max_digits=20, decimal_places=2)
+    base_tax = models.DecimalField(max_digits=20, decimal_places=2)
     snapshot = models.JSONField()
 
     class Meta:
@@ -167,11 +167,11 @@ class SupplierInvoice(TimeStampedModel):
     number = models.CharField(max_length=100)
     invoice_date = models.DateField()
     record_on = models.DateField(null=True, blank=True, help_text='Use the invoice date by default. Enter an approved later date to record a late invoice in an open period.')
-    tax_amount = models.DecimalField(max_digits=18, decimal_places=4, validators=NONNEGATIVE)
-    total = models.DecimalField(max_digits=18, decimal_places=4, validators=NONNEGATIVE)
+    tax_amount = models.DecimalField(max_digits=16, decimal_places=2, validators=NONNEGATIVE)
+    total = models.DecimalField(max_digits=16, decimal_places=2, validators=NONNEGATIVE)
     evidence_reference = models.CharField(max_length=200)
-    vds = models.DecimalField(max_digits=15, decimal_places=4, default=ZERO, validators=NONNEGATIVE)
-    tds = models.DecimalField(max_digits=15, decimal_places=4, default=ZERO, validators=NONNEGATIVE)
+    vds = models.DecimalField(max_digits=13, decimal_places=2, default=ZERO, validators=NONNEGATIVE)
+    tds = models.DecimalField(max_digits=13, decimal_places=2, default=ZERO, validators=NONNEGATIVE)
     withholding_reference = models.CharField(max_length=200, blank=True)
 
     class Meta:
@@ -189,10 +189,10 @@ class PurchaseTaxReceipt(TimeStampedModel):
 class InputTaxCredit(TimeStampedModel):
     document = models.OneToOneField(TaxDocument, on_delete=models.PROTECT, related_name='credit')
     period = models.ForeignKey(TaxPeriod, on_delete=models.PROTECT, related_name='credits')
-    eligible = models.DecimalField(max_digits=22, decimal_places=4, validators=NONNEGATIVE)
-    claimed = models.DecimalField(max_digits=22, decimal_places=4, validators=NONNEGATIVE)
+    eligible = models.DecimalField(max_digits=20, decimal_places=2, validators=NONNEGATIVE)
+    claimed = models.DecimalField(max_digits=20, decimal_places=2, validators=NONNEGATIVE)
     evidence_reference = models.CharField(max_length=200)
-    creditable_base = models.DecimalField(max_digits=22, decimal_places=4, editable=False)
+    creditable_base = models.DecimalField(max_digits=20, decimal_places=2, editable=False)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(claimed__gte=0, eligible__gte=F('claimed')),
@@ -209,7 +209,7 @@ class TaxDeposit(TimeStampedModel):
     kind = models.CharField(max_length=3, choices=Kind.choices)
     paid_on = models.DateField()
     reference = models.CharField(max_length=120)
-    amount = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(MONEY)])
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(MONEY)])
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('period', 'kind', 'reference'), name='tax_deposit_reference_unique')]
@@ -227,7 +227,7 @@ class TaxAdjustment(TimeStampedModel):
 
     period = models.ForeignKey(TaxPeriod, on_delete=models.PROTECT, related_name='adjustments')
     direction = models.CharField(max_length=8, choices=Direction.choices)
-    amount = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(MONEY)])
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(MONEY)])
     reference = models.CharField(max_length=120)
     reason = models.TextField()
 
@@ -254,7 +254,7 @@ class TaxFilingAmendment(TimeStampedModel):
     period = models.ForeignKey(TaxPeriod, on_delete=models.PROTECT, related_name='filing_amendments')
     filed_on = models.DateField()
     filing_reference = models.CharField(max_length=120)
-    net_vat_payable = models.DecimalField(max_digits=18, decimal_places=4, validators=NONNEGATIVE)
+    net_vat_payable = models.DecimalField(max_digits=16, decimal_places=2, validators=NONNEGATIVE)
     reason = models.TextField()
 
     class Meta:

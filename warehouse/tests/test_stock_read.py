@@ -23,7 +23,7 @@ class StockReadTests(TestCase):
         self.branch = WareHouse.objects.create(name='Branch', address='Dhaka', phone='2')
         self.unit = UnitOfMeasure.objects.create(name='Kilograms', code='READ-KG')
         self.product = Product.objects.create(name='Rice', sku='READ-RICE', unit=self.unit, currency_id='BDT')
-        self.stock = Stock.objects.create(warehouse=self.warehouse, product=self.product, quantity='12.123456',
+        self.stock = Stock.objects.create(warehouse=self.warehouse, product=self.product, quantity='12.12',
                                           create_by='original', modified_by='original')
         self.client = APIClient()
         self.client.force_login(self.user)
@@ -82,17 +82,17 @@ class StockReadTests(TestCase):
         self.assertEqual(response.data['currency'], 'BDT')
         self.assertEqual(response.data['warehouse_label'], 'All branches')
         self.assertEqual(response.data['totals'], {
-            'stock_value_by_price': '1470.0000',
-            'stock_value_by_cost': '980.0000',
-            'estimated_profit': '490.0000',
+            'stock_value_by_price': '1470.00',
+            'stock_value_by_cost': '980.00',
+            'estimated_profit': '490.00',
         })
         self.assertEqual(response.data['total_items'], 3)
-        self.assertEqual(response.data['total_quantity'], '7.000000')
+        self.assertEqual(response.data['total_quantity'], '7.00')
         self.assertEqual(response.data['quantity_unit_count'], 1)
         self.assertEqual(response.data['missing_exchange_rate_currencies'], ['EUR'])
         selected = self.client.get(self.chart_api, {'warehouse': self.branch.pk})
         self.assertEqual(selected.data['warehouse']['id'], self.branch.pk)
-        self.assertEqual(selected.data['totals']['stock_value_by_price'], '1440.0000')
+        self.assertEqual(selected.data['totals']['stock_value_by_price'], '1440.00')
         self.assertEqual(self.client.get(self.chart_api, {'warehouse': 'bad'}).status_code, 400)
         self.assertEqual(self.client.get(self.chart_api, {'warehouse': 999999}).status_code, 404)
 
@@ -102,7 +102,7 @@ class StockReadTests(TestCase):
         assignment.save()
         scoped = self.client.get(self.chart_api)
         self.assertEqual(scoped.data['warehouse']['id'], self.warehouse.pk)
-        self.assertEqual(scoped.data['totals']['stock_value_by_price'], '30.0000')
+        self.assertEqual(scoped.data['totals']['stock_value_by_price'], '30.00')
         self.assertEqual(self.client.get(self.chart_api, {'warehouse': self.branch.pk}).status_code, 404)
         scoped_page = self.client.get(self.chart_page)
         self.assertFalse(scoped_page.context['choose_warehouse'])
@@ -121,7 +121,7 @@ class StockReadTests(TestCase):
         self.assertEqual(record['product_sku'], 'READ-RICE')
         self.assertEqual(record['unit_name'], 'Kilograms')
         self.assertEqual(record['unit_code'], 'READ-KG')
-        self.assertEqual(record['quantity'], '12.123456')
+        self.assertEqual(record['quantity'], '12.12')
         self.assertEqual(self.client.get(self.detail_api).data, record)
         self.assertEqual(self.client.get(reverse('warehouse:stock-detail', args=[99999])).status_code, 404)
         self.assertEqual(self.client.get(reverse('inventory:product-list-view')).status_code, 403)
@@ -135,7 +135,7 @@ class StockReadTests(TestCase):
             for method in ['post', 'put', 'patch', 'delete']:
                 self.assertEqual(getattr(self.client, method)(url, {}, format='json').status_code, 405)
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('12.123456'))
+        self.assertEqual(self.stock.quantity, Decimal('12.12'))
 
     def test_search_filters_and_twenty_row_pagination(self):
         self.grant('warehouse.view_stock')
@@ -220,8 +220,8 @@ class StockReadTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         record = self.client.get(self.list_api).data['results'][0]
         self.assertEqual(record['id'], self.stock.pk)
-        self.assertEqual(record['quantity'], '14.123456')
-        self.assertEqual(self.client.get(self.detail_api).data['quantity'], '14.123456')
+        self.assertEqual(record['quantity'], '14.12')
+        self.assertEqual(self.client.get(self.detail_api).data['quantity'], '14.12')
         self.assertEqual(Stock.objects.count(), 1)
 
     def test_labels_are_loaded_without_queries_per_stock_record(self):

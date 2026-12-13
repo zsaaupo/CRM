@@ -87,14 +87,14 @@ class PurchaseEditingTests(TestCase):
         self.grant(*PURCHASE_EDIT_PERMISSIONS)
         created_at = self.first.created_at
         response = self.client.patch(self.update, {'notes': 'Updated purchase', 'items': [
-            self.payload(self.first, quantity='5.123456'), self.payload(line_number=2, quantity='4'),
+            self.payload(self.first, quantity='5.12'), self.payload(line_number=2, quantity='4'),
         ]}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.order.refresh_from_db()
         self.first.refresh_from_db()
         self.assertEqual(self.order.notes, 'Updated purchase')
         self.assertEqual(self.order.create_by, 'original')
-        self.assertEqual(self.first.quantity, Decimal('5.123456'))
+        self.assertEqual(self.first.quantity, Decimal('5.12'))
         self.assertEqual(self.first.created_at, created_at)
         self.assertEqual(self.first.create_by, 'original')
         self.assertEqual(self.first.modified_by, self.user.username)

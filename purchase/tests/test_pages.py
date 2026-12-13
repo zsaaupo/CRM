@@ -21,7 +21,7 @@ class PurchasePageTests(TestCase):
         self.payment_account = FinancialAccount.objects.create(name='Purchase bank', type='bank')
         self.unit = UnitOfMeasure.objects.create(name='Pieces', code='PCS')
         self.product = Product.objects.create(name='Keyboard', sku='KEYBOARD', currency_id='BDT', unit=self.unit,
-                                              cost_price='12.3456')
+                                              cost_price='12.35')
         self.client = APIClient(enforce_csrf_checks=True)
         self.client.force_login(self.user)
         self.list_url = reverse('purchase_pages:purchase-list')
@@ -114,7 +114,7 @@ class PurchasePageTests(TestCase):
                          [{'value': self.payment_account.pk, 'label': self.payment_account.name, 'warehouse': None}])
         self.assertEqual(data['product'], [{'value': self.product.pk, 'label': 'KEYBOARD — Keyboard',
                                           'unit': self.unit.pk, 'unit_label': 'Pieces (PCS)',
-                                          'cost_price': '12.3456'}])
+                                          'cost_price': '12.35'}])
         self.assertTrue(any(row['value'] == 'draft' for row in data['status']))
         self.assertIsNone(next(row for row in data['currency'] if row['value'] == 'USD')['exchange_rate'])
         self.csrf()
@@ -129,9 +129,9 @@ class PurchasePageTests(TestCase):
         response = self.client.post(page.context['create_api_url'], payload, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         data = response.data['purchase_order']
-        self.assertEqual(data['subtotal'], '48.0000')
-        self.assertEqual(data['tax_total'], '4.2000')
-        self.assertEqual(data['grand_total'], '57.2000')
+        self.assertEqual(data['subtotal'], '48.00')
+        self.assertEqual(data['tax_total'], '4.20')
+        self.assertEqual(data['grand_total'], '57.20')
         order = PurchaseOrder.objects.get(pk=data['id'])
         self.assertEqual(list(order.items.values_list('line_number', flat=True)), [1, 2])
         self.assertTrue(all(item.create_by == self.user.username and item.modified_by == self.user.username

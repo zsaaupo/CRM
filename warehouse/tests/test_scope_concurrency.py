@@ -94,7 +94,7 @@ class WarehouseScopeConcurrencyTests(TransactionTestCase):
         self.assertEqual(getattr(order, flag), operated)
         self.assertEqual(self.stock.quantity, Decimal(expected_quantity if operated else '10'))
         self.assertEqual(list(self.payment_account.transactions.values_list('amount', flat=True)),
-                         [Decimal('3.0000')] if operated else [])
+                         [Decimal('3.00')] if operated else [])
         with self.assertRaises(NotFound):
             service(self.user, order.pk)
 

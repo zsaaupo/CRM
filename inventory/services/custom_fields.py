@@ -31,8 +31,8 @@ def normalize_value(kind, options, value):
     if kind == types.NUMBER:
         if not isinstance(value, (str, int, float)) or isinstance(value, bool):
             raise ValidationError('Enter a valid number.')
-        number = forms.DecimalField(max_digits=18, decimal_places=6).clean(value)
-        return format(number, 'f') if number is not None else None
+        number = forms.DecimalField(max_digits=14, decimal_places=2).clean(value)
+        return format(number, '.2f') if number is not None else None
     if kind == types.DATE:
         try:
             parsed = date.fromisoformat(value)

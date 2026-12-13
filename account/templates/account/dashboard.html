@@ -110,7 +110,7 @@
                         {% if dashboard_collections %}
                         <td>{{ row.collected|floatformat:"2g" }}</td>
                         <td><span class="dashboard-cell-bar" data-tone="red" style="--bar-width:{{ row.balance_width|unlocalize }}%">{{ row.outstanding|floatformat:"2g" }}</span></td>
-                        <td>{% if row.rate is not None %}<span class="dashboard-cell-bar" data-tone="green" style="--bar-width:{{ row.rate|unlocalize }}%">{{ row.rate|floatformat:1 }}%</span>{% else %}—{% endif %}</td>
+                        <td>{% if row.rate is not None %}<span class="dashboard-cell-bar" data-tone="green" style="--bar-width:{{ row.rate|unlocalize }}%">{{ row.rate|floatformat:2 }}%</span>{% else %}—{% endif %}</td>
                         {% endif %}
                     </tr>
                     {% endfor %}
@@ -124,7 +124,7 @@
                         {% if dashboard_collections %}
                         <td>{{ league_totals.collected|floatformat:"2g" }}</td>
                         <td>{{ league_totals.outstanding|floatformat:"2g" }}</td>
-                        <td>{% if league_totals.rate is not None %}{{ league_totals.rate|floatformat:1 }}%{% else %}—{% endif %}</td>
+                        <td>{% if league_totals.rate is not None %}{{ league_totals.rate|floatformat:2 }}%{% else %}—{% endif %}</td>
                         {% endif %}
                     </tr>
                 </tfoot>

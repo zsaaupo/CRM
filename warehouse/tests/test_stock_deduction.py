@@ -21,7 +21,7 @@ class StockDeductionTests(TestCase):
         cls.warehouse = WareHouse.objects.create(name='Main stock room', address='Main', phone='1')
         unit = UnitOfMeasure.objects.create(name='Pieces', code='STOCK-PCS')
         cls.product = Product.objects.create(sku='FIRST-STOCK', name='First product', unit=unit, currency_id='BDT')
-        cls.stock = Stock.objects.create(warehouse=cls.warehouse, product=cls.product, quantity=Decimal('2.250000'))
+        cls.stock = Stock.objects.create(warehouse=cls.warehouse, product=cls.product, quantity=Decimal('2.25'))
 
     def stock_events(self):
         return AuditLog.objects.filter(resource='warehouse.stock', action='stock_changed',
@@ -32,13 +32,13 @@ class StockDeductionTests(TestCase):
                                                currency_id='BDT')
         other_stock = Stock.objects.create(warehouse=self.warehouse, product=other_product, quantity=1)
         now = timezone.now()
-        quantities = {other_product.pk: Decimal('1'), self.product.pk: Decimal('0.250001')}
+        quantities = {other_product.pk: Decimal('1'), self.product.pk: Decimal('0.25')}
         products = {self.product.pk: self.product, other_product.pk: other_product}
         with transaction.atomic():
             deduct_stock(self.warehouse, quantities, products, self.actor, now)
         self.stock.refresh_from_db()
         other_stock.refresh_from_db()
-        self.assertEqual((self.stock.quantity, other_stock.quantity), (Decimal('1.999999'), Decimal('0')))
+        self.assertEqual((self.stock.quantity, other_stock.quantity), (Decimal('2.00'), Decimal('0')))
         self.assertEqual(self.stock.updated_at, now)
         self.assertEqual(self.stock.modified_by, self.actor.get_username())
         self.assertEqual(list(self.stock_events().values_list('object_id', 'actor')), [
@@ -74,7 +74,7 @@ class StockDeductionTests(TestCase):
                                self.actor, timezone.now())
                     self.assertEqual(caught.exception.detail, {'quantity': message})
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.quantity, Decimal('2.250000'))
+        self.assertEqual(self.stock.quantity, Decimal('2.25'))
         self.assertFalse(self.stock_events().exists())
 
     def test_inexact_storage_rolls_back_the_deduction_and_audit(self):
@@ -84,7 +84,7 @@ class StockDeductionTests(TestCase):
         )
 
         def refresh_inexact_quantity(stock, *, fields):
-            stock.quantity = Decimal('1.250001')
+            stock.quantity = Decimal('1.25')
 
         for deduct, message in cases:
             with self.subTest(message=message):
@@ -94,5 +94,5 @@ class StockDeductionTests(TestCase):
                                self.actor, timezone.now())
                 self.assertEqual(caught.exception.detail, {'quantity': message})
                 self.stock.refresh_from_db()
-                self.assertEqual(self.stock.quantity, Decimal('2.250000'))
+                self.assertEqual(self.stock.quantity, Decimal('2.25'))
                 self.assertFalse(self.stock_events().exists())

@@ -118,7 +118,7 @@ function changed() {
                 components.hidden = !item.components?.length;
                 components.textContent = comboContents(item.components ?? []);
                 const quantity = row.querySelector("[data-cart-quantity]");
-                quantity.min = quantity.step = item.components?.length ? "1" : ".000001";
+                quantity.min = quantity.step = item.components?.length ? "1" : "0.01";
             }
             $("item-count").textContent = lines.length + " SKU · " + quantitySum(lines) + " units";
             message();
@@ -126,8 +126,8 @@ function changed() {
     }, 140);
 }
 function quantitySum(items) {
-    const units = items.reduce((sum, i) => sum + Math.round(Number(i.quantity) * 1e6), 0);
-    return units / 1e6;
+    const units = items.reduce((sum, i) => sum + Math.round(Number(i.quantity) * 100), 0);
+    return units / 100;
 }
 function renderCart() {
     const body = $("cart-lines");
@@ -148,8 +148,8 @@ function renderCart() {
         tr.insertCell().dataset.price = "";
         for (const field of ["quantity","unit_discount"]) {
             const input = node("input", undefined, "form-input");
-            input.type = "number"; input.step = field === "quantity" ? ".000001" : ".0001";
-            input.min = field === "quantity" ? ".000001" : "0"; input.value = line[field];
+            input.type = "number"; input.step = "0.01";
+            input.min = field === "quantity" ? "0.01" : "0"; input.value = line[field];
             if (field === "quantity") input.dataset.cartQuantity = "";
             input.setAttribute("aria-label", (field === "quantity" ? "Quantity" : "Discount per unit") + " for " + (line.name || line.product));
             input.oninput = () => { line[field] = input.value; changed(); };
@@ -164,7 +164,7 @@ function renderCart() {
 }
 function addProduct(product) {
     const line = lines.find(i => i.product === product.id);
-    if (line) line.quantity = String((Math.round(Number(line.quantity || 0) * 1e6) + 1e6) / 1e6);
+    if (line) line.quantity = String((Math.round(Number(line.quantity || 0) * 100) + 100) / 100);
     else lines.push({product:product.id, name:product.name, sku:product.sku, quantity:"1", unit_discount:"0"});
     renderCart();
 }

@@ -38,7 +38,7 @@ class ChalanTests(TestCase):
         self.role.permissions.add(*Permission.objects.filter(content_type__app_label='sale', codename__in=codenames))
 
     def item(self, **changes):
-        return {'line_number': 1, 'product': self.product.pk, 'unit': self.unit.pk, 'quantity': '2.500001', **changes}
+        return {'line_number': 1, 'product': self.product.pk, 'unit': self.unit.pk, 'quantity': '2.50', **changes}
 
     def create_chalan(self, **changes):
         return self.client.post(reverse('sale:chalan-list'), {
@@ -59,10 +59,10 @@ class ChalanTests(TestCase):
         self.assertEqual([row['id'] for row in listed.data['results']], [chalan['id']])
         detail_url = reverse('sale:chalan-detail', args=[chalan['id']])
         original = self.client.get(detail_url).data['items'][0]
-        self.assertEqual(original['quantity'], '2.500001')
+        self.assertEqual(original['quantity'], '2.50')
         report = self.client.patch(reverse('sale:chalan-update', args=[chalan['id']]), {
             'notes': 'Handle carefully',
-            'items': [self.item(id=original['id'], quantity='3.000001'), self.item(line_number=2)],
+            'items': [self.item(id=original['id'], quantity='3.01'), self.item(line_number=2)],
         }, format='json')
         self.assertEqual(report.status_code, 200, report.data)
         updated = self.client.get(detail_url).data
@@ -70,7 +70,7 @@ class ChalanTests(TestCase):
         self.assertEqual(len(updated['items']), 2)
         self.assertEqual(updated['items'][0]['id'], original['id'])
         self.assertEqual(updated['items'][0]['created_at'], original['created_at'])
-        self.assertEqual(updated['items'][0]['quantity'], '3.000001')
+        self.assertEqual(updated['items'][0]['quantity'], '3.01')
         self.assertTrue(AuditLog.objects.filter(resource='sale.chalanitem', warehouse_id=self.warehouse.pk).exists())
         stock.refresh_from_db()
         self.assertEqual(stock.quantity, Decimal('10'))
@@ -104,30 +104,30 @@ class ChalanTests(TestCase):
     def test_prices_use_sale_rounding_and_are_preserved_by_quantity_only_edits(self):
         self.grant('add_chalan', 'add_chalanitem', 'view_chalan', 'view_chalanitem', 'change_chalan', 'change_chalanitem')
         first = self.item(quantity='3', unit_price='10', discount_amount='2', tax_rate='15')
-        rounding = self.item(line_number=2, quantity='0.0005', unit_price='0.1', tax_rate='50')
+        rounding = self.item(line_number=2, quantity='0.05', unit_price='0.1', tax_rate='50')
         response = self.create_chalan(currency='BDT', shipping_cost='5', items=[first, rounding], grand_total='0')
         self.assertEqual(response.status_code, 201, response.data)
         chalan = response.data['chalan']
         self.assertEqual((chalan['subtotal'], chalan['tax_total'], chalan['grand_total']),
-                         ('28.0001', '4.2001', '37.2002'))
+                         ('28.01', '4.21', '37.22'))
         detail_url = reverse('sale:chalan-detail', args=[chalan['id']])
         detail = self.client.get(detail_url).data
-        self.assertEqual((detail['items'][1]['net_amount'], detail['items'][1]['tax_amount']), ('0.0001', '0.0001'))
+        self.assertEqual((detail['items'][1]['net_amount'], detail['items'][1]['tax_amount']), ('0.01', '0.01'))
         line_ids = [line['id'] for line in detail['items']]
         response = self.client.patch(detail_url, {'items': [
-            self.item(id=line_ids[0], quantity='4'), self.item(id=line_ids[1], line_number=2, quantity='0.0005'),
+            self.item(id=line_ids[0], quantity='4'), self.item(id=line_ids[1], line_number=2, quantity='0.05'),
         ]}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['grand_total'], '48.7002')
-        self.assertEqual(self.client.get(detail_url).data['items'][0]['discount_amount'], '2.0000')
+        self.assertEqual(response.data['grand_total'], '48.72')
+        self.assertEqual(self.client.get(detail_url).data['items'][0]['discount_amount'], '2.00')
 
         response = self.client.patch(detail_url, {'shipping_cost': '7', 'items': [
-            self.item(id=line_ids[0], quantity='0.1'), self.item(id=line_ids[1], line_number=2, quantity='0.0005'),
+            self.item(id=line_ids[0], quantity='0.1'), self.item(id=line_ids[1], line_number=2, quantity='0.05'),
         ]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
         self.assertIn('items.0.discount_amount', response.data['errors'])
-        self.assertEqual(self.client.get(detail_url).data['shipping_cost'], '5.0000')
-        self.assertEqual(self.client.get(reverse('sale:chalan-list-view')).data['results'][0]['grand_total'], '48.7002')
+        self.assertEqual(self.client.get(detail_url).data['shipping_cost'], '5.00')
+        self.assertEqual(self.client.get(reverse('sale:chalan-list-view')).data['results'][0]['grand_total'], '48.72')
 
     def test_currency_and_catalog_pricing_options_match_sales(self):
         self.grant('add_chalan', 'add_chalanitem', 'add_salesorder', 'add_salesorderitem')
@@ -145,7 +145,7 @@ class ChalanTests(TestCase):
         response = self.create_chalan(currency='USD', exchange_rate='115.5', shipping_cost='2',
                                       items=[self.item(quantity='2', unit_price='3', tax_rate='10')])
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data['chalan']['grand_total'], '8.6000')
+        self.assertEqual(response.data['chalan']['grand_total'], '8.60')
 
     def test_warehouse_rules_and_sales_navigation(self):
         outside = Chalan.objects.create(warehouse=self.other_warehouse, customer=self.customer, shipping_address='Other')
@@ -320,6 +320,6 @@ class ChalanTests(TestCase):
         current = self.client.get(detail_api).data
         self.assertTrue(current['is_delivered'])
         self.assertEqual(current['notes'], 'Original notes')
-        self.assertEqual(current['items'][0]['quantity'], '2.500001')
+        self.assertEqual(current['items'][0]['quantity'], '2.50')
         self.assertTrue(PackingSlip.objects.filter(pk=slip.pk).exists())
         self.assertTrue(Delivery.objects.filter(pk=delivery.pk, status=DeliveryStatus.DELIVERED).exists())

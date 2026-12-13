@@ -51,7 +51,7 @@ class RawMaterialCRUDTests(APITestCase):
         self.client.force_login(self.user)
         self.url = reverse('raw_material:material-list')
         self.payload = {'sku': 'RM-0001', 'name': 'Steel', 'unit': self.unit.pk, 'currency': 'BDT',
-                        'cost_price': '92.50', 'reorder_level': '25.500', 'attributes': {'grade': 'SPCC'}}
+                        'cost_price': '92.50', 'reorder_level': '25.50', 'attributes': {'grade': 'SPCC'}}
 
     def create_material(self):
         response = self.client.post(self.url, self.payload, format='json')
@@ -64,14 +64,14 @@ class RawMaterialCRUDTests(APITestCase):
         detail = reverse('raw_material:material-detail', args=[pk])
         self.assertEqual(record['warehouse'], self.main.pk)
         self.assertEqual(record['product_type'], RAW_MATERIAL_TYPE)
-        self.assertEqual(record['quantity'], '0.000000')
+        self.assertEqual(record['quantity'], '0.00')
         self.assertEqual(record['create_by'], self.user.username)
         self.assertEqual(RawMaterial.objects.get(pk=pk).create_by, self.user.username)
         Stock.objects.create(product_id=pk, warehouse=self.main, quantity='22.57')
         Stock.objects.create(product_id=pk, warehouse=self.branch, quantity='500')
         response = self.client.get(self.url, {'q': '0001'})
         self.assertEqual(response.data['count'], 1)
-        self.assertEqual(response.data['results'][0]['quantity'], '22.570000')
+        self.assertEqual(response.data['results'][0]['quantity'], '22.57')
         self.assertTrue(response.data['results'][0]['low_stock'])
 
         update = reverse('raw_material:material-update', args=[pk])
@@ -147,7 +147,7 @@ class RawMaterialCRUDTests(APITestCase):
         self.assertEqual(data['category_name'], 'Metals')
         self.assertEqual(data['supplier_name'], 'Steel supplier')
         self.assertEqual(data['unit_name'], 'Kilogram')
-        self.assertEqual(data['quantity'], '0.000000')
+        self.assertEqual(data['quantity'], '0.00')
 
     def test_all_branch_selection_and_standard_catalog_cannot_bypass_raw_material_permissions(self):
         self.scope.warehouse = None
@@ -168,7 +168,7 @@ class RawMaterialCRUDTests(APITestCase):
         response = self.client.patch(detail, {'warehouse': self.branch.pk, 'sku': record['sku']}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['warehouse'], self.branch.pk)
-        self.assertEqual(response.data['quantity'], '0.000000')
+        self.assertEqual(response.data['quantity'], '0.00')
         self.assertEqual(Stock.objects.get(warehouse=self.main, product_id=record['id']).quantity, 10)
         self.scope.role.permissions.set([self.permissions.get(codename='view_rawmaterial')])
         self.user.user_permissions.add(self.permissions.get(codename='add_rawmaterial'))
@@ -208,7 +208,7 @@ class ManufacturingFlowTests(APITestCase):
         )
 
         cls.bank = FinancialAccount.objects.create(
-            name='Factory Cash', type='cash', warehouse=cls.main, opening_balance=Decimal('100000.0000'),
+            name='Factory Cash', type='cash', warehouse=cls.main, opening_balance=Decimal('100000.00'),
         )
 
         cls.user = get_user_model().objects.create_user(username='mfg-manager')
@@ -235,7 +235,7 @@ class ManufacturingFlowTests(APITestCase):
         thread = self._create_raw_material('RM-THR', 'Sewing Thread', self.kg)
         button = self._create_raw_material('RM-BTN', 'Button', self.pcs)
         for mat in (fabric, thread, button):
-            self.assertEqual(mat['quantity'], '0.000000')
+            self.assertEqual(mat['quantity'], '0.00')
             self.assertFalse(Stock.objects.filter(warehouse=self.main, product_id=mat['id']).exists())
 
         # 2. Raw Material Purchase & Receive (200 m fabric, 5 kg thread, 1000 buttons)
@@ -316,9 +316,9 @@ class ManufacturingFlowTests(APITestCase):
         self.assertEqual(
             [(r['raw_material'], r['planned_qty'], r['required_stock_qty']) for r in preview['requirements']],
             [
-                (fabric['id'], '75.000000', '75.000000'),
-                (thread['id'], '1000.000000', '1.000000'),
-                (button['id'], '300.000000', '300.000000'),
+                (fabric['id'], '75.00', '75.00'),
+                (thread['id'], '1000.00', '1.00'),
+                (button['id'], '300.00', '300.00'),
             ],
         )
 
@@ -393,7 +393,7 @@ class ManufacturingFlowTests(APITestCase):
             quantity_basis=BOMComponent.QuantityBasis.NET, issue_multiple=Decimal('5'),
         )
         issued, stock_qty = c_net.required_quantity(Decimal('10'))
-        self.assertEqual((issued, stock_qty), (Decimal('15.000000'), Decimal('15.000000')))
+        self.assertEqual((issued, stock_qty), (Decimal('15.00'), Decimal('15.00')))
 
         # Gross: 9 / (1 - 10/100) = 10 -> no multiple = 10
         c_net.wastage_percent = Decimal('10')
@@ -402,7 +402,7 @@ class ManufacturingFlowTests(APITestCase):
         c_net.issue_multiple = Decimal('0')
         c_net.save()
         issued, _ = c_net.required_quantity(Decimal('10'))
-        self.assertEqual(issued, Decimal('10.000000'))
+        self.assertEqual(issued, Decimal('10.00'))
 
         # Gross with 100% wastage must be rejected
         bad = self.client.post(reverse('raw_material:bom-list'), {

@@ -22,7 +22,7 @@ from .analytics_catalog import ANALYTICS_REPORTS, PURCHASE_VIEW, SALES_VIEW
 from .models import DailySalesObjective, ProductExpiryLot
 
 
-ZERO = Decimal('0')
+ZERO = Decimal('0.00')
 CURRENCY = settings.INVENTORY_BASE_CURRENCY
 SALE_DETAIL = ('sale_pages:sale-detail', (*SALES_VIEW, 'sale.view_salesorderitem'))
 PURCHASE_DETAIL = ('purchase_pages:purchase-detail', (*PURCHASE_VIEW, 'purchase.view_purchaseorderitem'))
@@ -384,7 +384,7 @@ class ReportData:
         rows, points = [], []
         for target in targets:
             earned = actual[target.date, target.warehouse_id]
-            percent = (earned / target.amount * 100).quantize(Decimal('0.1'))
+            percent = (earned / target.amount * 100).quantize(MONEY_PRECISION)
             rows.append(Row((target.date, target.warehouse.name, target.amount, earned, percent)))
             points.append((f'{target.date:%d %b} · {target.warehouse.name}', percent))
         return Report(('Date', 'Warehouse', f'Target ({CURRENCY})', f'Actual ({CURRENCY})', 'Target reached (%)'), rows,

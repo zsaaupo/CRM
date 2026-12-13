@@ -1,8 +1,10 @@
 const dashboard = document.querySelector("[data-dashboard]");
 const shortNumber = new Intl.NumberFormat(undefined, {notation: "compact", maximumFractionDigits: 1});
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+const percent = new Intl.NumberFormat(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const money = new Intl.NumberFormat(undefined, {
-    style: "currency", currency: dashboard.dataset.currency, currencyDisplay: "code", maximumFractionDigits: 2,
+    style: "currency", currency: dashboard.dataset.currency, currencyDisplay: "code",
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 const palette = ["green", "amber", "blue", "red", "primary", "steel", "teal", "rose"];
 
@@ -22,7 +24,8 @@ function svg(tag, attributes, content) {
 
 function format(value, unit) {
     if (unit === "money") return money.format(value);
-    return number.format(value) + (unit === "percent" ? "%" : "");
+    if (unit === "percent") return percent.format(value) + "%";
+    return number.format(value);
 }
 
 function maximum(values) {

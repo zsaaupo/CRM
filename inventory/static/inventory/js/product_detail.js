@@ -33,7 +33,9 @@ if (panel) initializeRecordDetail(panel, (record) => {
     }));
     const stock = variantSection.querySelector("[data-product-variants-stock]");
     if ("variant_stock" in record) {
-        const quantity = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(record.variant_stock);
+        const quantity = new Intl.NumberFormat(undefined, {
+            minimumFractionDigits: 2, maximumFractionDigits: 2,
+        }).format(record.variant_stock);
         stock.textContent = `Combined stock in your warehouses: ${quantity} ${record.unit_code}`;
         stock.hidden = false;
     }

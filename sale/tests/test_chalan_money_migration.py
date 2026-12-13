@@ -31,6 +31,8 @@ class ChalanMoneyMigrationTests(TransactionTestCase):
             chalan_number='CH-MIGRATION', shipping_address='Saved address')
         item = old.get_model('sale', 'ChalanItem').objects.create(chalan=chalan, line_number=1, product=product,
             unit=unit, quantity='2.500001')
+        self.addCleanup(old.get_model('sale', 'ChalanItem').objects.filter(pk=item.pk).update, quantity='2.50')
+        self.addCleanup(old.get_model('inventory', 'Product').objects.filter(pk=product.pk).update, sale_price='30.00')
         slip = old.get_model('sale', 'PackingSlip').objects.create(chalan=chalan, slip_number='PS-MIGRATION')
 
         new = self.migrate([('sale', '0011_chalan_money'), ('inventory', '0008_product_is_featured')])
@@ -44,3 +46,6 @@ class ChalanMoneyMigrationTests(TransactionTestCase):
         self.assertEqual((line.unit_price, line.discount_amount, line.tax_rate), (0, 0, 0))
         self.assertEqual((migrated.packing_slip.pk, migrated.packing_slip.slip_number), (slip.pk, slip.slip_number))
         connection.check_constraints()
+        with self.assertRaisesRegex(RuntimeError, r'sale.ChalanItem.quantity \(1\)'):
+            self.restore()
+        self.assertEqual(new.get_model('sale', 'ChalanItem').objects.get(pk=item.pk).quantity, Decimal('2.500001'))

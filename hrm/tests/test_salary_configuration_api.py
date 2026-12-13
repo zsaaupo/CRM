@@ -49,8 +49,8 @@ class SalaryConfigurationAPITests(TestCase):
              {'description': 'Standard compensation'}),
             (SalaryStructureLine, 'salary-structure-line',
              {'salary_structure': self.structure.pk, 'component': self.rent.pk,
-              'calculation_method': 'percentage_of_basic', 'percentage': '40'}, {'percentage': '35.0000'}),
-            (EmployeeCompensation, 'employee-compensation', self.compensation_payload(), {'basic_salary': '35000.0000'}),
+              'calculation_method': 'percentage_of_basic', 'percentage': '40'}, {'percentage': '35.00'}),
+            (EmployeeCompensation, 'employee-compensation', self.compensation_payload(), {'basic_salary': '35000.00'}),
         ]
         for model, resource, payload, patch in resources:
             with self.subTest(resource=resource):

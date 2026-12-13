@@ -24,7 +24,7 @@
             {% if delivery.chalan.recipient_phone %}<div><dt>Recipient phone</dt><dd>{{ delivery.chalan.recipient_phone }}</dd></div>{% endif %}
             {% if packing_slip_number %}<div><dt>Packing slip</dt><dd class="break-all">{{ packing_slip_number }}</dd></div>{% endif %}
             {% if delivery.stock_deducted_at %}<div><dt>Stock deducted at</dt><dd>{{ delivery.stock_deducted_at|date:'j M Y, H:i' }}</dd></div>{% endif %}
-            {% if payment %}<div><dt>Payment received</dt><dd>{{ payment.account.currency }} {{ payment.amount|floatformat:'4u' }}</dd></div>
+            {% if payment %}<div><dt>Payment received</dt><dd>{{ payment.account.currency }} {{ payment.amount|floatformat:'2u' }}</dd></div>
             <div><dt>Receiving account</dt><dd>{{ payment.account.name }}</dd></div>{% endif %}
             <div class="user-form-full"><dt>Shipping address</dt><dd class="whitespace-pre-wrap">{{ delivery.chalan.shipping_address }}</dd></div>
         </dl>
@@ -72,7 +72,7 @@
                             {% for account in receiving_accounts %}<option value="{{ account.pk }}">{{ account.name }}</option>{% endfor %}
                         </select>
                         <p id="delivery-payment-amount" class="mt-2 text-xs text-stone-500">
-                            {{ payment_currency }} {{ delivery_payment_due|floatformat:'4u' }}
+                            {{ payment_currency }} {{ delivery_payment_due|floatformat:'2u' }}
                             {% if not receiving_accounts %} · An active account in the base currency is needed to record payment.{% endif %}
                         </p>
                         <p class="form-error" id="delivery-payment-error" data-error-for="payment_account" hidden></p>

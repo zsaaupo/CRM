@@ -21,6 +21,12 @@ export function purchaseItemRow(item, currency, productUrlTemplate = "") {
             cell.append(title, sku);
         } else {
             cell.textContent = detailValue(item[name], money.has(name) ? "money" : name === "tax_rate" ? "percent" : "", currency);
+            if (name === "net_amount" && Number(item.rounding_adjustment)) {
+                const adjustment = document.createElement("p");
+                adjustment.className = "mt-1 text-xs text-stone-400";
+                adjustment.textContent = `Rounding ${detailValue(item.rounding_adjustment, "money", currency)}`;
+                cell.append(adjustment);
+            }
         }
         row.append(cell);
     }

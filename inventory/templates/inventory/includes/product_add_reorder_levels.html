@@ -6,7 +6,7 @@
         <div class="product-add-reorder-row">
             <label for="id_reorder_level_{{ warehouse.pk }}" class="form-label mb-0">{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}</label>
             <div>
-                <input id="id_reorder_level_{{ warehouse.pk }}" type="number" min="0" max="999999999999.999999" step="0.000001" placeholder="No level set" class="form-input" data-reorder-warehouse-id="{{ warehouse.pk }}" aria-describedby="id_reorder_level_{{ warehouse.pk }}_error">
+                <input id="id_reorder_level_{{ warehouse.pk }}" type="number" min="0" max="999999999999.99" step="0.01" placeholder="No level set" class="form-input" data-reorder-warehouse-id="{{ warehouse.pk }}" aria-describedby="id_reorder_level_{{ warehouse.pk }}_error">
                 <p id="id_reorder_level_{{ warehouse.pk }}_error" data-error-for="reorder_levels.{{ warehouse.pk }}" class="form-error" hidden></p>
             </div>
         </div>

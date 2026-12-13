@@ -23,7 +23,7 @@
     <p id="id_warehouse_error" data-error-for="warehouse" class="form-error" hidden></p>
 </div>
 {% with label='Opening balance ('|add:currency|add:')' %}
-{% include 'inventory/includes/field.html' with name='opening_balance' label=label field_type='number' value='0.0000' minimum='0' maximum='99999999999.9999' required=True only %}
+{% include 'inventory/includes/field.html' with name='opening_balance' label=label field_type='number' value='0.00' minimum='0' maximum='99999999999.99' required=True only %}
 {% endwith %}
 {% endif %}
 {% include 'inventory/includes/field.html' with name='is_active' label='Active' field_type='checkbox' checked=True only %}

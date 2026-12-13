@@ -46,7 +46,7 @@ def convert_unit_quantity(source_unit, quantity, target_unit):
     with localcontext() as context:
         context.prec = 50
         converted = Decimal(quantity) * Decimal(source_unit.conversion_factor) / Decimal(target_unit.conversion_factor)
-        return converted.quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+        return converted.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
 def validate_currency(currency):

@@ -52,8 +52,8 @@ class OptionInput(serializers.Serializer):
 class OverrideInput(serializers.Serializer):
     values = serializers.DictField(child=serializers.CharField(max_length=64))
     manual_item_code = serializers.CharField(max_length=64, required=False, allow_null=True, allow_blank=True)
-    additional_cost = serializers.DecimalField(max_digits=18, decimal_places=4, required=False, allow_null=True)
-    additional_price = serializers.DecimalField(max_digits=18, decimal_places=4, required=False, allow_null=True)
+    additional_cost = serializers.DecimalField(max_digits=16, decimal_places=2, required=False, allow_null=True)
+    additional_price = serializers.DecimalField(max_digits=16, decimal_places=2, required=False, allow_null=True)
 
 
 def combination_limit():

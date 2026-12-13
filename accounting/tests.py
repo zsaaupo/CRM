@@ -56,7 +56,7 @@ class ExpenseTests(TestCase):
         manager.add(*Permission.objects.filter(content_type__app_label='accounting', codename__in=codenames))
 
     def payload(self, **changes):
-        return {'category': self.category.pk, 'warehouse': self.warehouse.pk, 'amount': '127.3456',
+        return {'category': self.category.pk, 'warehouse': self.warehouse.pk, 'amount': '127.35',
                 'payment_account': self.payment_account.pk, **changes}
 
     def create(self, **changes):
@@ -67,7 +67,7 @@ class ExpenseTests(TestCase):
     def test_expense_crud_requires_positive_amount_and_keeps_audit_fields(self):
         expense = self.create(create_by='forged')
         self.assertEqual(expense.date, self.today)
-        self.assertEqual(expense.amount, Decimal('127.3456'))
+        self.assertEqual(expense.amount, Decimal('127.35'))
         self.assertEqual(expense.create_by, self.staff.username)
         detail = reverse('accounting:expense-detail', args=[expense.pk])
         response = self.client.get(detail)
@@ -79,10 +79,10 @@ class ExpenseTests(TestCase):
                 response = self.client.post(self.list_url, self.payload(amount=amount), format='json')
                 self.assertEqual(response.status_code, 400)
                 self.assertIn('amount', response.data['errors'])
-        response = self.client.patch(detail, {'amount': '18.0001'}, format='json')
+        response = self.client.patch(detail, {'amount': '18.01'}, format='json')
         self.assertEqual(response.status_code, 200)
         expense.refresh_from_db()
-        self.assertEqual(expense.amount, Decimal('18.0001'))
+        self.assertEqual(expense.amount, Decimal('18.01'))
         self.assertEqual(expense.modified_by, self.staff.username)
         self.assertEqual(self.client.delete(detail).status_code, 204)
         self.assertFalse(Expense.objects.filter(pk=expense.pk).exists())
@@ -90,10 +90,10 @@ class ExpenseTests(TestCase):
     def test_totals_include_all_matching_pages_and_warehouse_scope(self):
         yesterday = self.today - timedelta(days=1)
         Expense.objects.bulk_create([
-            Expense(category=self.category, warehouse=self.warehouse, date=yesterday, amount=Decimal('0.0001'))
+            Expense(category=self.category, warehouse=self.warehouse, date=yesterday, amount=Decimal('0.01'))
             for _ in range(21)
         ])
-        newest = self.create(date=self.today.isoformat(), amount='99999999999.9999')
+        newest = self.create(date=self.today.isoformat(), amount='99999999999.99')
         Expense.objects.create(category=self.other_category, warehouse=self.warehouse, date=self.today, amount=100)
         Expense.objects.create(category=self.category, warehouse=self.other_warehouse, date=self.today, amount=1000)
         Expense.objects.create(category=self.category, warehouse=self.warehouse, date=yesterday - timedelta(days=1), amount=10)
@@ -103,12 +103,12 @@ class ExpenseTests(TestCase):
         self.assertEqual(result['count'], 22)
         self.assertEqual(len(result['results']), 20)
         self.assertEqual(result['results'][0]['id'], newest.pk)
-        self.assertEqual(result['total_amount'], '100000000000.0020')
+        self.assertEqual(result['total_amount'], '100000000000.20')
         page_two = self.client.get(self.list_url, {**filters, 'page': 2}).data
         self.assertEqual(len(page_two['results']), 2)
         self.assertEqual(page_two['total_amount'], result['total_amount'])
         result = self.client.get(self.list_url, {**filters, 'warehouse': self.other_warehouse.pk}).data
-        self.assertEqual((result['count'], result['total_amount']), (0, '0.0000'))
+        self.assertEqual((result['count'], result['total_amount']), (0, '0.00'))
         response = self.client.get(self.list_url, {'from_date': self.today.isoformat(), 'to_date': yesterday.isoformat()})
         self.assertEqual(response.status_code, 400)
         self.assertIn('to_date', response.data['errors'])
@@ -193,8 +193,8 @@ class FinanceTests(TestCase):
         cls.other_warehouse = WareHouse.objects.create(name='Branch', address='Branch address', phone='2')
         cls.category = ExpenseCategory.objects.create(name='Transport')
         cls.account = FinancialAccount.objects.create(name='Main cash', type='cash', warehouse=cls.warehouse,
-                                                      opening_balance=Decimal('100.0001'))
-        cls.expense = Expense.objects.create(warehouse=cls.warehouse, category=cls.category, amount='70.0001',
+                                                      opening_balance=Decimal('100.01'))
+        cls.expense = Expense.objects.create(warehouse=cls.warehouse, category=cls.category, amount='70.01',
                                              payment_account=cls.account)
         cls.bank = FinancialAccount.objects.create(name='Main bank', type='bank', warehouse=cls.warehouse)
         cls.shared = FinancialAccount.objects.create(name='Shared account', type='bank', opening_balance=100)
@@ -235,7 +235,7 @@ class FinanceTests(TestCase):
     def statement(self, account=None):
         return self.client.get(reverse('accounting:account-statement', args=[(account or self.account).pk])).data
 
-    def sales_order(self, *, price='70.0001', **changes):
+    def sales_order(self, *, price='70.01', **changes):
         currency = settings.INVENTORY_BASE_CURRENCY
         unit = UnitOfMeasure.objects.create(name='Sales payment unit', code='SPU')
         product = Product.objects.create(name='Sales payment item', sku='SP-ITEM', unit=unit, currency_id=currency)
@@ -266,13 +266,13 @@ class FinanceTests(TestCase):
         self.assertFalse(self.complete_expense().data['completed_now'])
         self.assertFalse(self.complete_sale(order).data['completed_now'])
         payment, = self.client.get(payments).data['results']
-        self.assertEqual((payment['sales_order'], payment['amount'], payment['method']), (order.pk, '70.0001', 'cash'))
+        self.assertEqual((payment['sales_order'], payment['amount'], payment['method']), (order.pk, '70.01', 'cash'))
         self.assertNotContains(self.client.get(payment_page), 'Record payment')
 
         ledger = self.statement()
-        self.assertEqual(ledger['account']['balance'], '100.0001')
+        self.assertEqual(ledger['account']['balance'], '100.01')
         self.assertEqual([(entry['direction'], entry['amount'], entry['balance_after']) for entry in ledger['results']],
-                         [('inflow', '70.0001', '100.0001'), ('outflow', '70.0001', '30.0000')])
+                         [('inflow', '70.01', '100.01'), ('outflow', '70.01', '30.00')])
         statement_url = reverse('accounting:account-statement', args=[self.account.pk])
         match, = self.client.get(statement_url, {'q': order.order_number}).data['results']
         self.assertEqual((match['sales_payment'], match['source'], match['reference']),
@@ -284,7 +284,7 @@ class FinanceTests(TestCase):
                                  payment_account=self.bank)
         posted = self.complete_sale(order)
         self.assertEqual(posted.status_code, 200, posted.data)
-        self.assertEqual(self.statement(self.bank)['account']['balance'], '8.6420')
+        self.assertEqual(self.statement(self.bank)['account']['balance'], '8.64')
 
     def test_failed_ledger_posting_rolls_back_expense_completion_and_sale_stock(self):
         order = self.sales_order()
@@ -323,35 +323,35 @@ class FinanceTests(TestCase):
 
     def test_financial_account_creation_and_protected_opening_balance(self):
         response = self.client.post(self.accounts, {'name': ' Pay wallet ', 'type': 'mobile_banking',
-                                                    'opening_balance': '42.2000'}, format='json')
+                                                    'opening_balance': '42.20'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         account = response.data['financial_account']
         self.assertEqual((account['name'], account['currency'], account['balance']),
-                         ('Pay wallet', settings.INVENTORY_BASE_CURRENCY, '42.2000'))
+                         ('Pay wallet', settings.INVENTORY_BASE_CURRENCY, '42.20'))
         self.assertEqual(account['create_by'], self.root.username)
         detail = reverse('accounting:financial-account-detail', args=[account['id']])
-        self.assertEqual(self.client.patch(detail, {'opening_balance': '9.0000'}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(detail, {'opening_balance': '9.00'}, format='json').status_code, 400)
         self.assertEqual(self.client.patch(detail, {'is_active': False}, format='json').status_code, 200)
         self.assertEqual(self.client.delete(detail).status_code, 204)
 
     def test_expense_completion_only_posts_the_remainder_after_a_legacy_partial_payment(self):
         before = self.client.get(self.expense_detail).data
-        self.assertEqual((before['outstanding_amount'], before['payment_status']), ('70.0001', 'Unpaid'))
-        partial = self.legacy_expense_payment('20.0001')
+        self.assertEqual((before['outstanding_amount'], before['payment_status']), ('70.01', 'Unpaid'))
+        partial = self.legacy_expense_payment('20.01')
         midway = self.client.get(self.expense_detail).data
         self.assertEqual((midway['paid_amount'], midway['outstanding_amount'], midway['payment_status']),
-                         ('20.0001', '50.0000', 'Partially paid'))
+                         ('20.01', '50.00', 'Partially paid'))
         response = self.complete_expense()
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(ExpensePayment.objects.count(), 2)
         listing = self.client.get(reverse('accounting:expense-list')).data['results'][0]
-        self.assertEqual((listing['payment_status'], listing['outstanding_amount']), ('Paid', '0.0000'))
+        self.assertEqual((listing['payment_status'], listing['outstanding_amount']), ('Paid', '0.00'))
         detail_page = self.client.get(reverse('accounting_pages:expense-detail', args=[self.expense.pk]))
         self.assertNotContains(detail_page, 'Edit expense')
         ledger = self.statement()
-        self.assertEqual(ledger['account']['balance'], '30.0000')
+        self.assertEqual(ledger['account']['balance'], '30.00')
         self.assertEqual([(entry['direction'], entry['amount'], entry['balance_after']) for entry in ledger['results']],
-                         [('outflow', '50.0000', '30.0000'), ('outflow', '20.0001', '80.0000')])
+                         [('outflow', '50.00', '30.00'), ('outflow', '20.01', '80.00')])
         self.assertEqual(ledger['results'][1]['reference'], 'Transport receipt')
         self.assertEqual(self.client.patch(self.expense_detail, {'amount': '100'}, format='json').status_code, 409)
         self.assertEqual(self.client.delete(self.expense_detail).status_code, 409)
@@ -362,7 +362,7 @@ class FinanceTests(TestCase):
         self.assertEqual(AccountTransaction.objects.count(), 2)
 
     def test_historical_expense_payment_offset_counts_toward_expense_and_account_balances(self):
-        original = self.legacy_expense_payment('20.0001')
+        original = self.legacy_expense_payment('20.01')
         offset = AccountTransaction.objects.create(
             account_id=original.account_id, expense_payment_id=original.expense_payment_id,
             date=original.date, direction=AccountTransaction.Direction.INFLOW, amount=original.amount,
@@ -370,29 +370,29 @@ class FinanceTests(TestCase):
         )
         due = self.client.get(self.expense_detail).data
         self.assertEqual((due['paid_amount'], due['outstanding_amount'], due['payment_status']),
-                         ('0.0000', '70.0001', 'Unpaid'))
+                         ('0.00', '70.01', 'Unpaid'))
         payment = self.client.get(self.payments).data['results'][0]
         self.assertNotIn('is_reversed', payment)
         ledger = self.statement()
-        self.assertEqual(ledger['account']['balance'], '100.0001')
+        self.assertEqual(ledger['account']['balance'], '100.01')
         entry = ledger['results'][0]
         self.assertEqual((entry['id'], entry['expense_payment']), (offset.pk, original.expense_payment_id))
         self.assertEqual(entry['direction'], 'inflow')
         self.assertNotIn('reversal_of', entry)
 
     def test_transfer_posting_is_atomic_and_has_no_reversal_action(self):
-        response = self.client.post(self.transfers, self.transfer_data('100.0002'), format='json')
+        response = self.client.post(self.transfers, self.transfer_data('100.02'), format='json')
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(AccountTransfer.objects.exists())
         self.assertFalse(AccountTransaction.objects.exists())
-        payload = self.transfer_data('50.3000')
+        payload = self.transfer_data('50.30')
         posted = self.client.post(self.transfers, payload, format='json')
         self.assertEqual(posted.status_code, 201, posted.data)
         self.assertEqual(posted.data['account_transfer']['transfer_type'], 'fund_transfer')
         self.assertEqual(self.client.post(self.transfers, payload, format='json').status_code, 200)
         self.assertEqual(self.client.get(self.transfers, {'q': 'Deposit'}).data['count'], 1)
-        self.assertEqual(self.statement()['account']['balance'], '49.7001')
-        self.assertEqual(self.statement(self.bank)['account']['balance'], '50.3000')
+        self.assertEqual(self.statement()['account']['balance'], '49.71')
+        self.assertEqual(self.statement(self.bank)['account']['balance'], '50.30')
         self.assertEqual(AccountTransaction.objects.count(), 2)
         self.expense.payment_account = self.bank
         self.expense.save(update_fields=['payment_account'])
@@ -409,8 +409,8 @@ class FinanceTests(TestCase):
         self.assertEqual(self.client.get(f'{transfer_page}{transfer_id}/reverse/').status_code, 404)
         result = self.client.post(f'{self.transfers}{transfer_id}/reverse/', {}, format='json')
         self.assertEqual(result.status_code, 404)
-        self.assertEqual(self.statement()['account']['balance'], '49.7001')
-        self.assertEqual(self.statement(self.bank)['account']['balance'], '40.3000')
+        self.assertEqual(self.statement()['account']['balance'], '49.71')
+        self.assertEqual(self.statement(self.bank)['account']['balance'], '40.30')
         self.assertEqual(AccountTransaction.objects.count(), 3)
 
     def test_transfer_type_is_validated_and_saved_by_the_api(self):
@@ -479,7 +479,7 @@ class FinanceTests(TestCase):
         self.assertEqual([row['transfer_type'] for row in second.data['results']], ['fund_transfer'])
 
     def test_historical_transfer_offsets_remain_on_both_statements(self):
-        response = self.client.post(self.transfers, self.transfer_data('50.3000'), format='json')
+        response = self.client.post(self.transfers, self.transfer_data('50.30'), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         transfer_id = response.data['account_transfer']['id']
         originals = AccountTransaction.objects.filter(transfer_id=transfer_id).select_related('account')
@@ -491,7 +491,7 @@ class FinanceTests(TestCase):
                 date=original.date, direction=direction, amount=original.amount, balance_after=original.account.opening_balance,
             )
         self.assertNotIn('is_reversed', self.client.get(self.transfers).data['results'][0])
-        for account, direction, balance in ((self.account, 'inflow', '100.0001'), (self.bank, 'outflow', '0.0000')):
+        for account, direction, balance in ((self.account, 'inflow', '100.01'), (self.bank, 'outflow', '0.00')):
             with self.subTest(account=account):
                 ledger = self.statement(account)
                 self.assertEqual(ledger['account']['balance'], balance)
@@ -503,13 +503,13 @@ class FinanceTests(TestCase):
         for row in summary['results']:
             statement = self.client.get(reverse('accounting:account-statement', args=[row['id']]))
             self.assertEqual(row['balance'], statement.data['account']['balance'])
-        self.assertEqual(summary['filtered_totals']['inflow'], '100.6000')
-        self.assertEqual(summary['filtered_totals']['outflow'], '100.6000')
+        self.assertEqual(summary['filtered_totals']['inflow'], '100.60')
+        self.assertEqual(summary['filtered_totals']['outflow'], '100.60')
 
     def test_balance_sheet_scope_transfers_and_exports(self):
         api = reverse('accounting:balance-sheet')
         page = reverse('accounting_pages:balance-sheet')
-        self.assertEqual(self.client.post(self.transfers, self.transfer_data('25.1234'),
+        self.assertEqual(self.client.post(self.transfers, self.transfer_data('25.12'),
                                           format='json').status_code, 201)
         assignment = assign_warehouse_role(self.staff, warehouse=self.warehouse)
         self.client.force_login(self.staff)
@@ -521,7 +521,7 @@ class FinanceTests(TestCase):
         summary = self.client.get(api).json()
         self.assertEqual([row['id'] for row in summary['results']], [self.account.pk, self.bank.pk])
         self.assertEqual(summary['filtered_totals'], {
-            'opening_balance': '100.0001', 'inflow': '25.1234', 'outflow': '25.1234', 'balance': '100.0001'})
+            'opening_balance': '100.01', 'inflow': '25.12', 'outflow': '25.12', 'balance': '100.01'})
         for row in summary['results']:
             statement = self.client.get(reverse('accounting:account-statement', args=[row['id']]))
             self.assertEqual(row['balance'], statement.data['account']['balance'])
@@ -530,20 +530,20 @@ class FinanceTests(TestCase):
         self.assertNotContains(html, 'name="column"')
         self.assertContains(html, '<th scope="col"', count=6)
         self.assertContains(html, reverse('accounting_pages:account-statement', args=[self.account.pk]))
-        self.assertContains(html, '74.88')
+        self.assertContains(html, '74.89')
         self.assertNotContains(html, self.remote.name)
         exported = self.client.get(page, {**params, 'export': 'csv'})
         self.assertEqual(list(csv.reader(exported.content.decode().splitlines())),
                          [['Account', 'Type', 'Opening balance', 'Money in', 'Money out', 'Current balance'],
-                          ['Main cash', 'Cash', '100.0001', '0.0000', '25.1234', '74.8767'],
-                          ['Page total', '', '100.0001', '0.0000', '25.1234', '74.8767']])
+                          ['Main cash', 'Cash', '100.01', '0.00', '25.12', '74.89'],
+                          ['Page total', '', '100.01', '0.00', '25.12', '74.89']])
         pdf = self.client.get(page, {**params, 'export': 'pdf'})
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF-'))
         self.assertIn('no-store', pdf['Cache-Control'])
         self.bank.is_active = False
         self.bank.save(update_fields=['is_active'])
-        self.assertEqual(self.client.get(api).json()['filtered_totals']['balance'], '74.8767')
+        self.assertEqual(self.client.get(api).json()['filtered_totals']['balance'], '74.89')
 
     def test_balance_sheet_search_sort_pagination_and_empty_totals(self):
         api = reverse('accounting:balance-sheet')
@@ -553,11 +553,11 @@ class FinanceTests(TestCase):
         report = self.client.get(api, params).json()
         self.assertEqual([row['name'] for row in report['results']], ['Till 1', 'Till 0'])
         self.assertEqual((report['count'], report['page_totals']['balance'],
-                          report['filtered_totals']['balance']), (12, '1.0000', '66.0000'))
-        self.assertEqual(self.client.get(api, {**params, 'limit': 'all'}).json()['page_totals']['balance'], '66.0000')
+                          report['filtered_totals']['balance']), (12, '1.00', '66.00'))
+        self.assertEqual(self.client.get(api, {**params, 'limit': 'all'}).json()['page_totals']['balance'], '66.00')
         empty = self.client.get(api, {'search': 'missing account'}).json()
         self.assertEqual(empty['results'], [])
-        self.assertEqual(empty['page_totals']['balance'], '0.0000')
+        self.assertEqual(empty['page_totals']['balance'], '0.00')
         for params in ({'sort_by': 'unknown'}, {'page': 'bad'}):
             self.assertEqual(self.client.get(api, params).status_code, 400)
 
@@ -578,12 +578,12 @@ class FinanceTests(TestCase):
         self.assertEqual(self.client.get(reverse('accounting:account-statement', args=[self.shared.pk])).status_code, 404)
         self.assertEqual(self.client.get(self.transfers).data['count'], 0)
         self.assertEqual(self.client.get(self.payments).data['count'], 0)
-        self.assertEqual(self.client.get(self.expense_detail).data['outstanding_amount'], '65.0001')
+        self.assertEqual(self.client.get(self.expense_detail).data['outstanding_amount'], '65.01')
         denied = self.client.patch(self.expense_detail, {'payment_account': self.shared.pk}, format='json')
         self.assertEqual(denied.status_code, 400, denied.data)
         local = self.complete_expense()
         self.assertEqual(local.status_code, 200, local.data)
-        self.assertEqual([row['amount'] for row in self.client.get(self.payments).data['results']], ['65.0001'])
+        self.assertEqual([row['amount'] for row in self.client.get(self.payments).data['results']], ['65.01'])
 
     def test_cash_flow_lists_posted_movements_and_filters_by_account(self):
         url = reverse('accounting:cash-flow-list')
@@ -596,10 +596,10 @@ class FinanceTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         rows = response.data['results']
         self.assertEqual([(row['account_name'], row['direction'], row['amount']) for row in rows], [
-            (self.bank.name, 'inflow', '20.0000'),
-            (self.account.name, 'outflow', '20.0000'),
-            (self.account.name, 'inflow', '70.0001'),
-            (self.account.name, 'outflow', '70.0001'),
+            (self.bank.name, 'inflow', '20.00'),
+            (self.account.name, 'outflow', '20.00'),
+            (self.account.name, 'inflow', '70.01'),
+            (self.account.name, 'outflow', '70.01'),
         ])
         self.assertEqual(self.client.get(url, {'account': self.bank.pk}).data['results'], rows[:1])
         self.assertEqual(self.client.get(url, {'account': self.account.pk, 'q': 'Deposit'}).data['results'], rows[1:2])
@@ -651,14 +651,14 @@ class FinanceTests(TestCase):
         self.assertEqual(result.status_code, 200, result.data)
         ledger = result.json()
         self.assertEqual((ledger['opening_balance'], ledger['total_inflow'], ledger['total_outflow'],
-                          ledger['closing_balance']), ('98.0001', '0.0000', '11.0000', '87.0001'))
-        self.assertEqual([row['running_balance'] for row in ledger['results']], ['95.0001', '87.0001'])
+                          ledger['closing_balance']), ('98.01', '0.00', '11.00', '87.01'))
+        self.assertEqual([row['running_balance'] for row in ledger['results']], ['95.01', '87.01'])
         self.assertTrue(ledger['results'][0]['source'].startswith('Fund transfer TR-'))
         self.assertTrue(ledger['results'][1]['source'].startswith('Money transfer TR-'))
         self.assertEqual(self.client.post(url, request, format='json').json(), ledger)
         self.assertEqual(AccountTransaction.objects.count(), 8)
         bank = self.client.post(url, {**request, 'account': self.bank.pk}, format='json').json()
-        self.assertEqual((bank['total_inflow'], bank['closing_balance']), ('11.0000', '13.0000'))
+        self.assertEqual((bank['total_inflow'], bank['closing_balance']), ('11.00', '13.00'))
         empty = self.client.post(url, {**request, 'start_date': '2026-05-01', 'end_date': '2026-05-01'},
                                  format='json').json()
         self.assertEqual(empty['results'], [])
@@ -717,9 +717,9 @@ class FinanceTests(TestCase):
         self.assertEqual(created.status_code, 201, created.data)
         pk = created.data['income']['id']
         detail = reverse('accounting:income-detail', args=[pk])
-        self.assertEqual(self.client.patch(detail, {'amount': '8.1234'}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'amount': '8.12'}, format='json').status_code, 200)
         self.assertFalse(AccountTransaction.objects.exists())
-        self.assertEqual(self.client.get(url, {'category': category_id}).data['total_amount'], '8.1234')
+        self.assertEqual(self.client.get(url, {'category': category_id}).data['total_amount'], '8.12')
         page = self.client.get(reverse('accounting_pages:income-list'))
         self.assertContains(page, reverse('accounting:income-complete'))
         self.assertContains(page, 'Income categories')
@@ -732,19 +732,19 @@ class FinanceTests(TestCase):
         payload = {'income_id': pk, 'is_completed': True}
         response = self.client.post(complete, payload, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['income']['paid_amount'], '8.1234')
+        self.assertEqual(response.data['income']['paid_amount'], '8.12')
         self.assertFalse(self.client.post(complete, payload, format='json').data['completed_now'])
         self.assertEqual(self.client.patch(detail, {'amount': '10'}, format='json').status_code, 409)
         deletion = self.client.delete(detail)
         self.assertEqual(deletion.status_code, 409)
         self.assertEqual(deletion.data['code'], 'income_completed')
         payments = self.client.get(reverse('accounting:income-payment-list', args=[pk])).data['results']
-        self.assertEqual([p['amount'] for p in payments], ['8.1234'])
-        self.assertEqual(self.statement(self.bank)['account']['balance'], '8.1234')
+        self.assertEqual([p['amount'] for p in payments], ['8.12'])
+        self.assertEqual(self.statement(self.bank)['account']['balance'], '8.12')
         today = timezone.localdate().isoformat()
         ledger = self.client.post(reverse('accounting:ledger'), {'account': self.bank.pk, 'start_date': today,
                                                                  'end_date': today}, format='json').data
-        self.assertEqual(ledger['total_inflow'], '8.1234')
+        self.assertEqual(ledger['total_inflow'], '8.12')
         self.assertEqual([r['source'] for r in ledger['results']], [f"Income payment {payments[0]['name']}"])
 
         assignment = assign_warehouse_role(self.staff, warehouse=self.other_warehouse)
@@ -779,18 +779,18 @@ class FinanceTests(TestCase):
 
     def test_daybook_reconciles_with_the_cash_ledger(self):
         daybook = reverse('accounting:daybook')
-        for date, amount in [('2025-04-30', '7'), ('2025-05-01', '2.0001')]:
+        for date, amount in [('2025-04-30', '7'), ('2025-05-01', '2.01')]:
             posted = self.client.post(self.transfers, {**self.transfer_data(amount), 'date': date}, format='json')
             self.assertEqual(posted.status_code, 201)
         filters = {'start_date': '2025-04-30', 'end_date': '2025-04-30'}
         data = self.client.get(daybook, filters).json()
-        self.assertEqual((data['count'], data['inflow'], data['outflow']), (1, '7.0000', '7.0000'))
+        self.assertEqual((data['count'], data['inflow'], data['outflow']), (1, '7.00', '7.00'))
         entry, = data['entries']
         self.assertEqual(entry['reference'], 'Deposit')
         self.assertEqual(entry['source'], 'Fund transfer')
         self.assertEqual(len(entry['lines']), 2)
         data = self.client.get(daybook, {**filters, 'account': self.account.pk, 'q': entry['voucher']}).json()
-        self.assertEqual((data['inflow'], data['outflow']), ('0.0000', '7.0000'))
+        self.assertEqual((data['inflow'], data['outflow']), ('0.00', '7.00'))
         self.assertEqual(self.client.get(daybook, {**filters, 'status': 'draft'}).status_code, 400)
         self.assertEqual(self.client.get(daybook, {**filters, 'end_date': '2025-04-29'}).status_code, 400)
         self.assertContains(self.client.get(reverse('accounting_pages:daybook'), {**filters, 'source': 'expense'}),
@@ -830,7 +830,7 @@ class FinanceTests(TestCase):
         self.assertEqual([len(first['entries']), len(last['entries'])], [25, 1])
         self.assertEqual(len(last['entries'][0]['lines']), 2)
         self.assertEqual(first['inflow'], last['inflow'])
-        self.assertEqual(last['outflow'], '26.0000')
+        self.assertEqual(last['outflow'], '26.00')
         newest = self.client.get(url, {**filters, 'order': 'newest', 'print': '1'}).json()
         self.assertEqual(len(newest['entries']), 26)
         self.assertEqual(newest['entries'][0]['date'], last['entries'][0]['date'])

@@ -90,7 +90,7 @@ class ExpenseSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
         data = super().to_representation(expense)
         paid, outstanding, payment_status = income_expense_payment_summary(expense)
         data.update(
-            paid_amount=format(paid, '.4f'), outstanding_amount=format(outstanding, '.4f'),
+            paid_amount=format(paid, '.2f'), outstanding_amount=format(outstanding, '.2f'),
             payment_status=payment_status,
         )
         return data
@@ -255,7 +255,7 @@ class FinancialAccountSerializer(WarehouseScopedSerializerMixin, CatalogSerializ
             account.balance = accounts_with_balances(FinancialAccount.objects.filter(pk=account.pk)).values_list(
                 'balance', flat=True,
             ).get()
-        return format(account.balance, '.4f')
+        return format(account.balance, '.2f')
 
     def update(self, instance, validated_data):
         self.instance = current = lock_financial_account(instance.pk, warehouse_scope(self.context['request'].user))
@@ -381,7 +381,7 @@ class LedgerAPIView(WarehouseScopeAPIMixin, BaseAPIMixin, GenericAPIView):
         return Response({
             'account': {'id': account.pk, 'name': account.name, 'currency': account.currency},
             'start_date': params['start_date'], 'end_date': params['end_date'],
-            **{field: format(amount, '.4f') for field, amount in totals.items()},
+            **{field: format(amount, '.2f') for field, amount in totals.items()},
             'results': LedgerEntrySerializer(rows, many=True).data,
         })
 
@@ -412,7 +412,7 @@ class CashFlowListAPIView(AccountTransactionListAPIView):
 
 class PostingSerializer(serializers.Serializer):
     date = serializers.DateField(default=timezone.localdate)
-    amount = serializers.DecimalField(max_digits=15, decimal_places=4, min_value=MIN_AMOUNT)
+    amount = serializers.DecimalField(max_digits=13, decimal_places=2, min_value=MIN_AMOUNT)
     reference = serializers.CharField(max_length=150, allow_blank=True, default='')
     request_key = serializers.UUIDField()
 

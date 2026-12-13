@@ -46,7 +46,7 @@ class PurchaseDetailPageTests(TestCase):
         self.assertContains(listing, 'data-view-url-template="/purchase/purchase-orders/0/"')
         self.assertEqual(sum(column['key'] == 'actions' for column in listing.context['columns']), 1)
         data = self.client.get(self.api_url).json()
-        self.assertEqual(data['grand_total'], '39.5000')
+        self.assertEqual(data['grand_total'], '39.50')
         self.assertEqual(data['status_name'], 'Draft')
         self.assertTrue(data['currency_name'])
         self.assertIsNone(data['supplier'])
@@ -64,7 +64,7 @@ class PurchaseDetailPageTests(TestCase):
         self.assertEqual(data['count'], 1)
         item = data['results'][0]
         for name, value in {'product_name': 'Keyboard', 'product_sku': 'KEY', 'unit_name': 'Pieces',
-                            'unit_code': 'PCS', 'quantity': '3.000000', 'line_total': '34.5000'}.items():
+                            'unit_code': 'PCS', 'quantity': '3.00', 'line_total': '34.50'}.items():
             self.assertEqual(item[name], value)
         other = PurchaseOrder.objects.create(currency_id='BDT', exchange_rate='1')
         PurchaseOrderItem.objects.create(purchase_order=other, product=self.product, unit=self.product.unit,
@@ -86,7 +86,7 @@ class PurchaseDetailPageTests(TestCase):
         with self.assertNumQueries(2):
             order = PurchaseOrderDetailAPIView.queryset.get(pk=self.order.pk)
             data = PurchaseOrderDetailSerializer(order).data
-        self.assertEqual(data['grand_total'], '39.5000')
+        self.assertEqual(data['grand_total'], '39.50')
         self.assertIsNone(data['payment_amount'])
         role = Group.objects.create(name='Purchase readers')
         role.permissions.add(*Permission.objects.filter(content_type__app_label='purchase',

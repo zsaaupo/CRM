@@ -18,7 +18,7 @@
             <div class="user-form-grid">
                 {% include 'inventory/includes/field.html' with name='warehouse' label='Warehouse' field_type='select' required=True only %}
                 {% include 'inventory/includes/field.html' with name='bom' label='Bill of Materials' field_type='select' required=True only %}
-                {% include 'inventory/includes/field.html' with name='planned_qty' label='Planned output quantity' field_type='number' required=True value='1' minimum='0.000001' step='0.000001' only %}
+                {% include 'inventory/includes/field.html' with name='planned_qty' label='Planned output quantity' field_type='number' required=True value='1' minimum='0.01' step='0.01' only %}
                 {% include 'inventory/includes/field.html' with name='order_date' label='Order date' field_type='date' required=True value=today|date:'Y-m-d' only %}
                 {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' only %}
             </div>

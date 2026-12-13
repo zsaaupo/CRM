@@ -33,10 +33,10 @@ class ReorderAlertTests(APITestCase):
 
     def test_alerts_require_product_stock_record_and_clear_after_restock(self):
         self.client.force_login(self.admin)
-        Stock.objects.create(product=self.product, warehouse=self.main, quantity='8.125')
+        Stock.objects.create(product=self.product, warehouse=self.main, quantity='8.13')
         Stock.objects.create(product=self.material.product, warehouse=self.branch, quantity=100)
         Stock.objects.create(product=self.material.product, warehouse=self.main, quantity='4.5')
-        for warehouse, level in ((self.main, '8.125'), (self.branch, '0')):
+        for warehouse, level in ((self.main, '8.13'), (self.branch, '0')):
             response = self.client.put(self.level_url(warehouse), {'reorder_level': level}, format='json')
             self.assertEqual(response.status_code, 200, response.data)
 
@@ -52,14 +52,14 @@ class ReorderAlertTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['count'], 3)
         branch, material, main = response.data['results']
-        self.assertEqual((branch['warehouse_id'], branch['quantity']), (self.branch.pk, '0.000000'))
-        self.assertEqual((main['warehouse_id'], main['quantity']), (self.main.pk, '8.125000'))
+        self.assertEqual((branch['warehouse_id'], branch['quantity']), (self.branch.pk, '0.00'))
+        self.assertEqual((main['warehouse_id'], main['quantity']), (self.main.pk, '8.13'))
         self.assertEqual(material['detail_url'], reverse('raw_material_pages:material-detail', args=[self.material.pk]))
         self.assertEqual(main['detail_url'], reverse('inventory_pages:product-detail', args=[self.product.pk]))
         self.assertTrue(RawMaterial.objects.get(pk=self.material.pk).low_stock)
 
-        Stock.objects.filter(warehouse=self.main, product=self.product).update(quantity='8.125001')
-        Stock.objects.filter(warehouse=self.main, product=self.material.product).update(quantity='4.500001')
+        Stock.objects.filter(warehouse=self.main, product=self.product).update(quantity='8.14')
+        Stock.objects.filter(warehouse=self.main, product=self.material.product).update(quantity='4.51')
         self.assertFalse(RawMaterial.objects.get(pk=self.material.pk).low_stock)
         self.assertEqual(self.client.get(self.alerts_url).data['count'], 1)
         self.client.put(self.level_url(self.branch), {'reorder_level': None}, format='json')
@@ -85,7 +85,7 @@ class ReorderAlertTests(APITestCase):
         response = self.client.get(self.alerts_url)
         self.assertEqual(response.data['count'], 2)
         self.assertTrue(all(row['warehouse_id'] == self.main.pk for row in response.data['results']))
-        self.assertEqual(self.client.get(self.level_url(self.main)).data['reorder_level'], '2.000000')
+        self.assertEqual(self.client.get(self.level_url(self.main)).data['reorder_level'], '2.00')
         self.assertEqual(self.client.get(self.level_url(self.branch)).status_code, 404)
         self.assertEqual(self.client.put(self.level_url(self.main), {'reorder_level': 7}, format='json').status_code, 403)
 
@@ -100,7 +100,7 @@ class ReorderAlertTests(APITestCase):
         self.assertEqual(self.client.put(url, {'reorder_level': 0}, format='json').status_code, 200)
         for payload in ({}, {'reorder_level': -1}, {'reorder_level': '1.1234567'}):
             self.assertEqual(self.client.put(url, payload, format='json').status_code, 400)
-        self.assertEqual(self.client.get(url).data['reorder_level'], '0.000000')
+        self.assertEqual(self.client.get(url).data['reorder_level'], '0.00')
         raw_url = self.level_url(self.main, self.material.product)
         self.assertEqual(self.client.put(raw_url, {'reorder_level': 5}, format='json').status_code, 404)
 
@@ -152,7 +152,7 @@ class ReorderAlertTests(APITestCase):
         self.assertEqual(res.status_code, 201, res.data)
         multi = Product.objects.get(sku='ADD-MULTI')
         self.assertEqual(list(ProductReorderLevel.objects.filter(product=multi).values_list('warehouse_id', 'reorder_level')),
-                         [(self.main.pk, Decimal('12.500000'))])
+                         [(self.main.pk, Decimal('12.50'))])
 
         res = self.client.post(self.product_create_url, {
             **base, 'sku': 'ADD-INVALID',

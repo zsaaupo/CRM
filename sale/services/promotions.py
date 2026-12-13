@@ -42,7 +42,7 @@ def apply_promotions(lines, *, customer_id, sale_date, exchange_rate):
                 amount = min(maximum, amount.quantize(line.amount_precision, rounding=ROUND_HALF_UP))
                 if amount > best:
                     best, rule_id = amount, rule.pk
-            snapshot = basis.quantize(Decimal('.0001'), rounding=ROUND_HALF_UP) if rule_id else Decimal(0)
+            snapshot = basis.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if rule_id else Decimal(0)
             if (line.discount_rule_id, line.promotion_amount, line.promotion_basis) != (rule_id, best, snapshot):
                 line.discount_rule_id, line.promotion_amount, line.promotion_basis = rule_id, best, snapshot
                 changed.append(line)

@@ -78,7 +78,7 @@
     <summary class="section-title">{% if inventory_mode == 'add' %}Add promotional price{% else %}Promotional price{% endif %}</summary>
     <p class="section-description mt-2">POS uses this price on the selected dates, including the start and end dates. Leave either date blank for an open-ended promotion.</p>
     <div class="user-form-grid">
-        {% include 'inventory/includes/field.html' with name='promo_price' label='Promotional price' field_type='number' minimum='0.0001' only %}
+        {% include 'inventory/includes/field.html' with name='promo_price' label='Promotional price' field_type='number' minimum='0.01' only %}
         {% include 'inventory/includes/field.html' with name='promo_start_date' label='Promotion start date' field_type='date' nullable_field=True only %}
         {% include 'inventory/includes/field.html' with name='promo_end_date' label='Promotion end date' field_type='date' nullable_field=True only %}
     </div>

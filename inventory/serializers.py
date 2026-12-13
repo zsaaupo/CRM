@@ -76,7 +76,7 @@ class CurrencySerializer(ProductLookupSerializer):
 
 class ComponentInput(serializers.Serializer):
     product = serializers.IntegerField(min_value=1)
-    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class ProductSerializer(CatalogSerializer):

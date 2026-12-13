@@ -675,9 +675,9 @@ class SalaryStructureLine(TimeStampedModel):
     salary_structure = models.ForeignKey(SalaryStructure, on_delete=models.PROTECT, related_name='lines')
     component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name='structure_lines')
     calculation_method = models.CharField(max_length=24, choices=CalculationMethod.choices)
-    fixed_amount = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True,
+    fixed_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True,
                                        validators=[MinValueValidator(0)], help_text='In the structure currency.')
-    percentage = models.DecimalField(max_digits=9, decimal_places=4, null=True, blank=True,
+    percentage = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True,
                                      validators=[MinValueValidator(0)], help_text='Enter 40 for 40% of basic salary.')
 
     class Meta:
@@ -713,7 +713,7 @@ class EmployeeCompensation(TimeStampedModel):
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='compensation_assignments')
     salary_structure = models.ForeignKey(SalaryStructure, on_delete=models.PROTECT, related_name='employee_assignments')
-    basic_salary = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))],
+    basic_salary = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))],
                                        help_text='Monthly basic salary in the structure currency.')
     effective_from = models.DateField()
     effective_to = models.DateField(null=True, blank=True, help_text='Last applicable day. Leave empty for ongoing pay.')
@@ -820,9 +820,9 @@ class Payslip(TimeStampedModel):
     employee_name = models.CharField(max_length=150, editable=False)
     department_name = models.CharField(max_length=150, blank=True, editable=False)
     designation_name = models.CharField(max_length=150, blank=True, editable=False)
-    gross_pay = models.DecimalField(max_digits=18, decimal_places=4)
-    total_deductions = models.DecimalField(max_digits=18, decimal_places=4)
-    net_pay = models.DecimalField(max_digits=18, decimal_places=4)
+    gross_pay = models.DecimalField(max_digits=16, decimal_places=2)
+    total_deductions = models.DecimalField(max_digits=16, decimal_places=2)
+    net_pay = models.DecimalField(max_digits=16, decimal_places=2)
     calculation_inputs = models.JSONField(default=dict, editable=False)
     warnings = models.JSONField(default=list, editable=False)
 
@@ -844,7 +844,7 @@ class PayslipLine(TimeStampedModel):
     code = models.CharField(max_length=40, editable=False)
     name = models.CharField(max_length=150, editable=False)
     type = models.CharField(max_length=16, choices=SalaryComponent.Kind.choices, editable=False)
-    amount = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
     calculation_inputs = models.JSONField(default=list, editable=False)
 
     class Meta:
@@ -880,7 +880,7 @@ class SalaryPayment(TimeStampedModel):
         OTHER = 'other', 'Other'
 
     payslip = models.ForeignKey(Payslip, on_delete=models.PROTECT, related_name='payments')
-    amount = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     method = models.CharField(max_length=10, choices=Method.choices)
     request_key = models.UUIDField(unique=True, editable=False)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, editable=False)
@@ -927,13 +927,13 @@ class PayrollAdjustment(TimeStampedModel):
     component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name='payroll_adjustments')
     effective_on = models.DateField()
     source = models.CharField(max_length=16, choices=Source.choices, default=Source.MANUAL)
-    amount = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
     reason = models.CharField(max_length=255)
     overtime_minutes = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
-    hourly_rate = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True,
-                                      validators=[MinValueValidator(Decimal('0.0001'))])
-    multiplier = models.DecimalField(max_digits=8, decimal_places=4, null=True, blank=True,
-                                      validators=[MinValueValidator(Decimal('0.0001'))])
+    hourly_rate = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True,
+                                      validators=[MinValueValidator(Decimal('0.01'))])
+    multiplier = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                                      validators=[MinValueValidator(Decimal('0.01'))])
     correction_of = models.ForeignKey(Payslip, on_delete=models.PROTECT, null=True, blank=True, related_name='corrections')
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, editable=False)
     approved_type = models.CharField(max_length=16, choices=SalaryComponent.Kind.choices, blank=True, editable=False)
@@ -990,7 +990,7 @@ class PayrollDeductionRule(TimeStampedModel):
     salary_structure = models.ForeignKey(SalaryStructure, on_delete=models.PROTECT, related_name='deduction_rules')
     component = models.ForeignKey(SalaryComponent, on_delete=models.PROTECT, related_name='deduction_rules')
     method = models.CharField(max_length=24, choices=Method.choices)
-    value = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
+    value = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     effective_from = models.DateField(help_text='First day of the starting payroll month.')
     effective_to = models.DateField(null=True, blank=True, help_text='First day of the last applicable payroll month.')
     reference = models.CharField(max_length=255, help_text='Reference for the payroll policy or verified statutory rule.')
@@ -1027,7 +1027,7 @@ class EmployeeLoan(TimeStampedModel):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='payroll_loans')
     currency = models.ForeignKey('inventory.Currency', to_field='code', on_delete=models.PROTECT, related_name='employee_loans')
     reference = models.CharField(max_length=80, unique=True)
-    principal = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
+    principal = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     disbursed_on = models.DateField()
     notes = models.TextField(blank=True)
 
@@ -1039,7 +1039,7 @@ class EmployeeLoan(TimeStampedModel):
 class LoanInstallment(TimeStampedModel):
     loan = models.ForeignKey(EmployeeLoan, on_delete=models.PROTECT, related_name='installments')
     month = models.DateField(help_text='First day of the payroll month in which this installment is due.')
-    amount = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
+    amount = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     recovered_line = models.OneToOneField(PayslipLine, on_delete=models.PROTECT, null=True, blank=True, editable=False)
     recovered_at = models.DateTimeField(null=True, blank=True, editable=False)
 

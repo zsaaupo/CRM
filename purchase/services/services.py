@@ -26,7 +26,7 @@ from ..models import MONEY_PRECISION, PurchaseOrder, PurchaseOrderItem, Purchase
 from .returns import lock_return, received_orders, require_permissions, returned_quantities, scoped_returns
 
 
-MAX_STOCK_QUANTITY = Decimal('999999999999.999999')
+MAX_STOCK_QUANTITY = Decimal('999999999999.99')
 
 
 class PurchaseReceived(APIException):
@@ -85,7 +85,10 @@ def validate_purchase_order_item(item):
 
 def calculate_purchase_order_item_amounts(item):
     """Compute (net_amount, tax_amount, line_total) rounded to money precision."""
-    return calculate_line_amounts(item, precision=MONEY_PRECISION)
+    net, tax, total = calculate_line_amounts(item, precision=MONEY_PRECISION)
+    if item.rounding_adjustment:
+        return net + item.rounding_adjustment, tax, total + item.rounding_adjustment
+    return net, tax, total
 
 
 def validate_purchase_return(record):

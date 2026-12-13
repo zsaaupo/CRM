@@ -16,7 +16,7 @@
         {% include 'inventory/includes/field.html' with name='currency' label='Currency' field_type='select' required=True value=base_currency id_prefix=purchase_field_prefix only %}
         {% include 'inventory/includes/field.html' with name='exchange_rate' label='Exchange rate' field_type='number' required=True minimum='0.00000001' step='0.00000001' hint='Base-currency units per one order-currency unit. Review the rate for this purchase.' id_prefix=purchase_field_prefix only %}
         {% include 'inventory/includes/field.html' with name='status' label='Status' field_type='select' required=True value='draft' id_prefix=purchase_field_prefix only %}
-        {% include 'inventory/includes/field.html' with name='shipping_cost' label='Shipping cost' field_type='number' required=True value='0.0000' step='0.0001' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='shipping_cost' label='Shipping cost' field_type='number' required=True value='0.00' step='0.01' id_prefix=purchase_field_prefix only %}
         {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' id_prefix=purchase_field_prefix only %}
     </div>
 </fieldset>

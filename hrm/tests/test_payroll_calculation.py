@@ -85,9 +85,9 @@ class PayrollCalculationTests(TestCase):
         preview = self.preview()
         self.assertTrue(preview['can_calculate'])
         slip, = preview['payslips']
-        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('49200.0000', '1200.0000', '48000.0000'))
+        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('49200.00', '1200.00', '48000.00'))
         self.assertEqual({line['code']: line['amount'] for line in slip['lines']},
-                         {'basic': '33000.0000', 'rent': '13200.0000', 'medical': '3000.0000', 'unpaid-leave': '1200.0000'})
+                         {'basic': '33000.00', 'rent': '13200.00', 'medical': '3000.00', 'unpaid-leave': '1200.00'})
         self.assertEqual([item['date'] for item in slip['calculation_inputs']['unpaid_leave_days']], ['2026-11-16'])
         self.assertEqual([item['date'] for item in slip['calculation_inputs']['paid_leave_days']], ['2026-11-17'])
         self.assertIn({'message': 'Attendance requires review', 'dates': ['2026-11-19']}, slip['warnings'])
@@ -100,7 +100,7 @@ class PayrollCalculationTests(TestCase):
         SalaryStructureLine.objects.create(salary_structure=self.structure, component=component, calculation_method='fixed',
                                            fixed_amount=3000)
         slip, = self.preview()['payslips']
-        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('26700.0000', '1500.0000', '25200.0000'))
+        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('26700.00', '1500.00', '25200.00'))
 
     def test_save_snapshots_is_idempotent_and_requires_a_fresh_preview(self):
         self.grant(*PAYROLL_CALCULATE)
@@ -173,7 +173,7 @@ class PayrollCalculationTests(TestCase):
         detail_api = reverse('hrm:payroll-run-detail', args=[saved.data['id']])
         detail = reverse('hrm_pages:payroll-run-detail', args=[saved.data['id']])
         self.assertContains(self.client.get(detail), f'data-detail-url="{detail_api}"')
-        self.assertEqual(self.client.get(detail_api).data['payslips'][0]['net_pay'], '49200.0000')
+        self.assertEqual(self.client.get(detail_api).data['payslips'][0]['net_pay'], '49200.00')
         run_list = self.client.get(reverse('hrm:payroll-run-list-view'), {'q': '2026-11'})
         self.assertEqual(run_list.data['count'], 1)
         self.group.permissions.clear()
@@ -238,10 +238,10 @@ class PayrollCalculationTests(TestCase):
         base = {'employee': self.employee.pk, 'currency': 'BDT', 'component': bonus.pk, 'effective_on': '2026-11-16',
                 'reason': 'Approved source data'}
         adjustment = self.create_input('payroll-adjustment', {**base, 'source': 'bonus', 'amount': '1000'})
-        self.assertEqual(self.preview()['payslips'][0]['gross_pay'], '49200.0000')
+        self.assertEqual(self.preview()['payslips'][0]['gross_pay'], '49200.00')
         overtime = self.create_input('payroll-adjustment', {**base, 'source': 'overtime', 'overtime_minutes': 120,
                                                            'hourly_rate': '250', 'multiplier': '1.5'})
-        self.assertEqual(overtime['amount'], '750.0000')
+        self.assertEqual(overtime['amount'], '750.00')
         for row in [adjustment, overtime]:
             response = self.request_api('payroll-adjustment-review', {'status': 'approved'}, row['id'])
             self.assertEqual(response.status_code, 200, response.data)
@@ -256,7 +256,7 @@ class PayrollCalculationTests(TestCase):
         invalid = self.request_api('loan-installment-list', {'loan': loan['id'], 'month': '2026-12-01', 'amount': '2000'})
         self.assertEqual(invalid.status_code, 400)
         slip, = self.preview()['payslips']
-        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('50950.0000', '5420.0000', '45530.0000'))
+        self.assertEqual((slip['gross_pay'], slip['total_deductions'], slip['net_pay']), ('50950.00', '5420.00', '45530.00'))
         self.assertTrue(any(line['calculation_inputs'][0].get('installment_id') == installment['id'] for line in slip['lines']))
         self.assertContains(self.client.get(reverse('hrm_pages:payroll-adjustment-list')), 'Payroll adjustment list')
         for path in ('payroll-adjustment', 'payroll-deduction-rule', 'employee-loan', 'loan-installment'):
@@ -304,7 +304,7 @@ class PayrollCalculationTests(TestCase):
         self.assertEqual(PayrollRun.objects.get(pk=run).status, 'paid')
         self.assertIsNotNone(LoanInstallment.objects.get(pk=installment['id']).recovered_at)
         loan_view = self.client.get(reverse('hrm:employee-loan-detail', args=[loan['id']])).data
-        self.assertEqual(loan_view['balance'], '1500.0000')
+        self.assertEqual(loan_view['balance'], '1500.00')
 
     def test_reports_publish_only_approved_snapshots_and_offer_pdf_and_csv(self):
         self.grant(*PAYROLL_CALCULATE, *PAYROLL_REVIEW, *PAYROLL_APPROVE)
@@ -319,7 +319,7 @@ class PayrollCalculationTests(TestCase):
         self.assertEqual(self.transition(run, 'approve').status_code, 200)
         self.assertContains(self.client.get(reverse('hrm_pages:payroll-report')), 'Payroll reports')
         response = self.client.get(report, {'employee_code': self.employee.employee_code})
-        self.assertEqual(response.data['summary'][0]['net_pay'], '49200.0000')
+        self.assertEqual(response.data['summary'][0]['net_pay'], '49200.00')
         self.assertEqual(response.data['departments'][0]['department'], 'Unassigned')
         self.assertContains(self.client.get(report, {**self.month, 'export': 'csv'}), 'employee_code,employee_name')
         response = self.client.get(pdf, HTTP_ACCEPT='application/pdf')
@@ -339,5 +339,5 @@ class PayrollCalculationTests(TestCase):
         self.assertEqual(self.request_api('payroll-adjustment-review', {'status': 'approved'}, adjustment['id']).status_code, 200)
         december = self.post('preview', {**self.month, 'month': '2026-12-01'}).data
         self.assertTrue(december['can_calculate'])
-        self.assertEqual(december['payslips'][0]['net_pay'], '500.0000')
+        self.assertEqual(december['payslips'][0]['net_pay'], '500.00')
         self.assertEqual(Payslip.objects.get(pk=slip.pk).net_pay, Decimal('49200'))

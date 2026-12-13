@@ -26,6 +26,7 @@ if (page) {
         return new Intl.NumberFormat(undefined, {
             style: "currency",
             currency: page.dataset.currency,
+            minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         }).format(Number(value));
     }
@@ -48,7 +49,7 @@ if (page) {
             const label = document.createElement("span");
             label.textContent = `${metric.label} · ${formatMoney(value)}`;
             if (value > 0 && total > 0) {
-                label.textContent += ` (${(value / total * 100).toFixed(1)}%)`;
+                label.textContent += ` (${(value / total * 100).toFixed(2)}%)`;
             } else if (metric.key === "estimated_profit") {
                 label.textContent += " (no positive slice)";
             }
@@ -107,7 +108,7 @@ if (page) {
         totalItems.textContent = new Intl.NumberFormat().format(responseData.total_items);
         totalQuantity.textContent = new Intl.NumberFormat(undefined, {
             minimumFractionDigits: 2,
-            maximumFractionDigits: 6,
+            maximumFractionDigits: 2,
         }).format(Number(responseData.total_quantity));
         quantityUnits.textContent = responseData.quantity_unit_count > 1
             ? `Combined across ${responseData.quantity_unit_count} unit types`

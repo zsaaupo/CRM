@@ -59,9 +59,9 @@ class SalesOrderSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
     payment_account_name = serializers.CharField(source='payment_account.name', read_only=True, default=None)
     currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
     status = serializers.SlugRelatedField(slug_field='code', queryset=TradeStatus.objects.all(), required=False)
-    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    subtotal = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    grand_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     class Meta:
         model = SalesOrder
@@ -90,9 +90,9 @@ class SalesOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSerializer
     product_sku = serializers.CharField(source='product.sku', read_only=True)
     unit_name = serializers.CharField(source='unit.name', read_only=True)
     unit_code = serializers.CharField(source='unit.code', read_only=True)
-    net_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    line_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    net_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    line_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     class Meta:
         model = SalesOrderItem
@@ -250,9 +250,9 @@ class ChalanSerializer(WarehouseScopedSerializerMixin, CatalogSerializer):
     is_delivered = serializers.BooleanField(read_only=True)
     stock_in_transit = serializers.BooleanField(read_only=True)
     is_delete_locked = serializers.BooleanField(read_only=True)
-    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    subtotal = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    grand_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     class Meta:
         model = Chalan
@@ -287,9 +287,9 @@ class ChalanItemSerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source='product.name', read_only=True)
     product_sku = serializers.CharField(source='product.sku', read_only=True)
     unit_code = serializers.CharField(source='unit.code', read_only=True)
-    net_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    line_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    net_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    line_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     class Meta:
         model = ChalanItem
@@ -416,7 +416,7 @@ class DeliveryDetailSerializer(DeliverySerializer):
     packing_slip = serializers.IntegerField(source='chalan.packing_slip.pk', read_only=True, default=None)
     packing_slip_number = serializers.CharField(source='chalan.packing_slip.slip_number', read_only=True, default=None)
     payment_account_name = serializers.CharField(source='chalan.delivery_payment.account.name', read_only=True, default=None)
-    payment_amount = serializers.DecimalField(source='chalan.delivery_payment.amount', max_digits=15, decimal_places=4,
+    payment_amount = serializers.DecimalField(source='chalan.delivery_payment.amount', max_digits=13, decimal_places=2,
                                               read_only=True, default=None)
     payment_currency = serializers.CharField(source='chalan.delivery_payment.account.currency', read_only=True, default=None)
 
@@ -453,9 +453,9 @@ class QuotationSerializer(CatalogSerializer):
     warehouse_name = serializers.SerializerMethodField()
     status_name = serializers.SerializerMethodField()
     is_locked = serializers.SerializerMethodField()
-    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    subtotal = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    grand_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     class Meta:
         model = SalesQuotation
@@ -485,7 +485,7 @@ class QuotationItemSerializer(serializers.ModelSerializer):
     product_sku = serializers.CharField(source='product.sku')
     unit_code = serializers.CharField(source='unit.code')
     unit_name = serializers.CharField(source='unit.name')
-    line_total = serializers.DecimalField(max_digits=40, decimal_places=4)
+    line_total = serializers.DecimalField(max_digits=38, decimal_places=2)
 
     class Meta:
         model = SalesQuotationItem
@@ -633,7 +633,7 @@ class SalesReturnDetailSerializer(SalesReturnSerializer):
             return None
         amounts = record.refund_payments.values_list('amount', flat=True)
         stored = record.giftcardtransaction_set.filter(kind='refund').values_list('amount', flat=True)
-        return format(sum(amounts, ACCOUNTING_ZERO) + sum(stored, ACCOUNTING_ZERO), '.4f')
+        return format(sum(amounts, ACCOUNTING_ZERO) + sum(stored, ACCOUNTING_ZERO), '.2f')
 
     def get_currency(self, record):
         return base_currency()
@@ -647,7 +647,7 @@ class SalesReturnDetailSerializer(SalesReturnSerializer):
 
 class ReturnItemInputSerializer(serializers.Serializer):
     sales_order_item = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class SalesReturnWriteSerializer(SalesReturnSerializer):
@@ -711,8 +711,8 @@ class SalesReturnWriteSerializer(SalesReturnSerializer):
 
 class LineInput(serializers.Serializer):
     product = serializers.IntegerField(min_value=1)
-    quantity = serializers.DecimalField(14, 6, min_value=Decimal('.000001'))
-    unit_discount = serializers.DecimalField(12, 4, min_value=POS_ZERO, default=Decimal('0.0000'))
+    quantity = serializers.DecimalField(10, 2, min_value=Decimal('0.01'))
+    unit_discount = serializers.DecimalField(10, 2, min_value=POS_ZERO, default=Decimal('0.00'))
 
 
 class CartInput(serializers.Serializer):
@@ -725,7 +725,7 @@ class CartInput(serializers.Serializer):
     discount = serializers.DecimalField(12, 2, min_value=POS_ZERO, default=POS_ZERO)
     coupon = serializers.CharField(max_length=40, allow_blank=True, default='')
     shipping = serializers.DecimalField(12, 2, min_value=POS_ZERO, default=POS_ZERO)
-    tax_rate = serializers.DecimalField(7, 4, min_value=POS_ZERO, max_value=Decimal(100), allow_null=True, default=None)
+    tax_rate = serializers.DecimalField(5, 2, min_value=POS_ZERO, max_value=Decimal(100), allow_null=True, default=None)
 
     def validate(self, data):
         if data.get('table') is None:

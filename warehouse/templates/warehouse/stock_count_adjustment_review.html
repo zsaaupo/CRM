@@ -21,10 +21,10 @@
                 {% for item in differences %}
                     <tr>
                         <td class="font-mono">{{ item.sku }}</td><td>{{ item.product_name }}</td>
-                        <td>{{ item.unit_code }}</td><td>{{ item.expected_qty|floatformat:'-6u' }}</td>
-                        <td>{{ item.counted_qty|floatformat:'-6u' }}</td>
-                        <td>{% if item.variance_qty > 0 %}+{% endif %}{{ item.variance_qty|floatformat:'-6u' }}</td>
-                        <td>{{ item.variance_value|floatformat:'-10u' }} {{ item.currency_code }}</td>
+                        <td>{{ item.unit_code }}</td><td>{{ item.expected_qty|floatformat:'2u' }}</td>
+                        <td>{{ item.counted_qty|floatformat:'2u' }}</td>
+                        <td>{% if item.variance_qty > 0 %}+{% endif %}{{ item.variance_qty|floatformat:'2u' }}</td>
+                        <td>{{ item.variance_value|floatformat:'2u' }} {{ item.currency_code }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>

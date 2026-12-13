@@ -25,12 +25,12 @@ class ProductTests(TestCase):
     def test_product_can_be_validated_saved_and_classified(self):
         category = ProductCategory.objects.create(name='Electronics', code='ELEC')
         brand = Brand.objects.create(name='Example brand')
-        product = self.product(category=category, brand=brand, sale_price=Decimal('1500.1234'),
+        product = self.product(category=category, brand=brand, sale_price=Decimal('1500.12'),
                                attributes={'color': 'blue'}, status=ProductStatus.objects.get(code='active'))
         product.full_clean()
         product.save()
         product.refresh_from_db()
-        self.assertEqual(product.sale_price, Decimal('1500.1234'))
+        self.assertEqual(product.sale_price, Decimal('1500.12'))
         self.assertEqual(product.attributes, {'color': 'blue'})
         self.assertEqual(product.status.code, 'active')
         self.assertEqual(product.product_type.code, 'goods')

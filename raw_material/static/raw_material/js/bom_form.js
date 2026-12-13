@@ -27,7 +27,7 @@ function computeIssuedPreview(qty, wastage, basis, multiple) {
     if (Number.isFinite(m) && m > 0) {
         total = Math.ceil(total / m) * m;
     }
-    return total.toFixed(6).replace(/\.?0+$/, "");
+    return total.toFixed(2);
 }
 
 export function initializeBOMForm(form) {

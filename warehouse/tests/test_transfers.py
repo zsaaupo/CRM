@@ -23,7 +23,7 @@ class WarehouseTransferTests(TestCase):
 
     def item(self, transfer, **changes):
         return WarehouseTransferItem(transfer=transfer, line_number=1, product=self.product, unit=self.product.unit,
-            quantity=Decimal('2.500001'), create_by='tester', modified_by='tester', **changes)
+            quantity=Decimal('2.51'), create_by='tester', modified_by='tester', **changes)
 
     def test_saving_transfer_preserves_stock_and_generates_distinct_references(self):
         first = self.transfer(); first.full_clean(); first.save()
@@ -33,7 +33,7 @@ class WarehouseTransferTests(TestCase):
         self.assertTrue(first.transfer_number.startswith('WT-'))
         self.assertFalse(first.is_completed)
         item.refresh_from_db()
-        self.assertEqual(item.quantity, Decimal('2.500001'))
+        self.assertEqual(item.quantity, Decimal('2.51'))
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, Decimal('10'))
         self.assertFalse(Stock.objects.filter(warehouse=self.destination, product=self.product).exists())

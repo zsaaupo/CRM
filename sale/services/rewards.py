@@ -24,7 +24,7 @@ def award_rewards(order, lines):
         return
     with localcontext() as context:
         context.prec = 60
-        basis = (sum((line.net_amount for line in lines), Decimal(0)) * order.exchange_rate).quantize(Decimal('.00000001'))
+        basis = (sum((line.net_amount for line in lines), Decimal(0)) * order.exchange_rate).quantize(Decimal('0.01'))
         points = earned_points(basis, policy.amount_per_point, policy.minimum_sale_amount)
         if points > 0:
             RewardAward.objects.get_or_create(sale=order, defaults={
@@ -44,7 +44,7 @@ def reverse_rewards(record, order, quantities, previous):
             line.net_amount * (line.quantity - previous.get(line.pk, 0) - quantities.get(line.pk, 0)) / line.quantity
             for line in order.items.all()
         ), Decimal(0))
-        basis = (remaining * order.exchange_rate).quantize(Decimal('.00000001'))
+        basis = (remaining * order.exchange_rate).quantize(Decimal('0.01'))
         allowed = earned_points(basis, award.amount_per_point, award.minimum_sale_amount)
         reversed_points = award.reversals.aggregate(points=Sum('points', default=0))['points']
         points = award.points - allowed - reversed_points

@@ -19,9 +19,9 @@ function element() {
 }
 
 const slip = {
-    employee_name: 'Payroll <employee>', employee_code: 'E-1', gross_pay: '30000.0000',
-    total_deductions: '0.0000', net_pay: '30000.0000', warnings: [],
-    lines: [{code: 'basic', name: 'Basic salary', type: 'earning', amount: '30000.0000', calculation_inputs: []}],
+    employee_name: 'Payroll <employee>', employee_code: 'E-1', gross_pay: '30000.00',
+    total_deductions: '0.00', net_pay: '30000.00', warnings: [],
+    lines: [{code: 'basic', name: 'Basic salary', type: 'earning', amount: '30000.00', calculation_inputs: []}],
 };
 const elements = names => Object.fromEntries(names.map(name => [name, element()]));
 const panels = elements(['status', 'results', 'blockers', 'rows', 'form', 'detail-retry']);
@@ -103,7 +103,7 @@ testWorkspace.dataset.detailUrl = '/detail/';
 slip.calculation_inputs = {attendance_summary: {working_days: 20, late_marks: 7, late_penalty_days: '2',
     early_penalty_days: '0.50', covered_days: '1.00', unpaid_days: '2.50'}};
 await vm.runInContext('initializePayroll(testWorkspace)', context);
-assert.equal(panels.rows.children[0].children[3].textContent, 'BDT 30000.0000');
+assert.equal(panels.rows.children[0].children[3].textContent, 'BDT 30000.00');
 const breakdown = panels.rows.children[0].children[4].children[0];
 assert.match(breakdown.children[1].textContent, /7 late marks.*1\.00 days covered by leave.*2\.50 unpaid days/);
 console.log('Payroll UI passed: currency retry, blockers, stale preview, save redirect, and saved payslip display.');

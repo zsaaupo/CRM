@@ -10,13 +10,10 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 from accounting.models import base_currency
-from common.calculations import calculate_line_amounts, calculate_order_totals
+from common.calculations import MONEY_PRECISION, calculate_line_amounts, calculate_order_totals
 from common.document_numbers import generate_document_number
 from common.models import TimeStampedModel, TradeStatus, VATPricedLine, VATPricedOrder
 from inventory.models import RAW_MATERIAL_TYPE
-
-
-MONEY_PRECISION = Decimal('0.0001')
 
 
 def generate_order_number():
@@ -104,7 +101,7 @@ class SalesOrder(SalesTotals, VATPricedOrder, TimeStampedModel):
     customer_reference = models.CharField(max_length=100, blank=True)
     billing_address = models.TextField(blank=True)
     shipping_address = models.TextField(blank=True)
-    shipping_cost = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    shipping_cost = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                         validators=[MinValueValidator(0)])
     notes = models.TextField(blank=True)
     confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
@@ -153,24 +150,20 @@ class SalesOrder(SalesTotals, VATPricedOrder, TimeStampedModel):
 class SalesOrderItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     pos_line = models.BooleanField(default=False, editable=False)
 
-    @property
-    def amount_precision(self):
-        return Decimal('0.01') if self.pos_line else MONEY_PRECISION
-
     sales_order = models.ForeignKey(SalesOrder, on_delete=models.PROTECT, related_name='items')
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='sales_order_items')
     description = models.TextField(blank=True, help_text='Description snapshot for this order line.')
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='sales_order_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
-    unit_price = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
-    discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
+    unit_price = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(0)])
+    discount_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                           validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
     discount_rule = models.ForeignKey('Discount', on_delete=models.PROTECT, null=True, blank=True, editable=False)
-    promotion_amount = models.DecimalField(max_digits=40, decimal_places=4, default=Decimal('0'), editable=False)
-    promotion_basis = models.DecimalField(max_digits=40, decimal_places=4, default=Decimal('0'), editable=False)
-    tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
+    promotion_amount = models.DecimalField(max_digits=38, decimal_places=2, default=Decimal('0'), editable=False)
+    promotion_basis = models.DecimalField(max_digits=38, decimal_places=2, default=Decimal('0'), editable=False)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'),
                                    validators=[MinValueValidator(0), MaxValueValidator(100)])
 
     class Meta:
@@ -197,7 +190,7 @@ class SalesOrderItemComponent(models.Model):
     sale_item = models.ForeignKey(SalesOrderItem, on_delete=models.CASCADE, related_name='combo_components')
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT)
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT)
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['product_id']
@@ -216,7 +209,7 @@ class Chalan(SalesTotals, VATPricedOrder, TimeStampedModel):
     exchange_rate = models.DecimalField(max_digits=20, decimal_places=8, default=Decimal('1'),
                                         validators=[MinValueValidator(Decimal('0.00000001'))],
                                         help_text='Snapshot: base-currency units per one Chalan-currency unit.')
-    shipping_cost = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    shipping_cost = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                         validators=[MinValueValidator(0)])
     chalan_date = models.DateField(default=timezone.localdate)
     expected_delivery_date = models.DateField(null=True, blank=True)
@@ -282,12 +275,12 @@ class ChalanItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='chalan_items')
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='chalan_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
-    unit_price = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    unit_price = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                      validators=[MinValueValidator(0)])
-    discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    discount_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                           validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
-    tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'),
                                    validators=[MinValueValidator(0), MaxValueValidator(100)])
     description = models.TextField(blank=True)
 
@@ -453,13 +446,13 @@ class Discount(TimeStampedModel):
     all_products = models.BooleanField(default=True)
     products = models.ManyToManyField('inventory.Product', blank=True)
     kind = models.CharField(max_length=7, choices=Kind.choices, default=Kind.PERCENT)
-    value = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
+    value = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(0)])
     starts_on = models.DateField()
     ends_on = models.DateField()
     weekdays = models.JSONField(default=list, blank=True)
-    minimum_quantity = models.DecimalField(max_digits=18, decimal_places=6, default=Decimal('0'),
+    minimum_quantity = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'),
                                            validators=[MinValueValidator(0)])
-    maximum_quantity = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True,
+    maximum_quantity = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                            validators=[MinValueValidator(0)])
     is_active = models.BooleanField(default=True)
 
@@ -482,9 +475,9 @@ class Discount(TimeStampedModel):
 class RewardPolicy(TimeStampedModel):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     is_active = models.BooleanField(default=False)
-    amount_per_point = models.DecimalField(max_digits=18, decimal_places=4, default=100,
-                                           validators=[MinValueValidator(Decimal('0.0001'))])
-    minimum_sale_amount = models.DecimalField(max_digits=18, decimal_places=4, default=0,
+    amount_per_point = models.DecimalField(max_digits=16, decimal_places=2, default=100,
+                                           validators=[MinValueValidator(Decimal('0.01'))])
+    minimum_sale_amount = models.DecimalField(max_digits=16, decimal_places=2, default=0,
                                                validators=[MinValueValidator(0)])
     expiry_months = models.PositiveSmallIntegerField(default=12, validators=[MinValueValidator(1), MaxValueValidator(120)])
 
@@ -500,9 +493,9 @@ class RewardPolicy(TimeStampedModel):
 
 class RewardAward(models.Model):
     sale = models.OneToOneField(SalesOrder, on_delete=models.PROTECT, related_name='reward_award')
-    basis = models.DecimalField(max_digits=40, decimal_places=8)
-    amount_per_point = models.DecimalField(max_digits=18, decimal_places=4)
-    minimum_sale_amount = models.DecimalField(max_digits=18, decimal_places=4)
+    basis = models.DecimalField(max_digits=34, decimal_places=2)
+    amount_per_point = models.DecimalField(max_digits=16, decimal_places=2)
+    minimum_sale_amount = models.DecimalField(max_digits=16, decimal_places=2)
     points = models.DecimalField(max_digits=40, decimal_places=0, validators=[MinValueValidator(1)])
     expires_on = models.DateField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -566,8 +559,8 @@ class SalesReturn(TimeStampedModel):
 class SalesReturnItem(TimeStampedModel):
     sales_return = models.ForeignKey(SalesReturn, on_delete=models.PROTECT, related_name='items')
     sales_order_item = models.ForeignKey(SalesOrderItem, on_delete=models.PROTECT, related_name='return_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6,
-                                   validators=[MinValueValidator(Decimal('0.000001'))])
+    quantity = models.DecimalField(max_digits=14, decimal_places=2,
+                                   validators=[MinValueValidator(Decimal('0.01'))])
 
     class Meta:
         ordering = ['sales_order_item__line_number', 'pk']
@@ -615,7 +608,7 @@ class SalesQuotation(SalesTotals, VATPricedOrder, TimeStampedModel):
     customer_reference = models.CharField(max_length=100, blank=True)
     billing_address = models.TextField(blank=True)
     shipping_address = models.TextField(blank=True)
-    shipping_cost = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    shipping_cost = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                         validators=[MinValueValidator(0)])
     notes = models.TextField(blank=True, help_text='Internal notes.')
     terms = models.TextField(blank=True, help_text='Terms printed on the customer quotation.')
@@ -682,11 +675,11 @@ class SalesQuotationItem(SalesLineAmounts, VATPricedLine, TimeStampedModel):
     product = models.ForeignKey('inventory.Product', on_delete=models.PROTECT, related_name='sales_quotation_items')
     description = models.TextField(blank=True)
     unit = models.ForeignKey('inventory.UnitOfMeasure', on_delete=models.PROTECT, related_name='sales_quotation_items')
-    quantity = models.DecimalField(max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal('0.000001'))])
-    unit_price = models.DecimalField(max_digits=18, decimal_places=4, validators=[MinValueValidator(0)])
-    discount_amount = models.DecimalField(max_digits=18, decimal_places=4, default=Decimal('0'),
+    quantity = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    unit_price = models.DecimalField(max_digits=16, decimal_places=2, validators=[MinValueValidator(0)])
+    discount_amount = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal('0'),
                                           validators=[MinValueValidator(0)], help_text='Discount for the entire line.')
-    tax_rate = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0'),
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'),
                                    validators=[MinValueValidator(0), MaxValueValidator(100)])
 
     class Meta:
@@ -732,7 +725,7 @@ class Coupon(models.Model):
 class CouponRedemption(models.Model):
     coupon = models.ForeignKey(Coupon, on_delete=models.PROTECT)
     sale = models.OneToOneField('sale.SalesOrder', on_delete=models.PROTECT)
-    discount = models.DecimalField(max_digits=18, decimal_places=4)
+    discount = models.DecimalField(max_digits=16, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

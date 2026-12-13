@@ -139,7 +139,7 @@ class CurrencyMigrationTests(TransactionTestCase):
         apps.get_model('inventory', 'Status').objects.get_or_create(code='draft', defaults={'name': 'Draft'})
         unit = Unit.objects.create(name='Migration unit', code='MIG')
         ids = [OldProduct.objects.create(name=f'Legacy {index}', sku=f'CUR-{index}', unit=unit,
-                                        currency=code, sale_price='123.4567').pk
+                                        currency=code, sale_price='123.46').pk
                for index, code in enumerate(['BDT', 'USD', 'USD', 'EUR'])]
         executor = MigrationExecutor(connection)
         executor.migrate(self.after)
@@ -152,4 +152,4 @@ class CurrencyMigrationTests(TransactionTestCase):
         for pk, code in zip(ids, ['BDT', 'USD', 'USD', 'EUR']):
             product = NewProduct.objects.select_related('currency').get(pk=pk)
             self.assertEqual(product.currency.code, code)
-            self.assertEqual(product.sale_price, Decimal('123.4567'))
+            self.assertEqual(product.sale_price, Decimal('123.46'))

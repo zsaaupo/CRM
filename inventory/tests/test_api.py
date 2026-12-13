@@ -46,7 +46,7 @@ class InventoryAPITests(TestCase):
             (ProductStatus, 'status', 'status', {'code': 'review', 'name': 'API status'}),
             (Product, 'product', 'product', {'sku': 'API-001', 'name': 'API product', 'currency': 'BDT',
                                           'unit': self.unit.pk, 'product_type': 'goods', 'status': 'draft',
-                                          'sale_price': '20.0000', 'attributes': {'color': 'blue'}}),
+                                          'sale_price': '20.00', 'attributes': {'color': 'blue'}}),
         ]
 
     def test_each_model_supports_crud_with_separate_action_permissions(self):

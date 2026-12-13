@@ -34,8 +34,8 @@ from .promotions import effective_history
 # Calculation & Persistence (from payroll.py)
 # ==============================================================================
 
-MONEY_PRECISION = Decimal('0.0001')
-MAX_AMOUNT = Decimal('99999999999999.9999')
+MONEY_PRECISION = Decimal('0.01')
+MAX_AMOUNT = Decimal('99999999999999.99')
 EARNING, DEDUCTION = SalaryComponent.Kind.EARNING, SalaryComponent.Kind.DEDUCTION
 METHOD = SalaryStructureLine.CalculationMethod
 ATTENDANCE = EmployeeAttendanceStatus.Code

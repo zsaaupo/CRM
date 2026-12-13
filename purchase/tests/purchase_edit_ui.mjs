@@ -80,16 +80,16 @@ async function setup({ received = false, failPage = false, conflict = false, edi
             ...(restricted ? [] : [{ value: 31, label: 'Shared bank', warehouse: null }])],
         currency: [{ value: 'BDT', label: 'Taka', exchange_rate: '1' }, { value: 'USD', label: 'Dollar', exchange_rate: '120' }],
         status: [{ value: 'draft', label: 'Draft' }], product: [
-            { value: 5, label: 'Rice', unit: 9, unit_label: 'Pieces (PCS)', cost_price: '12.3456' },
-            { value: 6, label: 'Free sample', unit: 9, unit_label: 'Pieces (PCS)', cost_price: '0.0000' },
+            { value: 5, label: 'Rice', unit: 9, unit_label: 'Pieces (PCS)', cost_price: '12.35' },
+            { value: 6, label: 'Free sample', unit: 9, unit_label: 'Pieces (PCS)', cost_price: '0.00' },
         ] };
     if (csvImport) delete options.product;
     const record = { id: 7, is_received: received, supplier: 44, supplier_name: 'Historical supplier', warehouse: restricted ? 1 : 2,
         payment_account: restricted ? 30 : 31,
         warehouse_name: 'Inactive branch', supplier_reference: 'REF', order_date: '2026-11-15', expected_date: null,
-        currency: 'USD', exchange_rate: '121.50000000', status: 'draft', shipping_cost: '3.0000', notes: 'Agreed terms' };
+        currency: 'USD', exchange_rate: '121.50000000', status: 'draft', shipping_cost: '3.00', notes: 'Agreed terms' };
     const items = Array.from({ length: 26 }, (_, index) => ({ id: index + 101, line_number: index + 1, product: 5, unit: 9,
-        unit_code: 'PCS', quantity: '2.500000', unit_price: '11.2500', discount_amount: '0.0000', tax_rate: '5.0000', description: 'Agreed item' }));
+        unit_code: 'PCS', quantity: '2.50', unit_price: '11.25', discount_amount: '0.00', tax_rate: '5.00', description: 'Agreed item' }));
     const calls = []; const saved = []; const redirects = [];
     const context = vm.createContext({
         document: { querySelector: () => null, getElementById: () => ({ content: { firstElementChild: line() } }),
@@ -156,15 +156,15 @@ assert.equal(editor.parts.submit.disabled, false);
 assert.equal(editor.fields.exchange_rate.value, '121.50000000');
 assert.equal(editor.fields.warehouse.value, 2);
 assert.equal(editor.fields.payment_account.value, '31');
-assert.equal(editor.parts.lines.children[0].querySelector('[data-line-field="unit_price"]').value, '11.2500');
+assert.equal(editor.parts.lines.children[0].querySelector('[data-line-field="unit_price"]').value, '11.25');
 assert.ok(editor.calls.some(url => url.includes('page=2')));
-editor.parts.lines.children[0].querySelector('[data-line-field="quantity"]').value = '4.000001';
+editor.parts.lines.children[0].querySelector('[data-line-field="quantity"]').value = '4.01';
 await editor.form.listeners.submit(event);
 assert.equal(editor.saved[0].method, 'PATCH');
 assert.equal(editor.saved[0].data.items.length, 26);
 assert.equal(editor.saved[0].data.items[0].id, 101);
-assert.equal(editor.saved[0].data.items[0].quantity, '4.000001');
-assert.equal(editor.saved[0].data.items[0].unit_price, '11.2500');
+assert.equal(editor.saved[0].data.items[0].quantity, '4.01');
+assert.equal(editor.saved[0].data.items[0].unit_price, '11.25');
 assert.equal(editor.saved[0].data.supplier, undefined);
 assert.deepEqual(editor.redirects, ['/purchases/']);
 
@@ -196,16 +196,16 @@ const productChoice = firstLine.querySelector('[data-line-field="product"]');
 const unitPrice = firstLine.querySelector('[data-line-field="unit_price"]');
 productChoice.value = '5';
 productChoice.listeners.change();
-assert.equal(unitPrice.value, '12.3456');
-unitPrice.value = '15.0000';
+assert.equal(unitPrice.value, '12.35');
+unitPrice.value = '15.00';
 await creator.form.listeners.submit(event);
 assert.equal(creator.saved[0].method, 'POST');
 assert.equal(creator.saved[0].data.payment_account, '30');
 assert.equal(creator.saved[0].data.items[0].id, undefined);
-assert.equal(creator.saved[0].data.items[0].unit_price, '15.0000');
+assert.equal(creator.saved[0].data.items[0].unit_price, '15.00');
 productChoice.value = '6';
 productChoice.listeners.change();
-assert.equal(unitPrice.value, '0.0000');
+assert.equal(unitPrice.value, '0.00');
 productChoice.value = '';
 productChoice.listeners.change();
 assert.equal(unitPrice.value, '');
@@ -214,7 +214,7 @@ const secondLine = creator.parts.lines.children[1];
 const secondProduct = secondLine.querySelector('[data-line-field="product"]');
 secondProduct.value = '5';
 secondProduct.listeners.change();
-assert.equal(secondLine.querySelector('[data-line-field="unit_price"]').value, '12.3456');
+assert.equal(secondLine.querySelector('[data-line-field="unit_price"]').value, '12.35');
 assert.equal(unitPrice.value, '');
 
 vm.runInContext(catalog, editor.context);

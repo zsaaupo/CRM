@@ -501,6 +501,10 @@ def complete_production(actor, production_order_id, *, actual_good_qty=None, mat
                 if actual_qty < 0:
                     raise ValidationError({'items': f'Line {line.line_number}: actual quantity cannot be negative.'})
                 stock_qty = line.unit.convert_to(actual_qty, product.unit)
+                if actual_qty > 0 and stock_qty == 0:
+                    raise ValidationError({
+                        'materials': f'Line {line.line_number}: enter zero or a quantity of at least 0.01 in the stock unit after conversion.',
+                    })
                 if stock_qty > 0:
                     raw_quantities[line.raw_material_id] += stock_qty
                 line.actual_qty = actual_qty

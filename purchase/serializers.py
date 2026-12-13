@@ -38,9 +38,9 @@ class PurchaseOrderSerializer(WarehouseScopedSerializerMixin, CatalogSerializer)
     payment_account_name = serializers.CharField(source='payment_account.name', read_only=True, default=None)
     currency = serializers.SlugRelatedField(slug_field='code', queryset=Currency.objects.all())
     status = serializers.SlugRelatedField(slug_field='code', queryset=TradeStatus.objects.all(), required=False)
-    subtotal = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    grand_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    subtotal = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    grand_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     @transaction.atomic
     def update(self, instance, validated_data):
@@ -65,9 +65,9 @@ class PurchaseOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSeriali
     product_sku = serializers.CharField(source='product.sku', read_only=True)
     unit_name = serializers.CharField(source='unit.name', read_only=True)
     unit_code = serializers.CharField(source='unit.code', read_only=True)
-    net_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    tax_amount = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
-    line_total = serializers.DecimalField(max_digits=40, decimal_places=4, read_only=True)
+    net_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    tax_amount = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
+    line_total = serializers.DecimalField(max_digits=38, decimal_places=2, read_only=True)
 
     @transaction.atomic
     def create(self, validated_data):
@@ -91,7 +91,7 @@ class PurchaseOrderItemSerializer(WarehouseScopedSerializerMixin, CatalogSeriali
         model = PurchaseOrderItem
         fields = [
             'id', 'purchase_order', 'line_number', 'product', 'description', 'unit',
-            'quantity', 'unit_price', 'discount_amount', 'tax_rate', 'net_amount',
+            'quantity', 'unit_price', 'discount_amount', 'rounding_adjustment', 'tax_rate', 'net_amount',
             'tax_amount', 'line_total', 'product_name', 'product_sku', 'unit_name', 'unit_code', *AUDIT_FIELDS[1:],
         ]
         read_only_fields = [*AUDIT_FIELDS, 'net_amount', 'tax_amount', 'line_total']
@@ -101,7 +101,7 @@ class PurchaseOrderDetailSerializer(PurchaseOrderSerializer):
     currency_name = serializers.CharField(source='currency.name', read_only=True)
     status_name = serializers.CharField(source='status.name', read_only=True)
     payment_amount = serializers.DecimalField(
-        source='original_payment_amount', max_digits=15, decimal_places=4, read_only=True,
+        source='original_payment_amount', max_digits=13, decimal_places=2, read_only=True,
     )
 
     class Meta(PurchaseOrderSerializer.Meta):
@@ -291,7 +291,7 @@ class PurchaseReturnDetailSerializer(PurchaseReturnSerializer):
         if not record.is_completed:
             return None
         payment = getattr(record, 'refund_payment', None)
-        return format(payment.amount if payment else ZERO, '.4f')
+        return format(payment.amount if payment else ZERO, '.2f')
 
     def get_currency(self, record):
         return base_currency()
@@ -305,7 +305,7 @@ class PurchaseReturnDetailSerializer(PurchaseReturnSerializer):
 
 class ReturnItemInputSerializer(serializers.Serializer):
     purchase_order_item = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-    quantity = serializers.DecimalField(max_digits=18, decimal_places=6, min_value=Decimal('0.000001'))
+    quantity = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
 
 
 class PurchaseReturnWriteSerializer(PurchaseReturnSerializer):
