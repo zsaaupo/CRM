@@ -1,0 +1,27 @@
+<dialog class="role-dialog production-purchase-dialog" data-production-purchase-dialog
+        id="production-purchase-dialog" aria-labelledby="production-purchase-heading">
+    <h2 id="production-purchase-heading" class="section-title" tabindex="-1">Purchase raw material</h2>
+    <p class="section-description" data-material-purchase-summary></p>
+    <div data-material-purchase-content></div>
+    <template data-material-purchase-form>
+        <form method="post" action="{% url 'purchase:raw-material-receipt' %}" data-purchase-form
+              data-options-url="{% url 'purchase:purchase-options' %}" novalidate>
+            {% csrf_token %}
+            <div class="form-status mb-5" data-purchase-status role="status" tabindex="-1" hidden></div>
+            <button type="button" class="secondary-button mb-5" data-purchase-retry hidden>Try loading again</button>
+            {% include 'purchase/includes/header_fields.html' with purchase_field_prefix='material_purchase_' inline_purchase=True %}
+            <section class="user-form-card mt-6" aria-labelledby="material-purchase-line-heading">
+                <h3 id="material-purchase-line-heading" class="section-title mb-4">Raw material</h3>
+                <div data-purchase-lines></div>
+            </section>
+            <div class="user-form-actions">
+                <button type="button" class="secondary-button" data-material-purchase-cancel>Cancel</button>
+                <button type="submit" class="primary-button compact-primary" data-purchase-submit disabled>
+                    <span data-submit-label>Purchase and receive</span>
+                    <span class="button-spinner" data-submit-spinner hidden aria-hidden="true"></span>
+                </button>
+            </div>
+        </form>
+    </template>
+</dialog>
+{% include 'purchase/includes/line_template.html' with inline_purchase=True %}

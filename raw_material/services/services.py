@@ -18,7 +18,7 @@ from inventory.models import RAW_MATERIAL_TYPE, Currency, Product, ProductCatego
 from people.models import Party
 from warehouse.models import Stock, WareHouse
 from warehouse.scope import check_warehouse, lock_warehouse_scope, scoped_queryset, warehouse_scope, warehouse_scope_options
-from warehouse.services import deduct_stock, restock
+from warehouse.services import MAX_STOCK_QUANTITY, deduct_stock, restock
 
 from ..models import (
     QUANTITY_PRECISION, BillOfMaterials, BOMComponent, ProductionOrder, RawMaterial,
@@ -343,12 +343,14 @@ def calculate_bom_requirements(bom, output_qty, *, warehouse_id=None):
         if warehouse_id is not None:
             available = stock_by_product.get(component.raw_material_id, Decimal('0'))
             shortage = max(Decimal('0'), stock_qty - available)
+            purchase_qty = min(shortage.to_integral_value(rounding=ROUND_CEILING), MAX_STOCK_QUANTITY - available)
             sufficient = available >= stock_qty
             if not sufficient:
                 all_sufficient = False
             entry.update({
                 'available_stock_qty': str(available),
                 'shortage_qty': str(shortage),
+                'suggested_purchase_qty': str(purchase_qty),
                 'is_sufficient': sufficient,
             })
         requirements.append(entry)

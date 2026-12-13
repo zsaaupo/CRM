@@ -7,6 +7,7 @@ from .api_views import (
     PurchaseOrderListCreateAPIView, PurchaseOrderUpdateAPIView, PurchaseReceiveAPIView,
     PurchaseReturnCompleteAPIView, PurchaseReturnDetailAPIView, PurchaseReturnListAPIView,
     PurchaseReturnListCreateAPIView, PurchaseReturnOptionsAPIView, PurchaseReturnUpdateAPIView,
+    RawMaterialPurchaseAPIView,
 )
 
 
@@ -18,6 +19,7 @@ urlpatterns = [
     path('purchase-orders/import/', PurchaseOrderImportAPIView.as_view(), name='purchase-order-import'),
     path('purchase-orders/import/options/', PurchaseImportOptionsAPIView.as_view(), name='purchase-import-options'),
     path('purchase-orders/receive/', PurchaseReceiveAPIView.as_view(), name='purchase-order-receive'),
+    path('purchase-orders/raw-material-receipt/', RawMaterialPurchaseAPIView.as_view(), name='raw-material-receipt'),
     path('purchase-orders/', PurchaseOrderListCreateAPIView.as_view(), name='purchase-order-list'),
     path('purchase-orders/list/', PurchaseOrderListAPIView.as_view(), name='purchase-order-list-view'),
     path('purchase-orders/<int:pk>/', PurchaseOrderDetailAPIView.as_view(), name='purchase-order-detail'),

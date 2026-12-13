@@ -1,4 +1,5 @@
 import { getJSON, patchJSON, postJSON } from "../../js/api.js";
+import { initializePurchaseForm } from "../../purchase/js/purchase_form.js";
 
 const errorText = (value) => Array.isArray(value) ? value.map(errorText).join(" ")
     : value && typeof value === "object" ? Object.values(value).map(errorText).join(" ") : String(value ?? "");
@@ -11,11 +12,14 @@ export function initializeProductionForm(form) {
     const retry = find("retry");
     const submit = find("submit");
     const previewEmpty = find("preview-empty");
+    const previewRetry = find("preview-retry");
     const previewTable = find("preview-table");
     const previewRows = find("preview-rows");
     const availabilityBadge = find("availability");
     const label = form.querySelector("[data-submit-label]");
     const spinner = form.querySelector("[data-submit-spinner]");
+    const purchaseDialog = form.parentElement.querySelector("[data-production-purchase-dialog]");
+    const previewHeading = form.querySelector("#production-preview-heading");
     const isEdit = form.dataset.method === "PATCH";
     const saveLabel = label.textContent;
     let options = null;
@@ -23,6 +27,9 @@ export function initializeProductionForm(form) {
     let busy = false;
     let loading = false;
     let previewSeq = 0;
+    let purchasePosting = false;
+    let purchaseTrigger;
+    const previewPrompt = previewEmpty.textContent;
 
     function message(text, tone = "error") {
         status.textContent = text;
@@ -52,10 +59,12 @@ export function initializeProductionForm(form) {
         if (selected !== "" && selected != null) select.value = String(selected);
     }
 
-    function renderPreview(data) {
+    function renderPreview(data, warehouse) {
+        previewRetry.hidden = true;
         if (!data?.requirements?.length) {
             previewTable.hidden = true;
             previewEmpty.hidden = false;
+            previewEmpty.textContent = previewPrompt;
             availabilityBadge.hidden = true;
             return;
         }
@@ -75,6 +84,22 @@ export function initializeProductionForm(form) {
             state.textContent = item.is_sufficient == null ? "—"
                 : item.is_sufficient ? "In stock" : `Short by ${item.shortage_qty} ${item.stock_unit_code}`;
             row.append(line, mat, req, stockReq, avail, state);
+            if (purchaseDialog) {
+                const action = document.createElement("td");
+                if (warehouse && item.is_sufficient === false) {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "secondary-button";
+                    button.textContent = "Purchase";
+                    button.dataset.purchaseShortage = "";
+                    button.setAttribute("aria-label", `Purchase ${item.raw_material_name}`);
+                    button.setAttribute("aria-haspopup", "dialog");
+                    button.setAttribute("aria-controls", purchaseDialog.id);
+                    button.addEventListener("click", () => openPurchase(button, item, warehouse));
+                    action.append(button);
+                }
+                row.append(action);
+            }
             return row;
         }));
         previewEmpty.hidden = true;
@@ -91,22 +116,67 @@ export function initializeProductionForm(form) {
         const bom = field("bom").value;
         const qty = field("planned_qty").value;
         const warehouse = field("warehouse").value;
+        const seq = ++previewSeq;
+        previewRetry.hidden = true;
         if (!bom || !qty || Number(qty) <= 0) {
             renderPreview(null);
-            return;
+            return false;
         }
-        const seq = ++previewSeq;
+        for (const button of previewRows.querySelectorAll("[data-purchase-shortage]")) button.disabled = true;
         try {
             const url = new URL(form.dataset.previewUrl, window.location.origin);
             url.searchParams.set("bom", bom);
             url.searchParams.set("output_qty", qty);
             if (warehouse) url.searchParams.set("warehouse", warehouse);
             const data = await getJSON(url.href);
-            if (seq === previewSeq) renderPreview(data);
+            if (seq === previewSeq) renderPreview(data, warehouse);
+            return true;
         } catch {
-            if (seq === previewSeq) renderPreview(null);
+            if (seq === previewSeq) {
+                renderPreview(null);
+                previewEmpty.textContent = "Could not refresh raw material availability.";
+                previewRetry.hidden = false;
+            }
+            return false;
         }
     }
+
+    function openPurchase(trigger, material, warehouse) {
+        if (!ready || busy || purchaseDialog.open || warehouse !== field("warehouse").value) return;
+        purchaseTrigger = trigger;
+        const template = purchaseDialog.querySelector("[data-material-purchase-form]");
+        const purchaseForm = template.content.firstElementChild.cloneNode(true);
+        const cancel = purchaseForm.querySelector("[data-material-purchase-cancel]");
+        cancel.addEventListener("click", () => purchaseDialog.close());
+        purchaseDialog.querySelector("[data-material-purchase-summary]").textContent =
+            `${material.raw_material_sku} · ${material.raw_material_name} · Short by ${material.shortage_qty} ${material.stock_unit_code}`;
+        purchaseDialog.querySelector("[data-material-purchase-content]").replaceChildren(purchaseForm);
+        initializePurchaseForm(purchaseForm, {
+            initial: { product: material.raw_material, warehouse, quantity: material.suggested_purchase_qty },
+            onBusyChange(posting) {
+                purchasePosting = cancel.disabled = posting;
+            },
+            async onSaved(result) {
+                purchaseDialog.close();
+                const confirmation = `Purchase ${result.purchase_order.order_number} received.`;
+                message(confirmation, "success");
+                if (!await refreshPreview()) {
+                    message(`${confirmation} Retry the stock check to see the updated availability.`, "success");
+                }
+                previewHeading.focus();
+            },
+        });
+        purchaseDialog.showModal();
+        purchaseDialog.querySelector("#production-purchase-heading").focus();
+    }
+
+    purchaseDialog?.addEventListener("cancel", event => {
+        if (purchasePosting) event.preventDefault();
+    });
+    purchaseDialog?.addEventListener("close", () => {
+        purchaseDialog.querySelector("[data-material-purchase-content]").replaceChildren();
+        purchaseTrigger?.focus();
+    });
 
     async function load() {
         if (loading || busy) return;
@@ -165,6 +235,7 @@ export function initializeProductionForm(form) {
     }
 
     retry.addEventListener("click", load);
+    previewRetry.addEventListener("click", refreshPreview);
     field("warehouse").addEventListener("change", refreshPreview);
     field("bom").addEventListener("change", refreshPreview);
     field("planned_qty").addEventListener("input", refreshPreview);

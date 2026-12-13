@@ -24,13 +24,15 @@
             </div>
         </fieldset>
         <section class="users-panel mt-6" aria-labelledby="production-preview-heading">
-            <div class="users-toolbar"><div><h2 id="production-preview-heading" class="section-title">Required raw materials &amp; stock check</h2><p class="mt-1 text-xs text-stone-400">Calculated automatically from the selected BOM and checked against warehouse stock.</p></div><span class="user-count" data-production-availability hidden></span></div>
+            <div class="users-toolbar"><div><h2 id="production-preview-heading" class="section-title" tabindex="-1">Required raw materials &amp; stock check</h2><p class="mt-1 text-xs text-stone-400">Calculated automatically from the selected BOM and checked against warehouse stock.</p></div><span class="user-count" data-production-availability hidden></span></div>
             <p class="users-list-status" data-production-preview-empty>Select a warehouse, BOM, and planned quantity to preview material requirements.</p>
-            <div class="users-table-scroll" data-production-preview-table hidden><table class="users-table"><caption class="sr-only">Calculated raw material requirements</caption><thead><tr><th scope="col">Line</th><th scope="col">Raw material</th><th scope="col">BOM requirement</th><th scope="col">Stock required</th><th scope="col">In stock</th><th scope="col">Status</th></tr></thead><tbody data-production-preview-rows></tbody></table></div>
+            <button type="button" class="secondary-button production-preview-retry" data-production-preview-retry hidden>Retry stock check</button>
+            <div class="users-table-scroll" data-production-preview-table hidden><table class="users-table"><caption class="sr-only">Calculated raw material requirements</caption><thead><tr><th scope="col">Line</th><th scope="col">Raw material</th><th scope="col">BOM requirement</th><th scope="col">Stock required</th><th scope="col">In stock</th><th scope="col">Status</th>{% if can_purchase_material %}<th scope="col">Action</th>{% endif %}</tr></thead><tbody data-production-preview-rows></tbody></table></div>
         </section>
         <div class="user-form-actions"><a href="{{ list_url }}" class="secondary-button">Cancel</a><button type="submit" class="primary-button compact-primary" data-production-submit disabled><span data-submit-label>{{ save_label|default:'Create production order' }}</span><span class="button-spinner" data-submit-spinner hidden aria-hidden="true"></span></button></div>
         <noscript><p class="form-error">Enable JavaScript to load choices and create a production order.</p></noscript>
     </form>
+    {% if can_purchase_material %}{% include 'raw_material/includes/purchase_material_dialog.html' %}{% endif %}
 </div>
 {% endblock %}
 {% block workspace_js %}<script type="module" src="{% static 'raw_material/js/production_form.js' %}"></script>{% endblock %}

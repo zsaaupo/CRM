@@ -22,7 +22,7 @@ function errorText(value) {
     return String(value ?? "");
 }
 
-export function initializePurchaseForm(form) {
+export function initializePurchaseForm(form, { initial = null, onSaved, onBusyChange } = {}) {
     const find = (name) => form.querySelector(`[data-purchase-${name}]`);
     const status = find("status");
     const header = find("header");
@@ -36,6 +36,9 @@ export function initializePurchaseForm(form) {
     const field = (name) => form.elements.namedItem(name);
     const isEdit = form.dataset.method === "PATCH";
     const saveLabel = label.textContent;
+    const requestKey = initial
+        ? Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("")
+        : null;
     let originalSupplier = null;
     let readOnly = false;
     let options = null;
@@ -120,6 +123,11 @@ export function initializePurchaseForm(form) {
             row.dataset.itemId = String(item.id);
             for (const name of lineFields) row.querySelector(`[data-line-field="${name}"]`).value = item[name] ?? "";
             row.querySelector('[data-line-unit-label]').value = item.unit_code || item.unit_name || "";
+        } else if (initial) {
+            product.value = String(initial.product);
+            product.dispatchEvent(new Event("change"));
+            product.disabled = true;
+            row.querySelector('[data-line-field="quantity"]').value = initial.quantity;
         }
         lines.append(row);
         updateLineNumbers();
@@ -183,6 +191,16 @@ export function initializePurchaseForm(form) {
                 if (!options.warehouse.some(row => String(row.value) === field('warehouse').value) && !record) {
                     throw new Error('Your assigned warehouse is unavailable. Contact an administrator.');
                 }
+            }
+            if (initial) {
+                if (!options.warehouse.some(row => String(row.value) === String(initial.warehouse))) {
+                    throw new Error("The production warehouse is unavailable for purchasing.");
+                }
+                if (!options.product.some(row => String(row.value) === String(initial.product))) {
+                    throw new Error("This raw material is unavailable for purchasing.");
+                }
+                field("warehouse").value = String(initial.warehouse);
+                field("warehouse").disabled = true;
             }
             choices(field("currency"), options.currency, "Select currency");
             choices(field("status"), options.status, "Select status");
@@ -268,16 +286,24 @@ export function initializePurchaseForm(form) {
         }
         const payload = csv ? new FormData(form) : purchasePayload(form);
         if (isEdit && String(payload.supplier ?? "") === String(originalSupplier ?? "")) delete payload.supplier;
+        if (requestKey) payload.request_key = requestKey;
         busy = true;
+        onBusyChange?.(true);
         setControlsDisabled(true);
         for (const row of lines?.children ?? []) row.disabled = true;
         form.setAttribute("aria-busy", "true");
-        label.textContent = isEdit ? "Saving changes..." : csv ? "Importing purchase..." : "Creating purchase...";
+        label.textContent = initial ? "Receiving purchase..." : isEdit ? "Saving changes..." : csv ? "Importing purchase..." : "Creating purchase...";
         spinner.hidden = false;
         try {
             if (isEdit) await patchJSON(form.action, payload, field("csrfmiddlewaretoken").value);
             else if (csv) await postFormData(form.action, payload, field("csrfmiddlewaretoken").value);
-            else await postJSON(form.action, payload, field("csrfmiddlewaretoken").value);
+            else {
+                const saved = await postJSON(form.action, payload, field("csrfmiddlewaretoken").value);
+                if (onSaved) {
+                    onSaved(saved);
+                    return;
+                }
+            }
             window.location.assign(form.dataset.successUrl);
         } catch (error) {
             if (isEdit && error.status === 409) {
@@ -295,6 +321,7 @@ export function initializePurchaseForm(form) {
             status.focus();
         } finally {
             busy = false;
+            onBusyChange?.(false);
             setControlsDisabled(readOnly);
             for (const row of lines?.children ?? []) row.disabled = readOnly;
             updateLineNumbers();

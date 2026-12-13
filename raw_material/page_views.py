@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from account.page_views import ProtectedAccountPageView
 from account.permissions import has_role_permissions
+from purchase.permissions import RAW_MATERIAL_PURCHASE_PERMISSIONS
 from warehouse.scope import WarehouseScopePageMixin, all_warehouse_access, scoped_queryset, warehouse_scope
 
 from .models import RawMaterial
@@ -280,6 +281,8 @@ class ProductionOrderCreatePageView(WarehouseScopePageMixin, ProtectedAccountPag
             'create_api_url': reverse('raw_material:production-list'),
             'options_api_url': reverse('raw_material:production-options'),
             'preview_api_url': reverse('raw_material:bom-preview'),
+            'can_purchase_material': has_role_permissions(self.request.user, RAW_MATERIAL_PURCHASE_PERMISSIONS),
+            'base_currency': settings.INVENTORY_BASE_CURRENCY,
             'today': timezone.localdate(),
         })
         return context

@@ -1,26 +1,28 @@
+{% with field_id=id_prefix|default:'id_'|add:name %}
 <div{% if field_type == 'textarea' or field_type == 'file' %} class="user-form-full"{% endif %}>
     {% if field_type == 'checkbox' %}
-    <label for="id_{{ name }}" class="inventory-check-label"><input id="id_{{ name }}" name="{{ name }}" type="checkbox" class="inventory-check-input" aria-describedby="id_{{ name }}_error"{% if checked %} checked{% endif %}{% if locked %} disabled data-locked="true"{% endif %}><span>{{ label }}</span></label>
+    <label for="{{ field_id }}" class="inventory-check-label"><input id="{{ field_id }}" name="{{ name }}" type="checkbox" class="inventory-check-input" aria-describedby="{{ field_id }}_error"{% if checked %} checked{% endif %}{% if locked %} disabled data-locked="true"{% endif %}><span>{{ label }}</span></label>
     {% else %}
-    <label for="id_{{ name }}" class="form-label">{{ label }}{% if not required %}<span class="ml-1 font-normal text-stone-400">Optional</span>{% endif %}</label>
+    <label for="{{ field_id }}" class="form-label">{{ label }}{% if not required %}<span class="ml-1 font-normal text-stone-400">Optional</span>{% endif %}</label>
     {% if field_type == 'textarea' %}
-    <textarea id="id_{{ name }}" name="{{ name }}" rows="3" class="form-input" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if json_field %} data-json-field="true"{% endif %}>{{ value }}</textarea>
+    <textarea id="{{ field_id }}" name="{{ name }}" rows="3" class="form-input" aria-describedby="{{ field_id }}_hint {{ field_id }}_error"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if json_field %} data-json-field="true"{% endif %}>{{ value }}</textarea>
     {% elif field_type == 'select' %}
     {% if quick_add_dialog %}<div class="flex items-center gap-2">{% endif %}
-    <select id="id_{{ name }}" name="{{ name }}" class="form-input" data-options-field="{{ name }}" data-default="{{ value }}" data-label="{{ label }}" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if required %} required{% else %} data-nullable-field="true"{% endif %}{% if locked %} disabled data-locked="true"{% endif %}><option value="">Loading options...</option></select>
+    <select id="{{ field_id }}" name="{{ name }}" class="form-input" data-options-field="{{ name }}" data-default="{{ value }}" data-label="{{ label }}" aria-describedby="{{ field_id }}_hint {{ field_id }}_error"{% if required %} required{% else %} data-nullable-field="true"{% endif %}{% if locked %} disabled data-locked="true"{% endif %}><option value="">Loading options...</option></select>
     {% if quick_add_dialog %}
         <button type="button" class="secondary-button" data-product-quick-add="{{ quick_add_dialog }}" data-product-form-action aria-haspopup="dialog" aria-controls="{{ quick_add_dialog }}" aria-label="Add {{ label|lower }}" title="Add {{ label|lower }}" disabled>+</button>
     </div>
     {% endif %}
     {% else %}
     {% if code_purpose %}<div class="flex items-center gap-2">{% endif %}
-    <input id="id_{{ name }}" name="{{ name }}" type="{{ field_type|default:'text' }}" class="form-input" aria-describedby="id_{{ name }}_hint id_{{ name }}_error"{% if nullable_field %} data-nullable-field="true"{% endif %}{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if field_type == 'file' %} accept="image/*"{% else %} value="{{ value }}"{% endif %}{% if field_type == 'number' %} min="{{ minimum|default:'0' }}" step="{{ step|default:'0.0001' }}"{% if maximum %} max="{{ maximum }}"{% endif %}{% elif step %} step="{{ step }}"{% endif %}{% if locked %} disabled{% endif %}>
+    <input id="{{ field_id }}" name="{{ name }}" type="{{ field_type|default:'text' }}" class="form-input" aria-describedby="{{ field_id }}_hint {{ field_id }}_error"{% if nullable_field %} data-nullable-field="true"{% endif %}{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if pattern %} pattern="{{ pattern }}"{% endif %}{% if field_type == 'file' %} accept="image/*"{% else %} value="{{ value }}"{% endif %}{% if field_type == 'number' %} min="{{ minimum|default:'0' }}" step="{{ step|default:'0.0001' }}"{% if maximum %} max="{{ maximum }}"{% endif %}{% elif step %} step="{{ step }}"{% endif %}{% if locked %} disabled{% endif %}>
     {% if code_purpose %}
-        <button type="button" class="secondary-button" data-generate-code="{{ code_purpose }}" data-generator-url="{% url 'common:generate-code' %}" aria-controls="id_{{ name }}" aria-label="Generate {{ label }}" disabled>Generate</button>
+        <button type="button" class="secondary-button" data-generate-code="{{ code_purpose }}" data-generator-url="{% url 'common:generate-code' %}" aria-controls="{{ field_id }}" aria-label="Generate {{ label }}" disabled>Generate</button>
     </div>
     {% endif %}
     {% endif %}
     {% endif %}
-    <p id="id_{{ name }}_hint" class="mt-2 text-xs leading-5 text-stone-500">{{ hint }}</p>
-    <p id="id_{{ name }}_error" data-error-for="{{ name }}" class="form-error" hidden></p>
+    <p id="{{ field_id }}_hint" class="mt-2 text-xs leading-5 text-stone-500">{{ hint }}</p>
+    <p id="{{ field_id }}_error" data-error-for="{{ name }}" class="form-error" hidden></p>
 </div>
+{% endwith %}

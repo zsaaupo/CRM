@@ -15,7 +15,7 @@ from common.serializers import (
     AUDIT_FIELDS, CatalogSerializer, NestedItemsValidationMixin, ReturnCompleteSerializer, model_validation_errors,
 )
 from common.services.returns import validate_stored_return_quantities
-from inventory.models import Currency
+from inventory.models import RAW_MATERIAL_TYPE, Currency
 from inventory.services.order_csv import order_csv_items
 from people.models import Party
 from warehouse.scope import WarehouseScopedSerializerMixin, lock_warehouse_scope, warehouse_scope
@@ -212,6 +212,24 @@ class PurchaseOrderCreateSerializer(NestedItemsValidationMixin, PurchaseOrderSer
                 else:
                     PurchaseOrderItem.objects.create(purchase_order=order, create_by=actor, modified_by=actor, **values)
         return super().update(order, validated_data)
+
+
+class RawMaterialPurchaseSerializer(PurchaseOrderCreateSerializer):
+    request_key = serializers.UUIDField(write_only=True)
+
+    class Meta(PurchaseOrderCreateSerializer.Meta):
+        fields = [*PurchaseOrderCreateSerializer.Meta.fields, 'request_key']
+
+    def validate(self, attrs):
+        request_key = attrs.pop('request_key')
+        attrs = super().validate(attrs)
+        if not attrs.get('warehouse'):
+            raise serializers.ValidationError({'warehouse': 'Choose the receiving warehouse.'})
+        items = attrs.get('items', [])
+        if len(items) != 1 or items[0]['product'].product_type_id != RAW_MATERIAL_TYPE:
+            raise serializers.ValidationError({'items': 'Choose one raw material to purchase.'})
+        attrs['request_key'] = request_key
+        return attrs
 
 
 # ==============================================================================

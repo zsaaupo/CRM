@@ -1,0 +1,22 @@
+<fieldset class="user-form-card" data-purchase-header disabled>
+    <legend class="sr-only">Purchase details</legend>
+    <h2 class="section-title">Purchase details</h2>
+    <p class="section-description">The order number is generated automatically. Supplier details are optional.</p>
+    <div class="user-form-grid">
+        {% include 'inventory/includes/field.html' with name='supplier' label='Supplier' field_type='select' hint='Only parties marked as suppliers are listed.' id_prefix=purchase_field_prefix only %}
+        {% if inline_purchase %}
+            {% include 'inventory/includes/field.html' with name='warehouse' label='Receiving warehouse' field_type='select' required=True hint='Stock goes to the warehouse selected on the production order.' id_prefix=purchase_field_prefix only %}
+        {% else %}
+            {% include 'inventory/includes/field.html' with name='warehouse' label='Receiving warehouse' field_type='select' hint='Choose where the products will be stocked. Required before receiving the purchase.' id_prefix=purchase_field_prefix only %}
+        {% endif %}
+        {% include 'inventory/includes/field.html' with name='payment_account' label='Pay from account' field_type='select' required=True hint='The payment posts when you receive the purchase.' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='supplier_reference' label='Supplier reference' maxlength='100' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='order_date' label='Order date' field_type='date' required=True value=today|date:'Y-m-d' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='expected_date' label='Expected date' field_type='date' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='currency' label='Currency' field_type='select' required=True value=base_currency id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='exchange_rate' label='Exchange rate' field_type='number' required=True minimum='0.00000001' step='0.00000001' hint='Base-currency units per one order-currency unit. Review the rate for this purchase.' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='status' label='Status' field_type='select' required=True value='draft' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='shipping_cost' label='Shipping cost' field_type='number' required=True value='0.0000' step='0.0001' id_prefix=purchase_field_prefix only %}
+        {% include 'inventory/includes/field.html' with name='notes' label='Notes' field_type='textarea' id_prefix=purchase_field_prefix only %}
+    </div>
+</fieldset>

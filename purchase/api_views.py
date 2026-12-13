@@ -1,4 +1,6 @@
+from django.db import IntegrityError, transaction
 from django.db.models import OuterRef, Prefetch, Subquery
+from django.utils.crypto import salted_hmac
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.exceptions import PermissionDenied
@@ -14,22 +16,21 @@ from common.views import (
     BaseAPIMixin, BaseDetailAPIView, BaseListAPIView, BaseListCreateAPIView, BaseUpdateAPIView, ConcurrencyConflictMixin,
 )
 from inventory.services.order_csv import order_csv_template
-from warehouse.scope import HasWarehouseAccess, WarehouseScopeAPIMixin
+from warehouse.scope import HasWarehouseAccess, WarehouseScopeAPIMixin, lock_warehouse_scope, scoped_queryset
 
 from .models import PurchaseOrder, PurchaseOrderItem, PurchaseReturn, PurchaseReturnItem
+from .permissions import PURCHASE_ADD_PERMISSIONS, RAW_MATERIAL_PURCHASE_PERMISSIONS
 from .serializers import (
     PurchaseOrderCSVImportSerializer, PurchaseOrderCreateSerializer, PurchaseOrderDetailSerializer,
     PurchaseOrderItemFilterSerializer, PurchaseOrderItemSerializer, PurchaseOrderSerializer, PurchaseReceiveSerializer,
     PurchaseReturnDetailSerializer, PurchaseReturnSerializer, PurchaseReturnWriteSerializer, ReturnCompleteSerializer,
+    RawMaterialPurchaseSerializer,
 )
 from .services.returns import RETURN_CREATE, RETURN_EDIT, RETURN_WRITE, ReturnBusy, complete_return, scoped_returns
 from .services.services import (
     PurchaseBusy, PurchaseDeleteGuardMixin, delete_purchase_return, purchase_form_options, purchase_return_options,
     receive_purchase,
 )
-
-
-PURCHASE_ADD_PERMISSIONS = ('purchase.add_purchaseorder', 'purchase.add_purchaseorderitem')
 
 
 class PurchaseConcurrencyMixin(ConcurrencyConflictMixin):
@@ -141,6 +142,39 @@ class PurchaseReceiveAPIView(PurchaseConcurrencyMixin, WarehouseScopeAPIMixin, B
             'received_now': received_now,
             'purchase_order': PurchaseOrderDetailSerializer(order, context=self.get_serializer_context()).data,
         })
+
+
+@method_decorator(never_cache, name='dispatch')
+class RawMaterialPurchaseAPIView(PurchaseConcurrencyMixin, WarehouseScopeAPIMixin, BaseAPIMixin, GenericAPIView):
+    serializer_class = RawMaterialPurchaseSerializer
+    required_permissions = RAW_MATERIAL_PURCHASE_PERMISSIONS
+    http_method_names = ['post', 'options']
+
+    @transaction.atomic
+    def post(self, request):
+        scope = lock_warehouse_scope(request.user)
+        self.check_permissions(request)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_key = serializer.validated_data.pop('request_key')
+        # Give a retry the same normal-format order number so it cannot receive stock twice.
+        digest = salted_hmac('purchase.raw-material-receipt', f'{request.user.pk}:{request_key}', algorithm='sha256')
+        number = f'PO-{digest.hexdigest()[:32].upper()}'
+        existing = scoped_queryset(PurchaseOrder.objects.filter(order_number=number, is_received=True), scope).first()
+        if existing is not None:
+            order, received_now = existing, False
+        else:
+            actor = request.user.get_username()
+            try:
+                pending = serializer.save(order_number=number, create_by=actor, modified_by=actor)
+            except IntegrityError as exc:
+                raise PurchaseBusy() from exc
+            order, received_now = receive_purchase(request.user, pending.pk)
+        return Response({
+            'message': 'Purchase received and stock updated.' if received_now else 'This purchase was already received.',
+            'received_now': received_now,
+            'purchase_order': PurchaseOrderDetailSerializer(order, context=self.get_serializer_context()).data,
+        }, status=201 if received_now else 200)
 
 
 @method_decorator(never_cache, name='dispatch')
